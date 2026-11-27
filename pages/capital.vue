@@ -189,11 +189,11 @@ async function remove(t) {
       <div class="date-range">
         <div class="date-field">
           <label class="label">Dari</label>
-          <input v-model="filters.dateFrom" type="date" class="input" />
+          <DateInput v-model="filters.dateFrom" />
         </div>
         <div class="date-field">
           <label class="label">Sampai</label>
-          <input v-model="filters.dateTo" type="date" class="input" />
+          <DateInput v-model="filters.dateTo" />
         </div>
       </div>
     </div>
@@ -290,7 +290,7 @@ async function remove(t) {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="date-field">
             <label class="label">Tanggal</label>
-            <input v-model="form.date" type="date" class="input" required />
+            <DateInput v-model="form.date" required />
           </div>
           <div class="min-w-0">
             <label class="label">Jenis</label>

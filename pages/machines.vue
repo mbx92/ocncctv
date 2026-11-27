@@ -317,7 +317,7 @@ function acquisitionLabel(m) {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="date-field">
             <label class="label">Tanggal</label>
-            <input v-model="form.purchaseDate" type="date" class="input" />
+            <DateInput v-model="form.purchaseDate" />
           </div>
           <div class="min-w-0">
             <label class="label">Umur pakai (bulan)</label>

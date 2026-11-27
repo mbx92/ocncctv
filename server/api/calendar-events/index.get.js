@@ -1,4 +1,4 @@
-import { and, desc, gte, lte } from 'drizzle-orm'
+import { and, asc, desc, gte, lte } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 
 export default defineEventHandler(async (event) => {
@@ -11,5 +11,5 @@ export default defineEventHandler(async (event) => {
     .select()
     .from(schema.calendarEvents)
     .where(conds.length ? and(...conds) : undefined)
-    .orderBy(desc(schema.calendarEvents.date), desc(schema.calendarEvents.id))
+    .orderBy(desc(schema.calendarEvents.date), asc(schema.calendarEvents.time), desc(schema.calendarEvents.id))
 })

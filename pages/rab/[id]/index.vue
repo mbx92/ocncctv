@@ -106,7 +106,7 @@ const {
       <form v-if="editing" class="p-4 space-y-3" @submit.prevent="saveEdit">
         <div class="date-field">
           <label class="label">Tanggal</label>
-          <input v-model="form.date" type="date" class="input" required />
+          <DateInput v-model="form.date" required />
         </div>
         <div>
           <label class="label">Nama pelanggan</label>

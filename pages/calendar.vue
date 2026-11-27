@@ -100,6 +100,7 @@ function visitItem(v) {
     calendarKind: calendarEventKindLabel[kind] || 'Jadwal',
     kind,
     date: toYmd(v.date),
+    time: v.time || '',
     notes: v.notes,
     customOrderId: v.customOrderId,
     productId: v.productId
@@ -157,6 +158,10 @@ const eventsByDate = computed(() => {
   for (const list of Object.values(map)) {
     list.sort((a, b) => {
       if (a.source !== b.source) return a.source === 'visit' ? -1 : 1
+      // jadwal berjam diurutkan menurut jam; yang tanpa jam di belakang
+      const ta = a.time || '99:99'
+      const tb = b.time || '99:99'
+      if (ta !== tb) return ta < tb ? -1 : 1
       return String(a.name).localeCompare(String(b.name), 'id')
     })
   }
@@ -221,6 +226,7 @@ function openAdd(date = selectedDate.value) {
   editing.value = null
   form.value = {
     date: date || today,
+    time: '',
     kind: 'survey',
     customerName: '',
     title: '',
@@ -235,6 +241,7 @@ function openEdit(item) {
   editing.value = item
   form.value = {
     date: item.date,
+    time: item.time || '',
     kind: item.kind || 'survey',
     customerName: item.customerName || '',
     title: item.name || '',
@@ -289,7 +296,7 @@ async function createRabFromVisit() {
   acting.value = 'rab'
   errorMsg.value = ''
   try {
-    if (editing.value.name !== form.value.title || editing.value.customerName !== form.value.customerName || editing.value.notes !== form.value.notes || editing.value.date !== form.value.date || editing.value.kind !== form.value.kind) {
+    if (editing.value.name !== form.value.title || editing.value.customerName !== form.value.customerName || editing.value.notes !== form.value.notes || editing.value.date !== form.value.date || editing.value.time !== form.value.time || editing.value.kind !== form.value.kind) {
       await $fetch(`/api/calendar-events/${editing.value.visitId}`, { method: 'PUT', body: form.value })
     }
     const created = await $fetch(`/api/calendar-events/${editing.value.visitId}/rab`, {
@@ -443,6 +450,7 @@ async function createRabFromVisit() {
                   class="block truncate rounded px-1 py-0.5 text-[11px] leading-snug font-medium"
                   :class="itemTone(item)"
                 >
+                  <span v-if="item.time" class="font-mono opacity-70">{{ item.time }}</span>
                   {{ item.name }}
                 </span>
                 <span v-if="cell.items.length > 3" class="text-[10px] text-ink-400 px-1">
@@ -504,6 +512,7 @@ async function createRabFromVisit() {
                 <div class="min-w-0 flex-1">
                   <div class="font-medium text-sm break-words leading-snug">{{ item.name }}</div>
                   <div class="text-xs text-ink-500 mt-0.5">
+                    <span v-if="item.time" class="font-mono font-semibold text-ink-700">{{ item.time }} · </span>
                     {{ item.calendarKind }}{{ item.customerName ? ` · ${item.customerName}` : '' }}
                   </div>
                 </div>
@@ -542,17 +551,21 @@ async function createRabFromVisit() {
 
     <AppModal :title="editing ? 'Ubah jadwal' : 'Tambah jadwal'" v-if="showForm" @close="showForm = false">
       <form class="space-y-3" @submit.prevent="saveVisit">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3">
           <div>
             <label class="label">Tanggal</label>
-            <input v-model="form.date" type="date" class="input" required />
+            <DateInput v-model="form.date" required />
           </div>
           <div>
-            <label class="label">Jenis</label>
-            <select v-model="form.kind" class="input">
-              <option v-for="k in CALENDAR_EVENT_KINDS" :key="k" :value="k">{{ calendarEventKindLabel[k] }}</option>
-            </select>
+            <label class="label">Jam</label>
+            <DateInput v-model="form.time" type="time" placeholder="opsional" />
           </div>
+        </div>
+        <div>
+          <label class="label">Jenis</label>
+          <select v-model="form.kind" class="input">
+            <option v-for="k in CALENDAR_EVENT_KINDS" :key="k" :value="k">{{ calendarEventKindLabel[k] }}</option>
+          </select>
         </div>
         <div>
           <label class="label">Nama pelanggan</label>
@@ -564,7 +577,7 @@ async function createRabFromVisit() {
         </div>
         <div>
           <label class="label">Catatan</label>
-          <textarea v-model="form.notes" class="input min-h-[4.5rem]" placeholder="alamat, yang perlu dicek, jam, dll." />
+          <textarea v-model="form.notes" class="input min-h-[4.5rem]" placeholder="alamat, yang perlu dicek, dll." />
         </div>
         <p class="text-xs text-ink-400">Pengingat muncul di hari H dan sehari sebelumnya, jika notifikasi diaktifkan.</p>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>

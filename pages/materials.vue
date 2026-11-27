@@ -494,7 +494,7 @@ async function saveUse() {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="date-field">
             <label class="label">Tanggal</label>
-            <input v-model="buyForm.date" type="date" class="input" required />
+            <DateInput v-model="buyForm.date" required />
           </div>
           <div>
             <label class="label">Toko / supplier</label>
@@ -569,7 +569,7 @@ async function saveUse() {
           </div>
           <div class="date-field">
             <label class="label">Tanggal</label>
-            <input v-model="useDate" type="date" class="input" required />
+            <DateInput v-model="useDate" required />
           </div>
         </div>
         <p class="text-xs text-ink-500">

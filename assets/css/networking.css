@@ -229,3 +229,20 @@
   .network-workspace { display: block; background: white; }
   .network-content { padding: 0; max-width: none; }
 }
+
+/* DateInput (components/DateInput.vue) — ikut aksen teal workspace. Popup di-teleport
+   ke <body> dengan class .app-overlay, jadi variabel --workspace-* tetap tersedia. */
+:where(html[data-theme='professional']) .date-pop {
+  --dp-accent: var(--workspace-accent, #126b79);
+  --dp-accent-hover: #0e5560;
+  --dp-soft: #e8f3f4;
+  --dp-ring: #259cad;
+  border-color: var(--workspace-border, #e0e6eb);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(17 39 57 / 14%);
+}
+:where(html[data-theme='professional']) .date-pop--sheet { border-radius: 16px 16px 0 0; }
+:where(html[data-theme='professional']) .date-input__trigger--open {
+  border-color: #426a91;
+  --tw-ring-color: rgb(66 106 145 / 20%);
+}
