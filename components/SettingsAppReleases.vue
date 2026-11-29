@@ -27,46 +27,89 @@ function pickFile(e) {
   errorMsg.value = ''
 }
 
-// XHR agar progres unggah terlihat (APK bisa puluhan MB).
-function upload() {
+// Upload bertahap per 5 MB: satu request besar (puluhan MB) bisa diputus Cloudflare/proxy.
+const CHUNK_SIZE = 5 * 1024 * 1024
+const CHUNK_RETRIES = 3
+
+class UploadError extends Error {}
+
+// XHR agar progres per potongan terlihat.
+function sendChunk(url, blob, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.upload.onprogress = (e) => onProgress(e.loaded)
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve()
+      let data = null
+      try {
+        data = JSON.parse(xhr.responseText)
+      } catch {
+        data = null
+      }
+      // 4xx = ditolak server (tidak perlu diulang); 5xx/proxy = boleh diulang.
+      const err = new UploadError(data?.statusMessage || data?.message || `Gagal mengunggah (${xhr.status})`)
+      err.retry = xhr.status >= 500 || xhr.status === 408 || xhr.status === 429
+      reject(err)
+    }
+    xhr.onerror = () => {
+      const err = new UploadError('Koneksi terputus saat mengunggah')
+      err.retry = true
+      reject(err)
+    }
+    xhr.send(blob)
+  })
+}
+
+async function upload() {
   if (!file.value) return
-  const body = new FormData()
-  body.append('file', file.value)
-  body.append('notes', notes.value)
-  body.append('mandatory', mandatory.value ? '1' : '0')
-  body.append('platform', 'android-tablet')
+  const f = file.value
+  const total = Math.max(1, Math.ceil(f.size / CHUNK_SIZE))
+  const uploadId = crypto.randomUUID()
   uploading.value = true
   progress.value = 0
   errorMsg.value = ''
-  const xhr = new XMLHttpRequest()
-  xhr.open('POST', '/api/app-releases')
-  xhr.upload.onprogress = (e) => {
-    if (e.lengthComputable) progress.value = Math.round((e.loaded / e.total) * 100)
-  }
-  xhr.onload = async () => {
-    uploading.value = false
-    let data = null
-    try {
-      data = JSON.parse(xhr.responseText)
-    } catch {
-      data = null
+  try {
+    for (let i = 0; i < total; i++) {
+      const blob = f.slice(i * CHUNK_SIZE, Math.min(f.size, (i + 1) * CHUNK_SIZE))
+      const url = `/api/app-releases/chunks?uploadId=${uploadId}&index=${i}&total=${total}`
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await sendChunk(url, blob, (loaded) => {
+            progress.value = Math.min(99, Math.round(((i * CHUNK_SIZE + loaded) / f.size) * 100))
+          })
+          break
+        } catch (e) {
+          if (!e.retry || attempt >= CHUNK_RETRIES) throw e
+          await new Promise((r) => setTimeout(r, 1000 * attempt))
+        }
+      }
     }
-    if (xhr.status >= 200 && xhr.status < 300) {
-      useToast().success(`Versi ${data?.versionName} (build ${data?.versionCode}) dirilis. Tablet akan mendeteksi pembaruan.`)
-      file.value = null
-      notes.value = ''
-      mandatory.value = false
-      if (fileInput.value) fileInput.value.value = ''
-      await refresh()
-    } else {
-      errorMsg.value = data?.statusMessage || data?.message || `Gagal mengunggah (${xhr.status})`
-    }
-  }
-  xhr.onerror = () => {
+    const data = await $fetch('/api/app-releases', {
+      method: 'POST',
+      body: {
+        uploadId,
+        total,
+        filename: f.name,
+        notes: notes.value,
+        mandatory: mandatory.value ? '1' : '0',
+        platform: 'android-tablet'
+      }
+    })
+    progress.value = 100
+    useToast().success(`Versi ${data?.versionName} (build ${data?.versionCode}) dirilis. Tablet akan mendeteksi pembaruan.`)
+    file.value = null
+    notes.value = ''
+    mandatory.value = false
+    if (fileInput.value) fileInput.value.value = ''
+    await refresh()
+  } catch (e) {
+    errorMsg.value =
+      e instanceof UploadError ? e.message : e?.data?.statusMessage || e?.message || 'Gagal merilis versi'
+  } finally {
     uploading.value = false
-    errorMsg.value = 'Koneksi terputus saat mengunggah'
   }
-  xhr.send(body)
 }
 
 async function remove(row) {
