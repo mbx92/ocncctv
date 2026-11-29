@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/providers.dart';
+import '../../core/app_update.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../auth/auth.dart';
+import 'profile_panel.dart';
 
 class NavDestination {
   const NavDestination(this.path, this.label, this.icon);
@@ -15,7 +16,7 @@ class NavDestination {
   final IconData icon;
 }
 
-/// Tujuan rail (U0): 7 untuk admin/staff, 3 untuk teknisi.
+/// Tujuan rail (U0): 8 untuk admin/staff, 3 untuk teknisi.
 List<NavDestination> destinationsFor(AppUser? user) {
   if (user?.isTechnician ?? false) {
     return const [
@@ -31,6 +32,7 @@ List<NavDestination> destinationsFor(AppUser? user) {
     NavDestination('/projects', 'Proyek', Icons.folder_outlined),
     NavDestination('/sales', 'Penjualan', Icons.shopping_cart_outlined),
     NavDestination('/stock', 'Stok', Icons.inventory_2_outlined),
+    NavDestination('/catalog', 'Katalog', Icons.storefront_outlined),
     NavDestination('/finance', 'Keuangan', Icons.bar_chart),
   ];
 }
@@ -61,7 +63,7 @@ class AppShell extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _NavRail(location: location),
-          Expanded(child: SafeArea(left: false, child: child)),
+          Expanded(child: SafeArea(left: false, top: false, child: child)),
         ],
       ),
     );
@@ -92,16 +94,15 @@ class _NavRail extends ConsumerWidget {
               child: IntrinsicHeight(
                 child: Column(
                   children: [
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     Image.asset('assets/logo-mark.png', width: 32, height: 32),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     for (final d in dests) _RailItem(dest: d, active: d.path == active),
                     const Spacer(),
-                    if (!(user?.isTechnician ?? false))
-                      _RailItem(dest: settingsDestination, active: active == settingsDestination.path),
-                    const SizedBox(height: 16),
+                    _RailItem(dest: settingsDestination, active: active == settingsDestination.path),
+                    const SizedBox(height: 12),
                     _Avatar(user: user),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                   ],
                 ),
               ),
@@ -133,7 +134,7 @@ class _RailItem extends StatelessWidget {
         onTap: () => context.go(dest.path),
         child: SizedBox(
           width: 88,
-          height: 70,
+          height: 64,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -170,43 +171,47 @@ class _Avatar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
-    final tokens = ref.watch(themeProvider);
-    return PopupMenuButton<String>(
-      tooltip: 'Akun',
-      position: PopupMenuPosition.over,
-      offset: const Offset(72, -120),
-      onSelected: (v) async {
-        switch (v) {
-          case 'theme':
-            await ref
-                .read(themeProvider.notifier)
-                .set(tokens.name == OcnTokens.workshop.name ? OcnTokens.professional : OcnTokens.workshop);
-          case 'logout':
-            await ref.read(authControllerProvider.notifier).logout();
-        }
-      },
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          enabled: false,
-          child: Text(
-            '${user?.username ?? '-'} · ${user?.roleLabel ?? ''}',
-            style: AppFonts.sans(size: 13, weight: FontWeight.w600, color: t.text),
-          ),
-        ),
-        const PopupMenuDivider(),
-        PopupMenuItem(
-          value: 'theme',
-          child: Text('Tema: ${tokens.name} → ${tokens.name == OcnTokens.workshop.name ? 'Professional' : 'Workshop'}'),
-        ),
-        const PopupMenuItem(value: 'logout', key: Key('menu-logout'), child: Text('Keluar')),
-      ],
-      child: CircleAvatar(
+    final hasUpdate = ref.watch(updateControllerProvider.select((s) => s.hasUpdate));
+    return Semantics(
+      button: true,
+      label: 'Akun ${user?.username ?? ''}',
+      child: InkWell(
         key: const Key('nav-avatar'),
-        radius: 20,
-        backgroundColor: Accent.c800,
-        child: Text(
-          user?.initial ?? '?',
-          style: AppFonts.sans(size: 14, weight: FontWeight.w600, color: Palette.white),
+        customBorder: const CircleBorder(),
+        onTap: () => showProfilePanel(context),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(colors: [Accent.c400, Accent.c700]),
+                border: Border.all(color: t.navActiveBg, width: 2),
+              ),
+              child: Text(
+                user?.initial ?? '?',
+                style: AppFonts.sans(size: 15, weight: FontWeight.w600, color: Palette.white),
+              ),
+            ),
+            if (hasUpdate)
+              Positioned(
+                right: -1,
+                top: -1,
+                child: Container(
+                  key: const Key('nav-update-dot'),
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: Palette.amber600,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: t.navBg, width: 2),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

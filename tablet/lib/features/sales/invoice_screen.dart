@@ -9,6 +9,7 @@ import '../../core/theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../rab/rab_detail_data.dart' show ShareLink, errorText;
 import '../rab/rab_share.dart';
+import 'invoice_official.dart';
 import 'sales_data.dart';
 
 enum _Style { ringkas, resmi }
@@ -157,34 +158,29 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
               AsyncValue(:final value?) => LayoutBuilder(
                 builder: (context, c) {
                   final wide = c.maxWidth >= 1100;
-                  final paper = _Paper(inv: value);
+                  final resmi = _style == _Style.resmi;
+                  final Widget paper = resmi ? OfficialPaper(inv: value) : _Paper(inv: value);
+                  final paperWidth = resmi ? 760.0 : 680.0;
                   final linkCard = _LinkCard(link: _link, onCreate: () => _run((_) async {}), busy: _busy);
                   return ListView(
                     padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
                     children: [
-                      if (_style == _Style.resmi)
-                        Center(
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: Text(
-                              'Pratinjau di layar memakai tampilan ringkas. Tampilan resmi (kop surat lengkap) ada di PDF.',
-                              style: AppFonts.sans(size: 13, color: t.textMuted),
-                            ),
-                          ),
-                        ),
                       if (wide)
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Spacer(),
-                            SizedBox(width: 680, child: paper),
+                            SizedBox(width: paperWidth, child: paper),
                             const SizedBox(width: 20),
                             SizedBox(width: 256, child: linkCard),
                           ],
                         )
                       else ...[
                         Center(
-                          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: paper),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: paperWidth),
+                            child: paper,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         Center(

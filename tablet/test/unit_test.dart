@@ -205,8 +205,10 @@ void main() {
         'Proyek',
         'Penjualan',
         'Stok',
+        'Katalog',
         'Keuangan',
       ]);
+      expect(activeDestination('/catalog', destinationsFor(admin)), '/catalog');
       expect(destinationsFor(tech).map((d) => d.label), ['Beranda', 'Proyek saya', 'Upah']);
       final dests = destinationsFor(admin);
       expect(activeDestination('/', dests), '/');

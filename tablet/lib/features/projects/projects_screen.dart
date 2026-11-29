@@ -10,6 +10,7 @@ import '../auth/auth.dart';
 import '../rab/rab_detail_data.dart';
 import 'project_data.dart';
 import 'project_dialogs.dart';
+import 'project_files_tab.dart';
 import 'project_tabs.dart';
 import '../sales/project_invoice_tab.dart';
 
@@ -432,43 +433,11 @@ class _DetailPanelState extends ConsumerState<_DetailPanel> {
             _Tab.info => ProjectInfoTab(p: p, onOpenItems: () => setState(() => _tab = _Tab.items)),
             _Tab.items => ProjectItemsTab(p: p, canEdit: isAdmin),
             _Tab.revenue => ProjectRevenueTab(p: p, canEdit: isAdmin),
-            _Tab.files => const _WebOnly(
-              icon: Icons.folder_outlined,
-              text: 'Foto & dokumen proyek belum ada di aplikasi tablet. Sementara buka di versi web.',
-            ),
+            _Tab.files => ProjectFilesTab(projectId: p.id),
             _Tab.invoice => ProjectInvoiceTab(p: p),
           },
         ),
       ],
-    );
-  }
-}
-
-class _WebOnly extends StatelessWidget {
-  const _WebOnly({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 36, color: t.textMuted),
-            const SizedBox(height: 10),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: AppFonts.sans(size: 14, color: t.textMuted),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

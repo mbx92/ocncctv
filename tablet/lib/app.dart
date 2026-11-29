@@ -8,7 +8,13 @@ import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
 import 'features/auth/auth.dart';
 import 'features/auth/login_screen.dart';
+import 'features/calendar/calendar_screen.dart';
+import 'features/catalog/catalog_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
+import 'features/finance/finance_screen.dart';
+import 'features/settings/settings_screen.dart';
+import 'features/stock/stock_screen.dart';
+import 'features/technician/technician_screens.dart';
 import 'features/projects/projects_screen.dart';
 import 'features/rab/rab_editor_screen.dart';
 import 'features/sales/invoice_screen.dart';
@@ -16,10 +22,15 @@ import 'features/sales/sales_screen.dart';
 import 'features/rab/rab_list_screen.dart';
 import 'features/rab/rab_present_screen.dart';
 import 'features/shell/app_shell.dart';
+import 'features/shell/system_frame.dart';
+import 'features/shell/update_prompt.dart';
 import 'widgets/common.dart';
 
 /// Path yang boleh dibuka teknisi (server juga membatasi API-nya).
-const technicianPaths = {'/', '/projects', '/wages'};
+const technicianPaths = {'/', '/projects', '/wages', '/settings'};
+
+/// Navigator akar — dipakai dialog global (pembaruan aplikasi).
+final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
 /// Pengalihan berdasarkan status login. Dipisah agar mudah dites.
 String? authRedirect(AsyncValue<AppUser?> auth, String location) {
@@ -46,6 +57,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   Page<void> page(Widget child) => NoTransitionPage(child: child);
 
   final router = GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: listenable,
     redirect: (context, state) => authRedirect(ref.read(authControllerProvider), state.matchedLocation),
@@ -70,7 +82,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (_, _) => page(
               Consumer(
                 builder: (context, ref, _) => (ref.watch(authControllerProvider).value?.isTechnician ?? false)
-                    ? const ComingSoonView(title: 'Beranda', designRef: 'R1 · Teknisi — beranda')
+                    ? const TechnicianHomeScreen()
                     : const DashboardScreen(),
               ),
             ),
@@ -80,10 +92,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/rab/:id',
             pageBuilder: (_, s) => page(_withId(s, (id) => RabEditorScreen(key: ValueKey('rab-editor-$id'), id: id))),
           ),
-          GoRoute(
-            path: '/calendar',
-            pageBuilder: (_, _) => page(const ComingSoonView(title: 'Kalender', designRef: 'U3–U4')),
-          ),
+          GoRoute(path: '/calendar', pageBuilder: (_, _) => page(const CalendarScreen())),
           GoRoute(path: '/projects', pageBuilder: (_, _) => page(const _ProjectsOrTechnician())),
           GoRoute(
             path: '/projects/:id',
@@ -97,22 +106,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/sales/:id',
             pageBuilder: (_, s) => page(_withId(s, (id) => SalesScreen(key: const ValueKey('sales'), selectedId: id))),
           ),
-          GoRoute(
-            path: '/stock',
-            pageBuilder: (_, _) => page(const ComingSoonView(title: 'Stok', designRef: 'S1–S8')),
-          ),
-          GoRoute(
-            path: '/finance',
-            pageBuilder: (_, _) => page(const ComingSoonView(title: 'Keuangan', designRef: 'F1–F4')),
-          ),
-          GoRoute(
-            path: '/settings',
-            pageBuilder: (_, _) => page(const ComingSoonView(title: 'Pengaturan', designRef: 'U5–U12')),
-          ),
-          GoRoute(
-            path: '/wages',
-            pageBuilder: (_, _) => page(const ComingSoonView(title: 'Upah', designRef: 'R3 · Teknisi — upah')),
-          ),
+          GoRoute(path: '/stock', pageBuilder: (_, _) => page(const StockScreen())),
+          GoRoute(path: '/catalog', pageBuilder: (_, _) => page(const CatalogScreen())),
+          GoRoute(path: '/finance', pageBuilder: (_, _) => page(const FinanceScreen())),
+          GoRoute(path: '/settings', pageBuilder: (_, _) => page(const SettingsScreen())),
+          GoRoute(path: '/wages', pageBuilder: (_, _) => page(const TechnicianWagesScreen())),
         ],
       ),
     ],
@@ -121,7 +119,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
-/// Admin/staf: K5–K7. Teknisi: "Proyek saya" (R2, belum dibuat).
+/// Admin/staf: K5–K7. Teknisi: "Proyek saya" (R2).
 class _ProjectsOrTechnician extends ConsumerWidget {
   const _ProjectsOrTechnician({this.selectedId});
 
@@ -130,7 +128,7 @@ class _ProjectsOrTechnician extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tech = ref.watch(authControllerProvider).value?.isTechnician ?? false;
-    if (tech) return const ComingSoonView(title: 'Proyek saya', designRef: 'R2 · Teknisi — proyek');
+    if (tech) return TechnicianProjectsScreen(key: const ValueKey('tech-projects'), selectedId: selectedId);
     return ProjectsScreen(key: const ValueKey('projects'), selectedId: selectedId);
   }
 }
@@ -150,6 +148,9 @@ class OcnApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(ref.watch(themeProvider)),
       routerConfig: ref.watch(routerProvider),
+      builder: (context, child) => SystemFrame(
+        child: UpdateWatcher(navigatorKey: rootNavigatorKey, child: child ?? const SizedBox.shrink()),
+      ),
       locale: const Locale('id', 'ID'),
       supportedLocales: const [Locale('id', 'ID'), Locale('en', 'US')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

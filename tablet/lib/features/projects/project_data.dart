@@ -72,6 +72,7 @@ class ProjectSummary {
     required this.plannedStartDate,
     required this.startedAt,
     required this.revenue,
+    this.completedAt,
     this.grossRevenue = 0,
     this.downPaymentTotal = 0,
     this.hasSale = false,
@@ -87,6 +88,7 @@ class ProjectSummary {
     plannedStartDate: parseYmd(j['plannedStartDate']),
     startedAt: parseYmd(j['startedAt']),
     revenue: _int(j['revenue']),
+    completedAt: parseYmd(j['completedAt']),
     grossRevenue: _int(j['grossRevenue']),
     downPaymentTotal: _int(j['downPaymentTotal']),
     hasSale: j['hasSale'] == true,
@@ -100,6 +102,7 @@ class ProjectSummary {
   final JobType? jobType;
   final DateTime? plannedStartDate;
   final DateTime? startedAt;
+  final DateTime? completedAt;
   final int revenue;
 
   /// Nilai sebelum diskon — harga bawaan saat mencatat penjualan.

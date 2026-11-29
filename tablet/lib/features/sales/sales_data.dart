@@ -168,6 +168,7 @@ class InvoiceItem {
     required this.unit,
     required this.unitPrice,
     required this.amount,
+    this.note,
   });
 
   factory InvoiceItem.fromJson(Map<String, dynamic> j) => InvoiceItem(
@@ -178,6 +179,7 @@ class InvoiceItem {
     unit: '${j['unit'] ?? ''}',
     unitPrice: _int(j['unitPrice']),
     amount: _int(j['amount']),
+    note: _str(j['note']),
   );
 
   final String name;
@@ -188,6 +190,12 @@ class InvoiceItem {
   final int unitPrice;
   final int amount;
 
+  /// Mis. "Qty RAB 12" bila qty aktual lebih kecil dari RAB.
+  final String? note;
+
+  /// Satuan untuk tabel resmi (sama dengan `itemUnit()` di web).
+  String get unitLabel => unit.trim().isNotEmpty ? unit.trim() : (service ? 'ls' : 'pcs');
+
   String get qtyLabel => unit.isEmpty ? formatNumber(quantity) : '${formatNumber(quantity)} $unit';
 }
 
@@ -196,6 +204,44 @@ class InvoiceSection {
 
   final String? title;
   final List<InvoiceItem> items;
+}
+
+/// Teks surat untuk tampilan resmi (`invoice.official`, sudah diisi placeholder oleh server).
+class InvoiceOfficial {
+  const InvoiceOfficial({
+    this.title = 'INVOICE',
+    this.greeting = 'Dengan hormat,',
+    this.intro = 'Bersama ini kami sampaikan tagihan sebagai berikut:',
+    this.terms = const ['Harap dilunasi sesuai jumlah yang tercantum pada dokumen ini.'],
+    this.closing = 'Demikian invoice ini kami sampaikan. Atas perhatian dan kerjasamanya, kami ucapkan terima kasih.',
+    this.signOff = 'Hormat kami,',
+    this.signer,
+    this.signHint = '(tanda tangan / stempel)',
+  });
+
+  factory InvoiceOfficial.fromJson(Map<String, dynamic> j) {
+    const d = InvoiceOfficial();
+    final terms = [for (final t in (j['terms'] as List? ?? const [])) '$t'.trim()].where((t) => t.isNotEmpty).toList();
+    return InvoiceOfficial(
+      title: _str(j['title']) ?? d.title,
+      greeting: _str(j['greeting']) ?? d.greeting,
+      intro: _str(j['intro']) ?? d.intro,
+      terms: terms.isEmpty ? d.terms : terms,
+      closing: _str(j['closing']) ?? d.closing,
+      signOff: _str(j['signOff']) ?? d.signOff,
+      signer: _str(j['signer']),
+      signHint: _str(j['signHint']) ?? d.signHint,
+    );
+  }
+
+  final String title;
+  final String greeting;
+  final String intro;
+  final List<String> terms;
+  final String closing;
+  final String signOff;
+  final String? signer;
+  final String signHint;
 }
 
 class Invoice {
@@ -221,6 +267,10 @@ class Invoice {
     required this.businessAddress,
     required this.businessPhone,
     required this.footer,
+    this.official = const InvoiceOfficial(),
+    this.notes,
+    this.paymentStatusLabel,
+    this.downPaymentLabel,
   });
 
   factory Invoice.fromJson(Map<String, dynamic> j) {
@@ -267,6 +317,12 @@ class Invoice {
       businessAddress: _str(business['address']),
       businessPhone: _str(business['phone']),
       footer: _str(business['footer']),
+      official: j['official'] is Map<String, dynamic>
+          ? InvoiceOfficial.fromJson(j['official'] as Map<String, dynamic>)
+          : const InvoiceOfficial(),
+      notes: _str(j['notes']),
+      paymentStatusLabel: _str(j['paymentStatusLabel']),
+      downPaymentLabel: _str(j['downPaymentLabel']),
     );
   }
 
@@ -295,6 +351,12 @@ class Invoice {
   final String? businessAddress;
   final String? businessPhone;
   final String? footer;
+  final InvoiceOfficial official;
+  final String? notes;
+
+  /// "Lunas" / "Belum lunas" dari server.
+  final String? paymentStatusLabel;
+  final String? downPaymentLabel;
 
   List<InvoiceItem> get items => [for (final s in sections) ...s.items];
   int get goods => items.where((i) => !i.service).fold(0, (s, i) => s + i.amount);

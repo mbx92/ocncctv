@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart' show CancelToken;
 import 'package:ocn_tablet/app.dart';
+import 'package:ocn_tablet/core/app_update.dart';
 import 'package:ocn_tablet/core/api/api_client.dart';
 import 'package:ocn_tablet/core/theme/app_theme.dart';
 import 'package:ocn_tablet/features/auth/auth.dart';
@@ -659,6 +661,17 @@ class FakeSaleRepository implements SaleRepository {
       'total': subtotal - (j['discountAmount'] as int) - (j['downPaymentAmount'] as int),
       'saleRecorded': id == 9 ? 20000000 : subtotal,
       'saleOutOfSync': id == 9,
+      'paymentStatusLabel': j['paymentStatus'] == 'paid' ? 'Lunas' : 'Belum dibayar',
+      'official': {
+        'title': 'Invoice',
+        'greeting': 'Dengan hormat,',
+        'intro': 'Bersama ini kami sampaikan tagihan untuk ${j['productName']} sebagai berikut:',
+        'terms': ['Transfer ke BCA 123-456-789 a.n. OCN'],
+        'closing': 'Demikian invoice ini kami sampaikan.',
+        'signOff': 'Hormat kami,',
+        'signer': 'Wayan Sudarma',
+        'signHint': '(tanda tangan / stempel)',
+      },
       'business': {
         'name': 'OCN CCTV & Networking',
         'address': 'Jl. Raya Darmo Permai III No. 18, Surabaya',
@@ -739,6 +752,76 @@ class FakeSaleRepository implements SaleRepository {
   }
 }
 
+/// Versi terpasang palsu + catat pemanggilan penginstal.
+class FakeBridge extends PlatformBridge {
+  FakeBridge({this.version = const AppVersion(name: '0.2.0', code: 2), this.installAllowed = true});
+
+  final AppVersion version;
+  bool installAllowed;
+  final installed = <String>[];
+  final opened = <String>[];
+
+  @override
+  Future<AppVersion> currentVersion() async => version;
+
+  @override
+  Future<bool> canInstall() async => installAllowed;
+
+  @override
+  Future<void> openInstallSettings() async {}
+
+  @override
+  Future<void> install(String path) async => installed.add(path);
+
+  @override
+  Future<void> openFile(String path, String? mime) async => opened.add(path);
+
+  @override
+  void onInstallFailed(void Function(String message) handler) {}
+}
+
+/// Server tanpa rilis baru (bawaan), atau dengan [latest].
+class FakeUpdateRepository implements UpdateRepository {
+  FakeUpdateRepository({this.latest, this.mandatory = false});
+
+  AppRelease? latest;
+  bool mandatory;
+  int checks = 0;
+
+  @override
+  ApiClient get api => throw UnimplementedError();
+
+  @override
+  Future<UpdateCheck> check(int currentCode) async {
+    checks++;
+    final l = latest;
+    return UpdateCheck(
+      latest: l,
+      updateAvailable: l != null && l.versionCode > currentCode,
+      mandatory: mandatory && l != null && l.versionCode > currentCode,
+    );
+  }
+
+  @override
+  Future<String> download(AppRelease r, void Function(double progress) onProgress, CancelToken cancel) async {
+    onProgress(0.5);
+    onProgress(1);
+    return '/cache/ocn-tablet-${r.versionCode}.apk';
+  }
+}
+
+AppRelease release({int code = 3, String name = '0.3.0', String notes = '- Menu Katalog supplier'}) => AppRelease(
+  id: 7,
+  versionName: name,
+  versionCode: code,
+  notes: notes,
+  mandatory: false,
+  sizeBytes: 24 * 1024 * 1024,
+  sha256: '',
+  downloadPath: '/api/app-releases/7/download',
+  createdAt: DateTime(2026, 11, 28),
+);
+
 Future<FakeAuthRepository> pumpApp(
   WidgetTester tester, {
   AppUser? user,
@@ -746,6 +829,9 @@ Future<FakeAuthRepository> pumpApp(
   FakeProjectRepository? projects,
   FakeSaleRepository? sales,
   List<Uri>? opened,
+  FakeUpdateRepository? updates,
+  FakeBridge? bridge,
+  List<Object> overrides = const [],
 }) async {
   AppFonts.useGoogleFonts = false;
   tester.view.physicalSize = const Size(1280, 800);
@@ -773,6 +859,9 @@ Future<FakeAuthRepository> pumpApp(
           opened?.add(uri);
           return true;
         }),
+        updateRepositoryProvider.overrideWithValue(updates ?? FakeUpdateRepository()),
+        platformBridgeProvider.overrideWithValue(bridge ?? FakeBridge()),
+        ...overrides.cast(),
       ],
       child: const OcnApp(),
     ),

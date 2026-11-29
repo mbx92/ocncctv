@@ -218,7 +218,22 @@ void main() {
     expect(opened.last.toString(), 'http://10.0.2.2:3000/api/public/invoices/inv14/pdf');
     expect(find.text('http://10.0.2.2:3000/i/inv14'), findsOneWidget); // kartu tautan publik
     await tester.tap(find.byKey(const Key('invoice-style-resmi')));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    // Pratinjau resmi = lembar surat seperti web (InvoiceOfficialSheet).
+    expect(find.byKey(const Key('invoice-official-paper')), findsOneWidget);
+    expect(find.byKey(const Key('invoice-paper')), findsNothing);
+    expect(find.text('INVOICE'), findsOneWidget);
+    expect(find.text('Kepada Yth.'), findsOneWidget);
+    expect(find.text('Hotel Tunjungan'), findsWidgets);
+    expect(
+      find.text('Bersama ini kami sampaikan tagihan untuk Hotel Tunjungan — Lobby & Parkir sebagai berikut:'),
+      findsOneWidget,
+    );
+    expect(find.text('URAIAN'), findsOneWidget);
+    expect(find.text('Transfer ke BCA 123-456-789 a.n. OCN'), findsOneWidget);
+    expect(find.text('Wayan Sudarma'), findsOneWidget);
+    expect(find.text('(tanda tangan / stempel)'), findsOneWidget);
+    expect(find.text('Sisa tagihan'), findsOneWidget);
     await tester.tap(find.byKey(const Key('invoice-pdf')));
     await tester.pumpAndSettle();
     expect(opened.last.queryParameters['tampilan'], 'resmi');

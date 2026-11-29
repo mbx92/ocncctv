@@ -65,7 +65,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('teknisi hanya melihat 3 menu dan tidak bisa membuka RAB', (tester) async {
+  testWidgets('teknisi hanya melihat 3 menu (+ pengaturan) dan tidak bisa membuka RAB', (tester) async {
     await pumpApp(
       tester,
       user: const AppUser(id: 2, username: 'pande', role: 'technician', technicianId: 3),
@@ -73,7 +73,8 @@ void main() {
     expect(find.text('Proyek saya'), findsOneWidget);
     expect(find.text('Upah'), findsOneWidget);
     expect(find.byKey(const Key('nav-/rab')), findsNothing);
-    expect(find.byKey(const Key('nav-/settings')), findsNothing);
+    expect(find.byKey(const Key('nav-/settings')), findsOneWidget);
+    expect(find.byKey(const Key('nav-/catalog')), findsNothing);
     expect(find.text('Dashboard'), findsNothing);
   });
 

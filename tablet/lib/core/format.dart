@@ -112,3 +112,30 @@ String terbilang(int value) {
   if (n > 0) parts.add(_below1000(n));
   return '${value < 0 ? 'minus ' : ''}${parts.join(' ')} rupiah';
 }
+
+/// → "24 Nov 2026 06.00" (jam lokal).
+String formatDateTime(DateTime d) {
+  final l = d.toLocal();
+  return '${formatDate(l)} ${l.hour.toString().padLeft(2, '0')}.${l.minute.toString().padLeft(2, '0')}';
+}
+
+const monthNamesLong = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const weekdayNames = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+
+/// → "Selasa, 24 November 2026"
+String formatLongDate(DateTime d) =>
+    '${weekdayNames[d.weekday - 1]}, ${d.day} ${monthNamesLong[d.month - 1]} ${d.year}';

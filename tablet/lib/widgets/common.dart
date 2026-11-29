@@ -468,3 +468,79 @@ class SegmentedTabs<T extends Enum> extends StatelessWidget {
     );
   }
 }
+
+/// Kartu angka ringkas (KPI) dengan warna nilai opsional.
+class StatTile extends StatelessWidget {
+  const StatTile({super.key, required this.label, required this.value, this.note, this.color, this.icon});
+
+  final String label;
+  final String value;
+  final String? note;
+  final Color? color;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Panel(
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: (color ?? t.primary).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(t.radiusControl + 2),
+              ),
+              child: Icon(icon, size: 20, color: color ?? t.primary),
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SmallLabel(label),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style: AppFonts.mono(size: 20, weight: FontWeight.w600, color: color ?? t.text),
+                  ),
+                ),
+                if (note != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    note!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppFonts.sans(size: 12, color: t.textMuted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Baris widget dengan lebar sama dan jarak tetap.
+class EqualRow extends StatelessWidget {
+  const EqualRow({super.key, required this.children, this.spacing = 16});
+
+  final List<Widget> children;
+  final double spacing;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final (i, w) in children.indexed) ...[if (i > 0) SizedBox(width: spacing), Expanded(child: w)],
+    ],
+  );
+}

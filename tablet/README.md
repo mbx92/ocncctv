@@ -24,6 +24,28 @@ flutter build apk --release --dart-define=API_BASE_URL=https://apps.ocnetworks.w
 
 APK ini masih ditandatangani dengan kunci debug: cukup untuk dipasang manual, belum untuk Play Store.
 
+> **Kunci debug ada di komputer yang membuild** (`~/.android/debug.keystore`). Android hanya mau memasang
+> pembaruan yang ditandatangani dengan kunci yang sama. Build semua rilis dari komputer yang sama, atau salin
+> `debug.keystore` ke komputer lain.
+
+## Rilis versi baru (pembaruan otomatis)
+
+Setelah login, aplikasi memeriksa `GET /api/app-releases/latest` saat dibuka dan saat kembali aktif (paling sering
+tiap 30 menit). Cek versi dan unduh APK hanya dilayani untuk aplikasi tablet yang sudah login (cookie sesi + header
+`x-ocn-app`), tidak bisa dari browser.
+Kalau ada build yang lebih baru, muncul dialog **Versi baru tersedia**. Pengguna mengetuk **Perbarui sekarang**,
+APK diunduh dan dicek (ukuran + SHA-256), lalu penginstal Android terbuka.
+
+1. Naikkan `version` di `pubspec.yaml`. Angka setelah `+` (build) wajib lebih besar dari rilis sebelumnya,
+   mis. `0.2.0+2` → `0.3.0+3`.
+2. Build APK release (perintah di atas).
+3. Di web, buka **Pengaturan → Aplikasi tablet**. Unggah `build/app/outputs/flutter-apk/app-release.apk`, isi
+   catatan rilis, lalu centang **Wajib diperbarui** bila perlu. Versi dibaca otomatis dari APK.
+
+Saat pertama kali memperbarui, Android meminta izin **Izinkan dari sumber ini** untuk aplikasi OCN. Dialog di
+aplikasi punya tombol **Buka pengaturan** untuk itu. Versi 0.1.0 belum punya fitur ini, jadi 0.2.0 dipasang
+manual sekali (file APK dari komputer build). Tablet baru juga dipasang manual dengan cara yang sama.
+
 ## Test
 
 ```bash
@@ -63,20 +85,34 @@ flutter test        # unit (format, API, model, navigasi) + alur widget di 1280�
 
 ```
 lib/
-  core/        config, klien API (dio + cookie), format Rp/tanggal, tema & token Penpot
-  widgets/     Panel, StatusBadge, PageHeader, Loading/Error/ComingSoon
+  core/        config, klien API (dio + cookie), format Rp/tanggal, tema & token Penpot,
+               app_update (cek & pasang versi baru lewat channel `ocn/app`)
+  widgets/     Panel, StatusBadge, PageHeader, StatTile, Loading/Error/ComingSoon
   features/
     auth/      U1 · Masuk, sesi pengguna
-    shell/     nav rail 88 px (7 menu, 3 menu untuk teknisi)
+    shell/     nav rail 88 px (8 menu, 3 menu untuk teknisi), pita status bar, panel profil, dialog pembaruan
     dashboard/ U2 · Dashboard
-    projects/  K5–K7 daftar + detail (Info · Item · Revenue)
-    sales/     K8 daftar + detail · K9 catat pembayaran · K10 invoice
+    calendar/  U3–U4 · Kalender bulan + agenda hari (jadwal & tanggal proyek)
+    projects/  K5–K7 daftar + detail (Info · File · Item · Invoice · Revenue)
+    sales/     K8 daftar + detail · K9 catat pembayaran · K10 invoice (ringkas & resmi)
     rab/       K1 daftar · K2 tambah · T1 editor (simpan otomatis) · T2 mode presentasi
+    stock/     S1–S8 · Stok gudang & perlengkapan (pakai/koreksi stok)
+    catalog/   Katalog supplier (harga beli per brand, sync admin)
+    finance/   F1–F4 · Laba rugi bulanan, pengeluaran, modal & kas
+    settings/  U5–U12 · Akun & server, tampilan, aplikasi (versi & pembaruan), usaha & harga
+    technician/ R1–R3 · Beranda, Proyek saya, Upah
   app.dart     router (go_router) + pengalihan login & peran
 ```
 
+`android/.../MainActivity.kt` menyediakan channel `ocn/app`:
+
+- versi terpasang
+- izin "pasang aplikasi tak dikenal"
+- pasang APK lewat `PackageInstaller`
+- buka file proyek lewat `FileProvider`
+
 Token warna dan radius di `core/theme/tokens.dart` sama persis dengan token set Penpot (`core`,
-`theme/workshop`, `theme/professional`). Tema bisa diganti lewat menu avatar di nav rail.
+`theme/workshop`, `theme/professional`). Tema bisa diganti dari panel profil (avatar di nav rail) atau Pengaturan.
 
 ## Status layar
 
@@ -84,6 +120,11 @@ Token warna dan radius di `core/theme/tokens.dart` sama persis dengan token set 
 |---|---|
 | U1 Masuk, U2 Dashboard, K1 Daftar RAB | ✅ |
 | K2 Tambah RAB, T1 Editor RAB, T2 Mode presentasi | ✅ |
-| K5–K7 Proyek: daftar, Info, Item, Revenue (+ upah teknisi), tab Invoice | ✅ (tab File masih arahkan ke web) |
-| K8–K10 Penjualan: daftar bulanan, catat penjualan, catat pembayaran, invoice + tautan publik | ✅ |
-| Kalender, Stok, Keuangan, Pengaturan, layar teknisi | Placeholder "Segera hadir" |
+| K5–K7 Proyek: daftar, Info, File, Item, Revenue (+ upah teknisi), tab Invoice | ✅ (unggah file masih lewat web) |
+| K8–K10 Penjualan: daftar bulanan, catat penjualan, catat pembayaran, invoice ringkas & resmi + tautan publik | ✅ |
+| Kalender: grid bulan, agenda, tambah/ubah/hapus jadwal | ✅ |
+| Stok: gudang & perlengkapan, filter menipis/habis, pakai/koreksi stok | ✅ (tambah barang & pembelian lewat web) |
+| Katalog supplier: brand, cari, salin nama, sync (admin) | ✅ |
+| Keuangan: laba rugi, pengeluaran (+ catat), modal & kas (+ catat, admin) | ✅ |
+| Pengaturan: akun & server, tema, versi & pembaruan, usaha & harga (admin) | ✅ (teks surat resmi lewat web) |
+| Teknisi: beranda, proyek saya, upah | ✅ |
