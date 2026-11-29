@@ -202,6 +202,7 @@ void main() {
         'Beranda',
         'Kalender',
         'RAB',
+        'Paket',
         'Proyek',
         'Penjualan',
         'Stok',

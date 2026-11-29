@@ -12,6 +12,7 @@ import 'features/calendar/calendar_screen.dart';
 import 'features/catalog/catalog_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/finance/finance_screen.dart';
+import 'features/packages/package_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/stock/stock_screen.dart';
 import 'features/technician/technician_screens.dart';
@@ -91,6 +92,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/rab/:id',
             pageBuilder: (_, s) => page(_withId(s, (id) => RabEditorScreen(key: ValueKey('rab-editor-$id'), id: id))),
+          ),
+          GoRoute(
+            path: '/packages',
+            pageBuilder: (_, _) => page(const PackagesScreen(key: ValueKey('packages'))),
+          ),
+          GoRoute(
+            path: '/packages/:id',
+            pageBuilder: (_, s) =>
+                page(_withId(s, (id) => PackagesScreen(key: const ValueKey('packages'), selectedId: id))),
           ),
           GoRoute(path: '/calendar', pageBuilder: (_, _) => page(const CalendarScreen())),
           GoRoute(path: '/projects', pageBuilder: (_, _) => page(const _ProjectsOrTechnician())),

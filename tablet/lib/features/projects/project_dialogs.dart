@@ -241,12 +241,11 @@ class _WagesDialogState extends ConsumerState<_WagesDialog> {
                     children: [
                       Expanded(
                         flex: 3,
-                        child: DropdownButtonFormField<int>(
+                        child: AppSelect<int>(
                           key: Key('wage-tech-$i'),
-                          initialValue: list.any((x) => x.id == r.technicianId) ? r.technicianId : null,
-                          isExpanded: true,
-                          hint: const Text('Pilih teknisi'),
-                          items: [for (final x in list) DropdownMenuItem(value: x.id, child: Text(x.name))],
+                          value: r.technicianId,
+                          hint: 'Pilih teknisi',
+                          options: [for (final x in list) SelectOption(x.id, x.name)],
                           onChanged: (v) => setState(() => r.technicianId = v),
                         ),
                       ),

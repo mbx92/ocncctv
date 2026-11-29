@@ -503,23 +503,26 @@ class StatTile extends StatelessWidget {
               children: [
                 SmallLabel(label),
                 const SizedBox(height: 6),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    value,
-                    style: AppFonts.mono(size: 20, weight: FontWeight.w600, color: color ?? t.text),
+                // Tinggi tetap: angka yang mengecil (FittedBox) tidak membuat kartu lebih pendek.
+                SizedBox(
+                  height: 28,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      value,
+                      style: AppFonts.mono(size: 20, weight: FontWeight.w600, color: color ?? t.text),
+                    ),
                   ),
                 ),
-                if (note != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    note!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppFonts.sans(size: 12, color: t.textMuted),
-                  ),
-                ],
+                const SizedBox(height: 4),
+                // Baris keterangan selalu ada (kosong bila tanpa keterangan) agar semua kartu sama tinggi.
+                Text(
+                  note ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(size: 12, color: t.textMuted),
+                ),
               ],
             ),
           ),
@@ -529,7 +532,7 @@ class StatTile extends StatelessWidget {
   }
 }
 
-/// Baris widget dengan lebar sama dan jarak tetap.
+/// Baris kartu dengan lebar sama dan tinggi sama (setinggi kartu tertinggi), jarak tetap.
 class EqualRow extends StatelessWidget {
   const EqualRow({super.key, required this.children, this.spacing = 16});
 
@@ -537,10 +540,133 @@ class EqualRow extends StatelessWidget {
   final double spacing;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (final (i, w) in children.indexed) ...[if (i > 0) SizedBox(width: spacing), Expanded(child: w)],
-    ],
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, w) in children.indexed) ...[if (i > 0) SizedBox(width: spacing), Expanded(child: w)],
+      ],
+    ),
   );
+}
+
+/// Satu pilihan untuk [AppSelect].
+class SelectOption<T> {
+  const SelectOption(this.value, this.label, {this.subtitle});
+
+  final T value;
+  final String label;
+  final String? subtitle;
+}
+
+/// Dropdown bergaya OCN: menu membulat dengan bayangan, ikon chevron, pilihan aktif ditandai
+/// warna primer + centang, teks panjang terpotong rapi. Dipakai untuk semua pilihan di tablet.
+class AppSelect<T> extends StatelessWidget {
+  const AppSelect({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+    this.label,
+    this.hint,
+    this.prefixIcon,
+  });
+
+  final List<SelectOption<T>> options;
+  final T? value;
+
+  /// null = nonaktif (hanya baca).
+  final ValueChanged<T?>? onChanged;
+  final String? label;
+  final String? hint;
+  final IconData? prefixIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final known = options.any((o) => o.value == value);
+    return DropdownButtonFormField<T>(
+      initialValue: known ? value : null,
+      isExpanded: true,
+      onChanged: onChanged,
+      borderRadius: BorderRadius.circular(t.radiusPanel < 10 ? 10 : t.radiusPanel),
+      dropdownColor: t.surface,
+      elevation: 8,
+      menuMaxHeight: 380,
+      icon: Icon(Icons.keyboard_arrow_down_rounded, color: onChanged == null ? t.border : t.textMuted),
+      style: AppFonts.sans(size: 14, color: t.text),
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: prefixIcon == null ? null : Icon(prefixIcon, size: 18),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+      hint: hint == null ? null : Text(hint!, style: AppFonts.sans(size: 14, color: t.textMuted)),
+      // Isi kolom saat tertutup: label saja, tanpa centang.
+      selectedItemBuilder: (_) => [
+        for (final o in options)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(o.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      items: [
+        for (final o in options)
+          DropdownMenuItem<T>(
+            value: o.value,
+            child: _SelectRow(option: o, selected: o.value == value),
+          ),
+      ],
+    );
+  }
+}
+
+class _SelectRow<T> extends StatelessWidget {
+  const _SelectRow({required this.option, required this.selected});
+
+  final SelectOption<T> option;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Row(
+      children: [
+        Container(
+          width: 3,
+          height: 20,
+          margin: const EdgeInsets.only(right: 10),
+          decoration: BoxDecoration(
+            color: selected ? t.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                option.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.sans(
+                  size: 14,
+                  weight: selected ? FontWeight.w600 : FontWeight.w400,
+                  color: selected ? t.primaryText : t.text,
+                ),
+              ),
+              if (option.subtitle != null)
+                Text(
+                  option.subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(size: 12, color: t.textMuted),
+                ),
+            ],
+          ),
+        ),
+        if (selected) Icon(Icons.check_rounded, size: 18, color: t.primary),
+      ],
+    );
+  }
 }

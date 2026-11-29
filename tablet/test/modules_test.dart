@@ -8,13 +8,16 @@ import 'package:ocn_tablet/core/format.dart';
 import 'package:ocn_tablet/features/auth/auth.dart';
 import 'package:ocn_tablet/features/calendar/calendar_data.dart';
 import 'package:ocn_tablet/features/catalog/catalog_data.dart';
+import 'package:ocn_tablet/features/dashboard/dashboard_screen.dart' show KpiCard;
 import 'package:ocn_tablet/features/finance/finance_data.dart';
 import 'package:ocn_tablet/features/projects/project_data.dart';
 import 'package:ocn_tablet/features/projects/project_files_tab.dart';
 import 'package:ocn_tablet/features/rab/rab_detail_data.dart' show CatalogSheet;
 import 'package:ocn_tablet/features/settings/settings_screen.dart';
+import 'package:ocn_tablet/features/shell/app_shell.dart' show railMetrics;
 import 'package:ocn_tablet/features/stock/stock_data.dart';
 import 'package:ocn_tablet/features/technician/technician_data.dart';
+import 'package:ocn_tablet/widgets/common.dart' show StatTile;
 
 import 'helpers.dart';
 
@@ -249,6 +252,58 @@ class FakeFinanceRepository implements FinanceRepository {
 
   @override
   Future<void> deleteExpense(int id) async {}
+
+  final reportRanges = <DateTimeRange>[];
+
+  @override
+  Future<List<ProjectReport>> projectReport(DateTimeRange r) async {
+    reportRanges.add(r);
+    return [
+      ProjectReport.fromJson({
+        'productName': 'Hotel Tunjungan — Lobby & Parkir',
+        'orders': 1,
+        'grossRevenue': 26426200,
+        'netRevenue': 26426200,
+        'totalHpp': 17480000,
+        'netMargin': 8946200,
+        'netMarginPercent': 33.9,
+      }),
+      ProjectReport.fromJson({
+        'productName': 'Servis NVR Klinik',
+        'orders': 1,
+        'grossRevenue': 900000,
+        'netRevenue': 900000,
+        'totalHpp': 1100000,
+        'netMargin': -200000,
+        'netMarginPercent': -22.2,
+      }),
+    ];
+  }
+
+  @override
+  Future<ExpenseReport> expenseReport(DateTimeRange r) async => ExpenseReport.fromJson({
+    'total': 900000,
+    'entryCount': 2,
+    'categories': [
+      {'category': 'technician', 'name': 'Upah teknisi', 'count': 1, 'amount': 750000, 'percent': 83},
+      {'category': 'transport', 'name': 'Transport', 'color': '#0284c7', 'count': 1, 'amount': 150000, 'percent': 17},
+    ],
+  });
+
+  @override
+  Future<List<MonthReport>> monthly({int months = 12}) async => [
+    for (var i = 0; i < 12; i++)
+      MonthReport.fromJson({
+        'month': '${i < 1 ? 2025 : 2026}-${(i < 1 ? 12 : i).toString().padLeft(2, '0')}',
+        'orders': i,
+        'netRevenue': 10000000 + i * 1000000,
+        'cogs': 6000000,
+        'grossProfit': 4000000 + i * 1000000,
+        'operatingExpenses': 5000000,
+        'netProfit': i == 3 ? -2500000 : 1000000 * i,
+        'netProfitPercent': 10,
+      }),
+  ];
 
   @override
   Future<CapitalSummary> capital() async => CapitalSummary.fromJson({
@@ -809,5 +864,96 @@ void main() {
     expect(find.text('Daftar proyek'), findsOneWidget);
     await go(tester, '/wages');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('kartu statistik sama tinggi walau tanpa keterangan', (tester) async {
+    double h(String label) => tester
+        .getSize(find.ancestor(of: find.text(label), matching: find.byType(StatTile)).first)
+        .height;
+    await pumpApp(tester, user: admin, overrides: moduleOverrides());
+    await go(tester, '/finance');
+    await tester.tap(find.byKey(const Key('finance-tab-capital')));
+    await tester.pumpAndSettle();
+    // Baris 1 (berikon, sebagian tanpa keterangan) & baris 2 (tanpa ikon, campuran).
+    final heights = {
+      for (final l in ['Estimasi kas', 'Modal bersih', 'Aset peralatan', 'Total setoran', 'Penjualan masuk'])
+        h(l.toUpperCase()),
+    };
+    expect(heights, hasLength(1));
+
+    await go(tester, '/stock');
+    expect(h('JENIS BARANG'), h('NILAI STOK'));
+
+    tester.view.physicalSize = const Size(800, 1280);
+    await go(tester, '/');
+    final kpis = find.byType(KpiCard);
+    final kpiHeights = {for (final e in kpis.evaluate()) tester.getSize(find.byWidget(e.widget)).height};
+    expect(kpiHeights, hasLength(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  test('rail: ukuran menyesuaikan tinggi layar', () {
+    // Landscape 1280×800 − status bar 24 − tombol navigasi 48 → 728 px, 10 menu.
+    final m = railMetrics(728, 10);
+    expect(m.fits, isTrue);
+    expect(m.tight, isFalse);
+    expect(m.itemHeight, closeTo(58.4, 0.1));
+    final small = railMetrics(600, 10);
+    expect(small.fits, isTrue);
+    expect(small.tight, isTrue);
+    expect(railMetrics(400, 10).fits, isFalse); // layar sangat pendek: baru boleh scroll
+  });
+
+  testWidgets('rail kiri muat tanpa scroll di landscape dengan status & navigation bar', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+    addTearDown(tester.view.resetPadding);
+    await pumpApp(tester, user: admin, overrides: moduleOverrides());
+    expect(find.byKey(const Key('nav-scroll')), findsNothing);
+    final avatar = tester.getRect(find.byKey(const Key('nav-avatar')));
+    expect(avatar.bottom, lessThanOrEqualTo(800 - 48));
+    for (final path in ['/', '/packages', '/finance', '/settings']) {
+      expect(tester.getRect(find.byKey(Key('nav-$path'))).bottom, lessThanOrEqualTo(800 - 48), reason: path);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keuangan → laporan: rentang, laba rugi, per proyek, pengeluaran, tren', (tester) async {
+    final finance = FakeFinanceRepository();
+    await pumpApp(tester, user: admin, overrides: moduleOverrides(finance: finance));
+    await go(tester, '/finance');
+    await tester.tap(find.byKey(const Key('finance-tab-report')));
+    await tester.pumpAndSettle();
+    expect(find.text('Laporan per rentang tanggal'), findsOneWidget);
+    expect(find.byKey(const Key('finance-prev')), findsNothing);
+    expect(find.byKey(const Key('report-pl')), findsOneWidget);
+    expect(find.text('Rp 21.430.000'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('report-view-projects')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hotel Tunjungan — Lobby & Parkir'), findsWidgets);
+    expect(find.text('-Rp 200.000'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('report-preset-thisYear')));
+    await tester.pumpAndSettle();
+    expect(finance.reportRanges.last.start, DateTime(DateTime.now().year));
+
+    await tester.tap(find.byKey(const Key('report-view-expenses')));
+    await tester.pumpAndSettle();
+    expect(find.text('Upah teknisi · 1×'), findsOneWidget);
+    expect(find.text('83%'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('report-view-monthly')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('report-monthly')), findsOneWidget);
+    expect(find.text('-Rp 2.500.000'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    tester.view.physicalSize = const Size(800, 1280);
+    await tester.pumpAndSettle();
+    for (final v in ['pl', 'projects', 'expenses', 'monthly']) {
+      await tester.tap(find.byKey(Key('report-view-$v')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: v);
+    }
   });
 }

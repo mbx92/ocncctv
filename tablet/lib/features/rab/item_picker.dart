@@ -249,19 +249,11 @@ class _SheetDropdown extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sheets = ref.watch(catalogSheetsProvider).value ?? const <CatalogSheet>[];
-    return DropdownButtonFormField<String>(
+    return AppSelect<String>(
       key: const Key('pick-sheet'),
-      initialValue: value,
-      isExpanded: true,
-      decoration: const InputDecoration(prefixIcon: Icon(Icons.sell_outlined, size: 18)),
-      items: [
-        const DropdownMenuItem(value: '', child: Text('Semua merek')),
-        for (final s in sheets)
-          DropdownMenuItem(
-            value: s.key,
-            child: Text(s.label, overflow: TextOverflow.ellipsis),
-          ),
-      ],
+      value: value,
+      prefixIcon: Icons.sell_outlined,
+      options: [const SelectOption('', 'Semua merek'), for (final s in sheets) SelectOption(s.key, s.label)],
       onChanged: (v) => onChanged(v ?? ''),
     );
   }

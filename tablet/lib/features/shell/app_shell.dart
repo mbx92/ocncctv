@@ -16,7 +16,7 @@ class NavDestination {
   final IconData icon;
 }
 
-/// Tujuan rail (U0): 8 untuk admin/staff, 3 untuk teknisi.
+/// Tujuan rail (U0): 9 untuk admin/staff, 3 untuk teknisi.
 List<NavDestination> destinationsFor(AppUser? user) {
   if (user?.isTechnician ?? false) {
     return const [
@@ -29,6 +29,7 @@ List<NavDestination> destinationsFor(AppUser? user) {
     NavDestination('/', 'Beranda', Icons.home_outlined),
     NavDestination('/calendar', 'Kalender', Icons.calendar_today_outlined),
     NavDestination('/rab', 'RAB', Icons.assignment_outlined),
+    NavDestination('/packages', 'Paket', Icons.layers_outlined),
     NavDestination('/projects', 'Proyek', Icons.folder_outlined),
     NavDestination('/sales', 'Penjualan', Icons.shopping_cart_outlined),
     NavDestination('/stock', 'Stok', Icons.inventory_2_outlined),
@@ -88,42 +89,60 @@ class _NavRail extends ConsumerWidget {
       child: SafeArea(
         right: false,
         child: LayoutBuilder(
-          builder: (context, c) => SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: c.maxHeight),
-              child: IntrinsicHeight(
-                child: Column(
-                  children: [
-                    const SizedBox(height: 20),
-                    Image.asset('assets/logo-mark.png', width: 32, height: 32),
-                    const SizedBox(height: 16),
-                    for (final d in dests) _RailItem(dest: d, active: d.path == active),
-                    const Spacer(),
-                    _RailItem(dest: settingsDestination, active: active == settingsDestination.path),
-                    const SizedBox(height: 12),
-                    _Avatar(user: user),
-                    const SizedBox(height: 20),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          builder: (context, c) {
+            final m = railMetrics(c.maxHeight, dests.length + 1);
+            final column = Column(
+              children: [
+                SizedBox(height: m.tight ? 12 : 20),
+                Image.asset('assets/logo-mark.png', width: m.tight ? 28 : 32, height: m.tight ? 28 : 32),
+                SizedBox(height: m.tight ? 8 : 16),
+                for (final d in dests) _RailItem(dest: d, active: d.path == active, height: m.itemHeight),
+                if (m.fits) const Spacer() else const SizedBox(height: 8),
+                _RailItem(dest: settingsDestination, active: active == settingsDestination.path, height: m.itemHeight),
+                SizedBox(height: m.tight ? 8 : 12),
+                _Avatar(user: user),
+                SizedBox(height: m.tight ? 12 : 20),
+              ],
+            );
+            // Normalnya semua menu muat tanpa scroll; scroll hanya cadangan untuk layar yang sangat pendek.
+            return m.fits
+                ? SizedBox(height: c.maxHeight, child: column)
+                : SingleChildScrollView(key: const Key('nav-scroll'), child: column);
+          },
         ),
       ),
     );
   }
 }
 
+/// Ukuran rail agar semua menu muat setinggi layar: tinggi item 44–64 px,
+/// logo & avatar dirapatkan bila ruang sempit.
+({double itemHeight, bool tight, bool fits}) railMetrics(double height, int count) {
+  const roomyChrome = 20 + 32 + 16 + 12 + 44 + 20; // logo + avatar
+  const tightChrome = 12 + 28 + 8 + 8 + 44 + 12;
+  var tight = false;
+  var h = (height - roomyChrome) / count;
+  if (h < 56) {
+    tight = true;
+    h = (height - tightChrome) / count;
+  }
+  final item = h.clamp(44.0, 64.0);
+  final chrome = tight ? tightChrome : roomyChrome;
+  return (itemHeight: item, tight: tight, fits: chrome + item * count <= height + 0.5);
+}
+
 class _RailItem extends StatelessWidget {
-  const _RailItem({required this.dest, required this.active});
+  const _RailItem({required this.dest, required this.active, required this.height});
 
   final NavDestination dest;
   final bool active;
+  final double height;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final color = active ? t.navActiveText : t.navText;
+    final compact = height < 54;
     return Semantics(
       selected: active,
       button: true,
@@ -134,26 +153,30 @@ class _RailItem extends StatelessWidget {
         onTap: () => context.go(dest.path),
         child: SizedBox(
           width: 88,
-          height: 64,
+          height: height,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
                 width: 56,
-                height: 32,
+                height: compact ? 26 : 32,
                 decoration: BoxDecoration(
                   color: active ? t.navActiveBg : null,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Icon(dest.icon, size: 20, color: color),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: compact ? 2 : 4),
               Text(
                 dest.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppFonts.sans(size: 12, weight: active ? FontWeight.w600 : FontWeight.w400, color: color),
+                style: AppFonts.sans(
+                  size: compact ? 11 : 12,
+                  weight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: color,
+                ),
               ),
             ],
           ),

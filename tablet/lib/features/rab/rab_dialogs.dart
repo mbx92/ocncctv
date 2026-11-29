@@ -126,7 +126,11 @@ class _RabHeaderDialogState extends State<_RabHeaderDialog> {
                         OutlinedButton(
                           key: const Key('rab-form-date'),
                           onPressed: _pickDate,
-                          style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            // 40 px tanpa margin sentuh tambahan → sejajar dengan pilihan tipe di sebelahnya.
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                           child: Row(
                             children: [
                               Expanded(
@@ -146,17 +150,14 @@ class _RabHeaderDialogState extends State<_RabHeaderDialog> {
                       children: [
                         const SmallLabel('Tipe pekerjaan'),
                         const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          children: [
-                            for (final j in JobType.values)
-                              PillChip(
-                                key: Key('rab-form-job-${j.name}'),
-                                label: j.label,
-                                selected: _jobType == j,
-                                onTap: () => setState(() => _jobType = j),
-                              ),
-                          ],
+                        // Satu baris setinggi tombol tanggal (chip Wrap dulu turun & menumpuk di kolom sempit).
+                        SegmentedTabs<JobType>(
+                          values: JobType.values,
+                          value: _jobType,
+                          label: (j) => j.label,
+                          keyPrefix: 'rab-form-job',
+                          height: 40,
+                          onChanged: (j) => setState(() => _jobType = j),
                         ),
                       ],
                     ),
@@ -310,12 +311,11 @@ class _LineDialogState extends State<_LineDialog> {
                       children: [
                         const SmallLabel('Satuan'),
                         const SizedBox(height: 6),
-                        DropdownButtonFormField<String>(
+                        AppSelect<String>(
                           key: const Key('line-unit'),
-                          isExpanded: true,
-                          initialValue: serviceUnits.contains(_unit) ? _unit : null,
-                          hint: Text(_unit),
-                          items: [for (final u in serviceUnits) DropdownMenuItem(value: u, child: Text(u))],
+                          value: _unit,
+                          hint: _unit,
+                          options: [for (final u in serviceUnits) SelectOption(u, u)],
                           onChanged: (v) => setState(() => _unit = v ?? _unit),
                         ),
                       ],

@@ -422,19 +422,12 @@ class _BusinessSectionState extends ConsumerState<_BusinessSection> {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: DropdownButtonFormField<int>(
-                        initialValue: _rounding,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Pembulatan harga jual'),
-                        items: [
+                      child: AppSelect<int>(
+                        value: _rounding,
+                        label: 'Pembulatan harga jual',
+                        options: [
                           for (final r in const [0, 100, 500, 1000, 5000])
-                            DropdownMenuItem(
-                              value: r,
-                              child: Text(
-                                r == 0 ? 'Tanpa pembulatan' : 'Ke atas Rp ${formatNumber(r)}',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
+                            SelectOption(r, r == 0 ? 'Tanpa pembulatan' : 'Ke atas Rp ${formatNumber(r)}'),
                         ],
                         onChanged: isAdmin ? (v) => setState(() => _rounding = v ?? 500) : null,
                       ),

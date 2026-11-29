@@ -87,18 +87,20 @@ flutter test        # unit (format, API, model, navigasi) + alur widget di 1280�
 lib/
   core/        config, klien API (dio + cookie), format Rp/tanggal, tema & token Penpot,
                app_update (cek & pasang versi baru lewat channel `ocn/app`)
-  widgets/     Panel, StatusBadge, PageHeader, StatTile, Loading/Error/ComingSoon
+  widgets/     Panel, StatusBadge, PageHeader, StatTile, AppSelect (dropdown bergaya), Loading/Error/ComingSoon
   features/
     auth/      U1 · Masuk, sesi pengguna
-    shell/     nav rail 88 px (8 menu, 3 menu untuk teknisi), pita status bar, panel profil, dialog pembaruan
+    shell/     nav rail 88 px (9 menu, 3 untuk teknisi; tinggi item menyesuaikan layar, tanpa scroll), pita status bar, panel profil, dialog pembaruan
     dashboard/ U2 · Dashboard
     calendar/  U3–U4 · Kalender bulan + agenda hari (jadwal & tanggal proyek)
     projects/  K5–K7 daftar + detail (Info · File · Item · Invoice · Revenue)
     sales/     K8 daftar + detail · K9 catat pembayaran · K10 invoice (ringkas & resmi)
     rab/       K1 daftar · K2 tambah · T1 editor (simpan otomatis) · T2 mode presentasi
+    packages/  Paket: daftar, editor isi (item picker yang sama dengan RAB), sync harga, bagikan /p/<token>
     stock/     S1–S8 · Stok gudang & perlengkapan (pakai/koreksi stok)
     catalog/   Katalog supplier (harga beli per brand, sync admin)
-    finance/   F1–F4 · Laba rugi bulanan, pengeluaran, modal & kas
+    finance/   F1–F4 · Laba rugi bulanan, laporan (rentang bebas: laba rugi, per proyek, pengeluaran,
+               tren 12 bulan + grafik), pengeluaran, modal & kas
     settings/  U5–U12 · Akun & server, tampilan, aplikasi (versi & pembaruan), usaha & harga
     technician/ R1–R3 · Beranda, Proyek saya, Upah
   app.dart     router (go_router) + pengalihan login & peran
@@ -122,9 +124,10 @@ Token warna dan radius di `core/theme/tokens.dart` sama persis dengan token set 
 | K2 Tambah RAB, T1 Editor RAB, T2 Mode presentasi | ✅ |
 | K5–K7 Proyek: daftar, Info, File, Item, Revenue (+ upah teknisi), tab Invoice | ✅ (unggah file masih lewat web) |
 | K8–K10 Penjualan: daftar bulanan, catat penjualan, catat pembayaran, invoice ringkas & resmi + tautan publik | ✅ |
+| Paket: daftar, buat, ubah isi & qty, sync harga, bagikan, hapus | ✅ |
 | Kalender: grid bulan, agenda, tambah/ubah/hapus jadwal | ✅ |
 | Stok: gudang & perlengkapan, filter menipis/habis, pakai/koreksi stok | ✅ (tambah barang & pembelian lewat web) |
 | Katalog supplier: brand, cari, salin nama, sync (admin) | ✅ |
-| Keuangan: laba rugi, pengeluaran (+ catat), modal & kas (+ catat, admin) | ✅ |
+| Keuangan: laba rugi, laporan (per proyek, pengeluaran, tren 12 bulan), pengeluaran (+ catat), modal & kas | ✅ |
 | Pengaturan: akun & server, tema, versi & pembaruan, usaha & harga (admin) | ✅ (teks surat resmi lewat web) |
 | Teknisi: beranda, proyek saya, upah | ✅ |

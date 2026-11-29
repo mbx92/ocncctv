@@ -85,38 +85,44 @@ class SalesScreen extends ConsumerWidget {
             builder: (context, c) {
               final wide = c.maxWidth >= 1000;
               final pad = wide ? 24.0 : 16.0;
-              final kpis = Row(
-                children: [
-                  for (final (i, (label, value, color)) in [
-                    ('Revenue kotor', totals.gross, null),
-                    ('Revenue bersih', totals.net, null),
-                    ('Sudah dibayar', totals.received, null),
-                    ('Sisa tagihan', totals.outstanding, totals.outstanding > 0 ? Palette.amber600 : null),
-                  ].indexed) ...[
-                    if (i > 0) const SizedBox(width: 16),
-                    Expanded(
-                      child: Panel(
-                        key: Key('sale-kpi-$i'),
-                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SmallLabel(label),
-                            const SizedBox(height: 6),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                formatNumber(value),
-                                style: AppFonts.mono(size: 19, weight: FontWeight.w600, color: color ?? t.text),
+              final kpis = IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, (label, value, color)) in [
+                      ('Revenue kotor', totals.gross, null),
+                      ('Revenue bersih', totals.net, null),
+                      ('Sudah dibayar', totals.received, null),
+                      ('Sisa tagihan', totals.outstanding, totals.outstanding > 0 ? Palette.amber600 : null),
+                    ].indexed) ...[
+                      if (i > 0) const SizedBox(width: 16),
+                      Expanded(
+                        child: Panel(
+                          key: Key('sale-kpi-$i'),
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SmallLabel(label),
+                              const SizedBox(height: 6),
+                              SizedBox(
+                                height: 26,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    formatNumber(value),
+                                    style: AppFonts.mono(size: 19, weight: FontWeight.w600, color: color ?? t.text),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               );
               final listPanel = _ListPanel(selectedId: selectedId, list: list);
               final detail = selectedId == null

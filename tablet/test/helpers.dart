@@ -116,6 +116,8 @@ Map<String, dynamic> rabDetailJson({String status = 'draft', List<Map<String, dy
 };
 
 class FakeRabRepository implements RabRepository {
+  JobType? createdJobType;
+
   FakeRabRepository({Map<String, dynamic>? detail}) : detail = RabDetail.fromJson(detail ?? rabDetailJson());
 
   RabDetail detail;
@@ -164,6 +166,7 @@ class FakeRabRepository implements RabRepository {
     String notes = '',
   }) async {
     created++;
+    createdJobType = jobType;
     detail = RabDetail.fromJson({
       ...rabDetailJson(lines: const []),
       'id': 1,

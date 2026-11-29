@@ -9,9 +9,11 @@ import '../auth/auth.dart';
 import '../projects/project_data.dart';
 import '../rab/rab_detail_data.dart' show errorText;
 import 'finance_data.dart';
+import 'report_tab.dart';
 
 enum _Tab {
   summary('Ringkasan'),
+  report('Laporan'),
   expenses('Pengeluaran'),
   capital('Modal');
 
@@ -60,9 +62,13 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       children: [
         PageHeader(
           title: 'Keuangan',
-          subtitle: _tab == _Tab.capital ? 'Posisi modal & kas sepanjang waktu' : 'Laba rugi & pengeluaran per bulan',
+          subtitle: switch (_tab) {
+            _Tab.capital => 'Posisi modal & kas sepanjang waktu',
+            _Tab.report => 'Laporan per rentang tanggal',
+            _ => 'Laba rugi & pengeluaran per bulan',
+          },
           actions: [
-            if (_tab != _Tab.capital) ...[
+            if (_tab == _Tab.summary || _tab == _Tab.expenses) ...[
               IconButton.outlined(
                 key: const Key('finance-prev'),
                 onPressed: () => ref.read(financeMonthProvider.notifier).shift(-1),
@@ -90,7 +96,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('Catat modal'),
               )
-            else if (_tab != _Tab.capital)
+            else if (_tab == _Tab.summary || _tab == _Tab.expenses)
               FilledButton.icon(
                 key: const Key('expense-add'),
                 onPressed: _addExpense,
@@ -132,6 +138,7 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
         Expanded(
           child: switch (_tab) {
             _Tab.summary => const _SummaryTab(),
+            _Tab.report => const ReportTab(),
             _Tab.expenses => const _ExpensesTab(),
             _Tab.capital => const _CapitalTab(),
           },
@@ -185,7 +192,7 @@ class _SummaryTab extends ConsumerWidget {
           icon: Icons.savings_outlined,
         ),
       ];
-      final statement = _Statement(p: p);
+      final statement = PlStatement(p: p);
       final byCat = _CategoryBars(p: p, categories: cats);
       return ListView(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
@@ -238,10 +245,12 @@ class _SummaryTab extends ConsumerWidget {
   }
 }
 
-class _Statement extends StatelessWidget {
-  const _Statement({required this.p});
+/// Laporan laba rugi (dipakai di Ringkasan bulanan & tab Laporan).
+class PlStatement extends StatelessWidget {
+  const PlStatement({super.key, required this.p, this.period = 'bulan ini'});
 
   final ProfitLoss p;
+  final String period;
 
   @override
   Widget build(BuildContext context) {
@@ -282,7 +291,7 @@ class _Statement extends StatelessWidget {
           line('Laba bersih', p.netProfit, strong: true, color: p.netProfit < 0 ? Palette.red700 : Palette.green700),
           const SizedBox(height: 6),
           Text(
-            'Total kas keluar bulan ini ${formatIDR(p.totalCashOut)} (termasuk beli stok & peralatan).',
+            'Total kas keluar $period ${formatIDR(p.totalCashOut)} (termasuk beli stok & peralatan).',
             style: AppFonts.sans(size: 12, color: t.textMuted),
           ),
         ],
@@ -668,11 +677,11 @@ class _ExpenseDialogState extends ConsumerState<_ExpenseDialog> {
               Row(
                 children: [
                   Expanded(
-                    child: DropdownButtonFormField<String>(
+                    child: AppSelect<String>(
                       key: const Key('expense-category'),
-                      initialValue: _category,
-                      decoration: const InputDecoration(labelText: 'Kategori'),
-                      items: [for (final c in cats) DropdownMenuItem(value: c.key, child: Text(c.name))],
+                      value: _category,
+                      label: 'Kategori',
+                      options: [for (final c in cats) SelectOption(c.key, c.name)],
                       onChanged: (v) => setState(() => _category = v),
                     ),
                   ),
@@ -703,10 +712,10 @@ class _ExpenseDialogState extends ConsumerState<_ExpenseDialog> {
               ),
               if (_category == 'technician') ...[
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  initialValue: _technicianId,
-                  decoration: const InputDecoration(labelText: 'Teknisi'),
-                  items: [for (final x in techs) DropdownMenuItem(value: x.id, child: Text(x.name))],
+                AppSelect<int>(
+                  value: _technicianId,
+                  label: 'Teknisi',
+                  options: [for (final x in techs) SelectOption(x.id, x.name)],
                   onChanged: (v) => setState(() => _technicianId = v),
                 ),
               ],
@@ -725,17 +734,13 @@ class _ExpenseDialogState extends ConsumerState<_ExpenseDialog> {
                 decoration: const InputDecoration(labelText: 'Jumlah', prefixText: 'Rp '),
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<int?>(
-                initialValue: _projectId,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Proyek terkait (opsional)'),
-                items: [
-                  const DropdownMenuItem<int?>(value: null, child: Text('— Tidak ada —')),
+              AppSelect<int?>(
+                value: _projectId,
+                label: 'Proyek terkait (opsional)',
+                options: [
+                  const SelectOption<int?>(null, '— Tidak ada —'),
                   for (final p in projects.where((p) => p.status != ProjectStatus.done || p.id == _projectId))
-                    DropdownMenuItem<int?>(
-                      value: p.id,
-                      child: Text(p.name, overflow: TextOverflow.ellipsis),
-                    ),
+                    SelectOption<int?>(p.id, p.name, subtitle: p.customerName),
                 ],
                 onChanged: (v) => setState(() => _projectId = v),
               ),

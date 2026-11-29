@@ -450,16 +450,12 @@ class _CreateSheetState extends ConsumerState<_CreateSheet> {
             'Semua proyek sudah punya catatan penjualan.',
             style: AppFonts.sans(size: 13, color: t.textMuted),
           ),
-          _ => DropdownButtonFormField<int>(
+          _ => AppSelect<int>(
             key: const Key('sale-project'),
-            initialValue: p?.id,
-            isExpanded: true,
-            items: [
+            value: p?.id,
+            options: [
               for (final x in sellable)
-                DropdownMenuItem(
-                  value: x.id,
-                  child: Text('${x.name} · ${x.status.label}', overflow: TextOverflow.ellipsis),
-                ),
+                SelectOption(x.id, x.name, subtitle: [?x.customerName, x.status.label].join(' · ')),
             ],
             onChanged: (id) => _pick(sellable.firstWhere((x) => x.id == id)),
           ),

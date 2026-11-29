@@ -179,6 +179,141 @@ class CapitalSummary {
   final int estimatedCash;
 }
 
+/// Satu baris `GET /api/reports/products` (per proyek / RAB).
+class ProjectReport {
+  const ProjectReport({
+    required this.name,
+    required this.orders,
+    required this.grossRevenue,
+    required this.netRevenue,
+    required this.cost,
+    required this.netMargin,
+    required this.netMarginPercent,
+  });
+
+  factory ProjectReport.fromJson(Map<String, dynamic> j) => ProjectReport(
+    name: '${j['productName'] ?? '-'}',
+    orders: _int(j['orders']),
+    grossRevenue: _int(j['grossRevenue']),
+    netRevenue: _int(j['netRevenue']),
+    cost: _int(j['totalHpp']),
+    netMargin: _int(j['netMargin']),
+    netMarginPercent: _num(j['netMarginPercent']),
+  );
+
+  final String name;
+  final int orders;
+  final int grossRevenue;
+  final int netRevenue;
+  final int cost;
+  final int netMargin;
+  final double netMarginPercent;
+}
+
+class ExpenseCategoryTotal {
+  const ExpenseCategoryTotal({
+    required this.key,
+    required this.name,
+    required this.count,
+    required this.amount,
+    required this.percent,
+    this.color,
+  });
+
+  factory ExpenseCategoryTotal.fromJson(Map<String, dynamic> j) => ExpenseCategoryTotal(
+    key: '${j['category'] ?? 'other'}',
+    name: '${j['name'] ?? j['category'] ?? 'Lainnya'}',
+    count: _int(j['count']),
+    amount: _int(j['amount']),
+    percent: _int(j['percent']),
+    color: parseHexColor(_str(j['color'])),
+  );
+
+  final String key;
+  final String name;
+  final int count;
+  final int amount;
+  final int percent;
+  final Color? color;
+}
+
+/// `GET /api/reports/expenses` — rekap per kategori pada rentang tanggal.
+class ExpenseReport {
+  const ExpenseReport({required this.total, required this.entryCount, required this.categories});
+
+  factory ExpenseReport.fromJson(Map<String, dynamic> j) => ExpenseReport(
+    total: _int(j['total']),
+    entryCount: _int(j['entryCount']),
+    categories: [
+      for (final c in (j['categories'] as List? ?? const []).whereType<Map<String, dynamic>>())
+        ExpenseCategoryTotal.fromJson(c),
+    ],
+  );
+
+  final int total;
+  final int entryCount;
+  final List<ExpenseCategoryTotal> categories;
+}
+
+/// Satu bulan `GET /api/reports/monthly`.
+class MonthReport {
+  const MonthReport({
+    required this.month,
+    required this.orders,
+    required this.netRevenue,
+    required this.cogs,
+    required this.grossProfit,
+    required this.operatingExpenses,
+    required this.netProfit,
+    required this.netProfitPercent,
+  });
+
+  factory MonthReport.fromJson(Map<String, dynamic> j) {
+    final key = '${j['month'] ?? ''}';
+    final parts = key.split('-');
+    return MonthReport(
+      month: parts.length == 2 ? DateTime(int.parse(parts[0]), int.parse(parts[1])) : DateTime.now(),
+      orders: _int(j['orders']),
+      netRevenue: _int(j['netRevenue']),
+      cogs: _int(j['cogs']),
+      grossProfit: _int(j['grossProfit']),
+      operatingExpenses: _int(j['operatingExpenses']),
+      netProfit: _int(j['netProfit']),
+      netProfitPercent: _num(j['netProfitPercent']),
+    );
+  }
+
+  final DateTime month;
+  final int orders;
+  final int netRevenue;
+  final int cogs;
+  final int grossProfit;
+  final int operatingExpenses;
+  final int netProfit;
+  final double netProfitPercent;
+}
+
+/// Rentang cepat laporan (sama dengan tombol di web).
+enum ReportPreset {
+  thisMonth('Bulan ini'),
+  last30('30 hari'),
+  thisYear('Tahun ini');
+
+  const ReportPreset(this.label);
+
+  final String label;
+
+  DateTimeRange range([DateTime? now]) {
+    final n = now ?? DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    return switch (this) {
+      ReportPreset.thisMonth => DateTimeRange(start: DateTime(n.year, n.month), end: today),
+      ReportPreset.last30 => DateTimeRange(start: today.subtract(const Duration(days: 29)), end: today),
+      ReportPreset.thisYear => DateTimeRange(start: DateTime(n.year), end: today),
+    };
+  }
+}
+
 class FinanceRepository {
   FinanceRepository(this.api);
 
@@ -219,6 +354,19 @@ class FinanceRepository {
   );
 
   Future<void> deleteExpense(int id) => api.delete<Object?>('/api/expenses/$id');
+
+  Future<List<ProjectReport>> projectReport(DateTimeRange r) async {
+    final j = await api.get<List<dynamic>>('/api/reports/products', query: _range(r));
+    return [for (final e in j.whereType<Map<String, dynamic>>()) ProjectReport.fromJson(e)];
+  }
+
+  Future<ExpenseReport> expenseReport(DateTimeRange r) async =>
+      ExpenseReport.fromJson(await api.get<Map<String, dynamic>>('/api/reports/expenses', query: _range(r)));
+
+  Future<List<MonthReport>> monthly({int months = 12}) async {
+    final j = await api.get<List<dynamic>>('/api/reports/monthly', query: {'months': months});
+    return [for (final e in j.whereType<Map<String, dynamic>>()) MonthReport.fromJson(e)];
+  }
 
   Future<CapitalSummary> capital() async =>
       CapitalSummary.fromJson(await api.get<Map<String, dynamic>>('/api/capital'));
@@ -263,4 +411,30 @@ final expenseCategoriesProvider = FutureProvider.autoDispose<List<ExpenseCategor
 
 final capitalProvider = FutureProvider.autoDispose<CapitalSummary>(
   (ref) => ref.watch(financeRepositoryProvider).capital(),
+);
+
+/// Rentang laporan (tab Laporan), bawaan: bulan ini.
+class ReportRangeNotifier extends Notifier<DateTimeRange> {
+  @override
+  DateTimeRange build() => ReportPreset.thisMonth.range();
+
+  void set(DateTimeRange r) => state = r;
+}
+
+final reportRangeProvider = NotifierProvider<ReportRangeNotifier, DateTimeRange>(ReportRangeNotifier.new);
+
+final reportSummaryProvider = FutureProvider.autoDispose<ProfitLoss>(
+  (ref) => ref.watch(financeRepositoryProvider).summary(ref.watch(reportRangeProvider)),
+);
+
+final reportProjectsProvider = FutureProvider.autoDispose<List<ProjectReport>>(
+  (ref) => ref.watch(financeRepositoryProvider).projectReport(ref.watch(reportRangeProvider)),
+);
+
+final reportExpensesProvider = FutureProvider.autoDispose<ExpenseReport>(
+  (ref) => ref.watch(financeRepositoryProvider).expenseReport(ref.watch(reportRangeProvider)),
+);
+
+final reportMonthlyProvider = FutureProvider.autoDispose<List<MonthReport>>(
+  (ref) => ref.watch(financeRepositoryProvider).monthly(),
 );

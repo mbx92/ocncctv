@@ -97,12 +97,7 @@ class _DashboardBody extends StatelessWidget {
       ),
       KpiCard(label: 'Estimasi kas', value: formatIDR(data.estimatedCash), note: 'setoran − pengeluaran'),
     ];
-    Widget row(List<Widget> items, {double spacing = gap}) => Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, w) in items.indexed) ...[if (i > 0) SizedBox(width: spacing), Expanded(child: w)],
-      ],
-    );
+    Widget row(List<Widget> items, {double spacing = gap}) => EqualRow(spacing: spacing, children: items);
     final status = row([
       _StatusCard(count: data.projectsActive, badge: 'Berjalan', tone: Tone.sky, note: 'Dalam pengerjaan'),
       _StatusCard(count: data.projectsWaiting, badge: 'Menunggu', tone: Tone.amber, note: 'Antrean pekerjaan'),
@@ -236,12 +231,15 @@ class KpiCard extends StatelessWidget {
         children: [
           SmallLabel(label),
           const SizedBox(height: 8),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: AppFonts.mono(size: 22, weight: FontWeight.w600, color: t.text),
+          SizedBox(
+            height: 30,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: AppFonts.mono(size: 22, weight: FontWeight.w600, color: t.text),
+              ),
             ),
           ),
           const SizedBox(height: 10),

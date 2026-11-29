@@ -9,10 +9,11 @@ import '../../core/theme/tokens.dart';
 import '../../widgets/common.dart';
 import 'rab_detail_data.dart';
 
-/// Jenis dokumen publik: penawaran (`/q/<token>`) atau invoice (`/i/<token>`).
+/// Jenis dokumen publik: penawaran (`/q/<token>`), invoice (`/i/<token>`), atau paket (`/p/<token>`).
 enum ShareKind {
   quote('quotes', 'penawaran'),
-  invoice('invoices', 'invoice');
+  invoice('invoices', 'invoice'),
+  package('packages', 'paket');
 
   const ShareKind(this.apiPath, this.noun);
 

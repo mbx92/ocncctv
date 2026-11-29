@@ -191,7 +191,7 @@ void main() {
     await openSales(tester);
     await tester.tap(find.byKey(const Key('sale-add')));
     await tester.pumpAndSettle();
-    expect(find.text('Kantor Notaris Wulan · Menunggu'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('sale-project')), matching: find.text('Kantor Notaris Wulan')), findsOneWidget);
     expect(find.text('11.480.000'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sale-save')));
     await tester.pumpAndSettle();

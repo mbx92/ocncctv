@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ocn_tablet/features/auth/auth.dart';
+import 'package:ocn_tablet/features/rab/rab_data.dart' show JobType;
 import 'package:ocn_tablet/features/rab/rab_editor_controller.dart';
+import 'package:ocn_tablet/widgets/common.dart' show SegmentedTabs;
 
 import 'helpers.dart';
 
@@ -229,10 +231,22 @@ void main() {
     expect(find.text('Nama pelanggan dan judul pekerjaan wajib diisi.'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('rab-form-customer')), 'Ruko Darmo Permai');
     await tester.enterText(find.byKey(const Key('rab-form-title')), 'CCTV 2 lantai');
+    // Tipe pekerjaan: dua pilihan sejajar dalam satu baris (tidak menumpuk), setinggi tombol tanggal.
+    final install = tester.getRect(find.byKey(const Key('rab-form-job-install')));
+    final maint = tester.getRect(find.byKey(const Key('rab-form-job-maintenance')));
+    expect(maint.top, install.top);
+    expect(maint.left, greaterThanOrEqualTo(install.right));
+    expect(
+      tester.getSize(find.byType(SegmentedTabs<JobType>)).height,
+      tester.getSize(find.byKey(const Key('rab-form-date'))).height,
+    );
+    await tester.tap(find.byKey(const Key('rab-form-job-maintenance')));
+    await tester.pump();
     await tester.tap(find.byKey(const Key('rab-form-submit')));
     await tester.pumpAndSettle();
 
     expect(rab.created, 1);
+    expect(rab.createdJobType, JobType.maintenance);
     expect(find.text('RAB · Ruko Darmo Permai — CCTV 2 lantai'), findsOneWidget);
     expect(find.textContaining('Belum ada baris'), findsOneWidget);
   });
