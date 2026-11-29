@@ -1,6 +1,8 @@
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
   devtools: { enabled: false },
+  // Proyek Flutter tablet tinggal di repo yang sama — jangan di-scan/watch Nuxt.
+  ignore: ['tablet/**'],
   modules: ['@nuxtjs/tailwindcss', '@vite-pwa/nuxt'],
   css: ['~/assets/css/main.css', '~/assets/css/networking.css'],
   devServer: {
