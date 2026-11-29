@@ -9,12 +9,20 @@ Aplikasi tablet Android untuk ruang kerja OCN. Desain mengacu ke file Penpot **O
 cd tablet
 flutter pub get
 flutter run                                   # emulator: server default http://10.0.2.2:3000
-flutter run --dart-define=API_BASE_URL=https://alamat-server-ocn.anda
+flutter run --dart-define=API_BASE_URL=https://apps.ocnetworks.web.id   # server produksi
 ```
 
 Alamat server juga bisa diganti dari layar Masuk lewat **Ubah server**. Pengaturan ini disimpan di perangkat.
 
 Login memakai cookie sesi `ocn_session` yang sama dengan versi web (berlaku 30 hari). Server tidak perlu diubah.
+
+## Build APK untuk tablet
+
+```bash
+flutter build apk --release --dart-define=API_BASE_URL=https://apps.ocnetworks.web.id
+```
+
+APK ini masih ditandatangani dengan kunci debug: cukup untuk dipasang manual, belum untuk Play Store.
 
 ## Test
 
