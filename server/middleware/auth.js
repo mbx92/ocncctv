@@ -13,6 +13,8 @@ function technicianApiAllowed(path, method) {
     return true
   }
   if ((path === '/api/settings' || path.startsWith('/api/settings?')) && method === 'GET') return true
+  // Pembaruan aplikasi tablet: cek versi & unduh APK.
+  if (method === 'GET' && /^\/api\/app-releases\/(latest|\d+\/download)(\?|$)/.test(path)) return true
   return false
 }
 

@@ -864,3 +864,26 @@ export const packagingLotMoves = pgTable(
     lotIdx: pgIndex('packaging_lot_moves_lot_id_idx').on(t.lotId)
   })
 )
+
+// Rilis APK aplikasi tablet. Tablet membandingkan version_code terbaru dengan versinya sendiri.
+export const appReleases = pgTable(
+  'app_releases',
+  {
+    id: serial('id').primaryKey(),
+    platform: text('platform').notNull().default('android-tablet'),
+    versionName: text('version_name').notNull(),
+    versionCode: integer('version_code').notNull(),
+    packageName: text('package_name'),
+    notes: text('notes'),
+    mandatory: boolean('mandatory').notNull().default(false),
+    objectKey: text('object_key').notNull(),
+    filename: text('filename').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    sha256: text('sha256').notNull(),
+    uploadedBy: integer('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    platformCodeIdx: pgIndex('app_releases_platform_code_idx').on(t.platform, t.versionCode)
+  })
+)

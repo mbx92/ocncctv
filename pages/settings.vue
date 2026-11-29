@@ -42,7 +42,8 @@ const tabs = computed(() => {
     { id: 'tampilan', label: 'Tampilan' },
     { id: 'integrasi', label: 'Integrasi' },
     { id: 'invoice', label: 'Dokumen' },
-    { id: 'hpp', label: 'Harga' }
+    { id: 'hpp', label: 'Harga' },
+    { id: 'aplikasi', label: 'Aplikasi tablet' }
   ]
   if (isAdmin.value) {
     list.push({ id: 'user', label: 'User' }, { id: 'audit', label: 'Log aktivitas' })
@@ -484,6 +485,9 @@ async function confirmErpSync(projectIds) {
     </div>
     <div v-else-if="tab === 'audit'">
       <SettingsAuditLog />
+    </div>
+    <div v-else-if="tab === 'aplikasi' && !isTechnician">
+      <SettingsAppReleases />
     </div>
     <div v-else-if="tab === 'integrasi' && !isTechnician" class="space-y-4">
       <div class="panel">
