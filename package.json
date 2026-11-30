@@ -11,7 +11,8 @@
     "db:seed": "node scripts/seed.js",
     "db:seed:ops": "node scripts/seed-ops.js",
     "catalog:sync": "node scripts/sync-supplier-catalog.js",
-    "start": "node .output/server/index.mjs"
+    "start": "node .output/server/index.mjs",
+    "test:server": "node --import ./tests/server/setup.mjs --test \"tests/server/*.test.mjs\""
   },
   "dependencies": {
     "@heroicons/vue": "^2.1.5",

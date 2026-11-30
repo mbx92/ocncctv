@@ -387,6 +387,45 @@ export const projectDownPayments = pgTable(
   })
 )
 
+// Register kwitansi DP & pelunasan. Nomor tidak pernah dipakai ulang; batal = voided_at.
+export const paymentReceipts = pgTable(
+  'payment_receipts',
+  {
+    id: serial('id').primaryKey(),
+    number: text('number').notNull(),
+    kind: text('kind').notNull(), // dp | settlement
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    downPaymentId: integer('down_payment_id').references(() => projectDownPayments.id, { onDelete: 'set null' }),
+    saleId: integer('sale_id').references(() => sales.id, { onDelete: 'set null' }),
+    issuedAt: date('issued_at').notNull(),
+    voidedAt: timestamp('voided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    numberUniq: uniqueIndex('payment_receipts_number_uidx').on(t.number),
+    productIdx: pgIndex('payment_receipts_product_id_idx').on(t.productId)
+  })
+)
+
+export const receiptShareLinks = pgTable(
+  'receipt_share_links',
+  {
+    id: serial('id').primaryKey(),
+    receiptId: integer('receipt_id')
+      .notNull()
+      .references(() => paymentReceipts.id, { onDelete: 'cascade' }),
+    token: text('token').notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    tokenUniq: uniqueIndex('receipt_share_links_token_uidx').on(t.token),
+    receiptIdx: pgIndex('receipt_share_links_receipt_id_idx').on(t.receiptId)
+  })
+)
+
 // Item/jasa tambahan di proyek, di luar baris RAB. Penawaran RAB tetap utuh.
 export const projectExtraLines = pgTable(
   'project_extra_lines',
@@ -624,7 +663,9 @@ export const appSettings = pgTable('app_settings', {
   catalogSyncUpdated: integer('catalog_sync_updated').notNull().default(0),
   catalogSyncRemoved: integer('catalog_sync_removed').notNull().default(0),
   vapidPublicKey: text('vapid_public_key'),
-  vapidPrivateKey: text('vapid_private_key')
+  vapidPrivateKey: text('vapid_private_key'),
+  // Kota pada tanda tangan kwitansi (bawaan "Denpasar").
+  receiptCity: text('receipt_city')
 })
 
 export const pushSubscriptions = pgTable(

@@ -568,6 +568,13 @@
       "when": 1789600000038,
       "tag": "0080_app_releases",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1789600000039,
+      "tag": "0081_payment_receipts",
+      "breakpoints": true
     }
   ]
 }
