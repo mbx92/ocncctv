@@ -671,6 +671,7 @@ async function saveDownPayments() {
     await $fetch(`/api/products/${id}/down-payments`, {
       method: 'PUT',
       body: {
+        matchById: true,
         downPayments: dpRows.value.map(({ receipt: _receipt, ...row }) => row)
       }
     })

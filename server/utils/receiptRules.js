@@ -38,7 +38,8 @@ function byDateThenId(a, b) {
 
 // Rencanakan simpan daftar DP tanpa menghapus-tulis ulang semuanya, agar nomor kwitansi tetap.
 // Klien lama (tablet) tidak mengirim id: cocokkan per urutan (tanggal, id) dengan DP yang ada.
-export function planDownPaymentSync(existing, incoming) {
+// matchById: klien yang selalu mengirim id (web) — jangan pernah mencocokkan per urutan.
+export function planDownPaymentSync(existing, incoming, { matchById = false } = {}) {
   const current = [...(existing || [])].sort(byDateThenId)
   const rows = incoming || []
   const updates = []
@@ -46,7 +47,7 @@ export function planDownPaymentSync(existing, incoming) {
   const kept = new Set()
 
   const anyId = rows.some((r) => r.id != null && r.id !== '')
-  if (!anyId && current.length) {
+  if (!matchById && !anyId && current.length) {
     const ordered = rows.map((r, i) => ({ r, i })).sort((a, b) => String(a.r.date).localeCompare(String(b.r.date)) || a.i - b.i)
     ordered.forEach(({ r }, i) => {
       const match = current[i]

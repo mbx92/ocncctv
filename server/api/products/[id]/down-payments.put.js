@@ -53,7 +53,7 @@ export default defineEventHandler(async (event) => {
       .select()
       .from(schema.projectDownPayments)
       .where(eq(schema.projectDownPayments.productId, id))
-    const plan = planDownPaymentSync(existing, rows)
+    const plan = planDownPaymentSync(existing, rows, { matchById: body?.matchById === true })
     const voided = await voidReceiptsWhere(tx, { downPaymentIds: plan.deletes })
     if (plan.deletes.length) {
       await tx.delete(schema.projectDownPayments).where(inArray(schema.projectDownPayments.id, plan.deletes))

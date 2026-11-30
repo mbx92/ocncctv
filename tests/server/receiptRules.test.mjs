@@ -147,3 +147,10 @@ test('tanggal panjang & pendek', async () => {
   assert.equal(formatLongDate('2026-12-04', true), '4 Des 2026')
   assert.equal(formatLongDate(null), '-')
 })
+
+test('klien ber-id mengganti semua DP: yang lama dibatalkan, bukan dipakai ulang', () => {
+  const p = planDownPaymentSync(ex, [{ date: '2026-11-20', amount: 70, method: 'cash' }], { matchById: true })
+  assert.deepEqual(p.updates, [])
+  assert.equal(p.inserts.length, 1)
+  assert.deepEqual(p.deletes, [5, 9])
+})
