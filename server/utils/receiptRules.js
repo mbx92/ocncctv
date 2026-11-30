@@ -69,3 +69,39 @@ export function planDownPaymentSync(existing, incoming) {
   const deletes = current.filter((r) => !kept.has(r.id)).map((r) => r.id)
   return { updates, inserts, deletes }
 }
+
+// Kwitansi pelunasan hanya untuk penjualan proyek yang lunas; satu yang aktif per penjualan.
+export function decideSettlementAction(sale, active) {
+  const eligible = !!sale?.productId && sale?.paymentStatus === 'paid'
+  if (eligible && !active) return 'issue'
+  if (!eligible && active) return 'void'
+  return 'none'
+}
+
+const money = (v) => Math.max(Math.round(Number(v) || 0), 0)
+
+// Baris "Ringkasan proyek" di kwitansi. DP diurutkan (tanggal, id); sisa tidak pernah negatif.
+export function receiptSummary({ kind, projectValue, downPayments, downPaymentId, settlementAmount }) {
+  const value = money(projectValue)
+  const dps = [...(downPayments || [])].sort(byDateThenId)
+  const rows = [{ label: 'Nilai proyek', value }]
+  let paid = 0
+  if (kind === 'settlement') {
+    const dpTotal = dps.reduce((sum, r) => sum + money(r.amount), 0)
+    if (dps.length) {
+      const label = dps.length === 1 && dps[0].receiptNumber ? `Uang muka (${dps[0].receiptNumber})` : 'Uang muka'
+      rows.push({ label, value: dpTotal })
+    }
+    const amount = money(settlementAmount)
+    rows.push({ label: 'Dibayar dengan kwitansi ini', value: amount })
+    paid = dpTotal + amount
+  } else {
+    const idx = dps.findIndex((r) => Number(r.id) === Number(downPaymentId))
+    const upTo = idx === -1 ? dps : dps.slice(0, idx + 1)
+    paid = upTo.reduce((sum, r) => sum + money(r.amount), 0)
+    rows.push({ label: 'Dibayar s/d kwitansi ini', value: paid })
+  }
+  const remaining = Math.max(value - paid, 0)
+  rows.push({ label: 'Sisa tagihan', value: remaining, strong: true })
+  return { rows, remaining }
+}

@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {
   nextReceiptNumber,
   receiptPrefix,
-  planDownPaymentSync
+  planDownPaymentSync,
+  decideSettlementAction,
+  receiptSummary
 } from '../../server/utils/receiptRules.js'
 
 const ex = [
@@ -69,4 +71,72 @@ test('tanpa DP lama: semua insert', () => {
   const p = planDownPaymentSync([], ex.map(strip))
   assert.equal(p.inserts.length, 2)
   assert.deepEqual(p.updates, [])
+})
+
+test('pelunasan: issue, void, idempoten, non-proyek', () => {
+  assert.equal(decideSettlementAction({ productId: 3, paymentStatus: 'paid' }, null), 'issue')
+  assert.equal(decideSettlementAction({ productId: 3, paymentStatus: 'paid' }, { id: 1 }), 'none')
+  assert.equal(decideSettlementAction({ productId: 3, paymentStatus: 'unpaid' }, { id: 1 }), 'void')
+  assert.equal(decideSettlementAction({ productId: 3, paymentStatus: 'unpaid' }, null), 'none')
+  assert.equal(decideSettlementAction({ productId: null, paymentStatus: 'paid' }, null), 'none')
+  assert.equal(decideSettlementAction({ productId: null, paymentStatus: 'paid' }, { id: 2 }), 'void')
+})
+
+test('ringkasan DP mengikuti urutan tanggal', () => {
+  const dps = [
+    { id: 4, date: '2026-11-05', amount: 3000 },
+    { id: 9, date: '2026-11-01', amount: 2000 }
+  ]
+  const first = receiptSummary({ kind: 'dp', projectValue: 10000, downPayments: dps, downPaymentId: 9 })
+  assert.deepEqual(first.rows.map((r) => r.label), ['Nilai proyek', 'Dibayar s/d kwitansi ini', 'Sisa tagihan'])
+  assert.deepEqual(first.rows.map((r) => r.value), [10000, 2000, 8000])
+  assert.equal(first.rows[2].strong, true)
+  assert.equal(first.remaining, 8000)
+  const second = receiptSummary({ kind: 'dp', projectValue: 10000, downPayments: dps, downPaymentId: 4 })
+  assert.deepEqual(second.rows.map((r) => r.value), [10000, 5000, 5000])
+})
+
+test('DP melebihi nilai proyek → sisa 0', () => {
+  const s = receiptSummary({
+    kind: 'dp',
+    projectValue: 0,
+    downPayments: [{ id: 1, date: '2026-11-01', amount: 5000 }],
+    downPaymentId: 1
+  })
+  assert.equal(s.remaining, 0)
+  assert.equal(s.rows[2].value, 0)
+})
+
+test('ringkasan pelunasan dengan satu DP', () => {
+  const s = receiptSummary({
+    kind: 'settlement',
+    projectValue: 10000,
+    downPayments: [{ id: 1, date: '2026-11-01', amount: 5000, receiptNumber: 'KWT/2611/0007' }],
+    settlementAmount: 5000
+  })
+  assert.deepEqual(s.rows.map((r) => r.label), [
+    'Nilai proyek',
+    'Uang muka (KWT/2611/0007)',
+    'Dibayar dengan kwitansi ini',
+    'Sisa tagihan'
+  ])
+  assert.deepEqual(s.rows.map((r) => r.value), [10000, 5000, 5000, 0])
+  assert.equal(s.remaining, 0)
+})
+
+test('ringkasan pelunasan tanpa DP / banyak DP', () => {
+  const none = receiptSummary({ kind: 'settlement', projectValue: 8000, downPayments: [], settlementAmount: 8000 })
+  assert.deepEqual(none.rows.map((r) => r.label), ['Nilai proyek', 'Dibayar dengan kwitansi ini', 'Sisa tagihan'])
+  const many = receiptSummary({
+    kind: 'settlement',
+    projectValue: 9000,
+    downPayments: [
+      { id: 1, date: '2026-11-01', amount: 1000, receiptNumber: 'KWT/2611/0001' },
+      { id: 2, date: '2026-11-02', amount: 2000 }
+    ],
+    settlementAmount: 6000
+  })
+  assert.equal(many.rows[1].label, 'Uang muka')
+  assert.equal(many.rows[1].value, 3000)
+  assert.equal(many.remaining, 0)
 })
