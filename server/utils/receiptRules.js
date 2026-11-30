@@ -105,3 +105,14 @@ export function receiptSummary({ kind, projectValue, downPayments, downPaymentId
   rows.push({ label: 'Sisa tagihan', value: remaining, strong: true })
   return { rows, remaining }
 }
+
+const MONTHS_LONG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+
+// "30 November 2026" (atau "30 Nov 2026" bila short).
+export function formatLongDate(value, short = false) {
+  const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return '-'
+  const names = short ? MONTHS_SHORT : MONTHS_LONG
+  return `${Number(m[3])} ${names[Number(m[2]) - 1]} ${m[1]}`
+}

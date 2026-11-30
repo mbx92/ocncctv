@@ -5,7 +5,7 @@ import { formatInvoiceDate, formatInvoiceIDR } from './invoice.js'
 import { terbilangRupiah } from './terbilang.js'
 import { INVOICE_OFFICIAL_DEFAULTS } from './invoiceOfficial.js'
 
-function logoPngBytes() {
+export function logoPngBytes() {
   const candidates = [
     join(process.cwd(), 'public', 'pwa-192x192.png'),
     join(process.cwd(), '.output', 'public', 'pwa-192x192.png')

@@ -140,3 +140,10 @@ test('ringkasan pelunasan tanpa DP / banyak DP', () => {
   assert.equal(many.rows[1].value, 3000)
   assert.equal(many.remaining, 0)
 })
+
+test('tanggal panjang & pendek', async () => {
+  const { formatLongDate } = await import('../../server/utils/receiptRules.js')
+  assert.equal(formatLongDate('2026-11-30'), '30 November 2026')
+  assert.equal(formatLongDate('2026-12-04', true), '4 Des 2026')
+  assert.equal(formatLongDate(null), '-')
+})

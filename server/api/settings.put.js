@@ -32,6 +32,10 @@ export default defineEventHandler(async (event) => {
     quoteOfficialSignHint: String(body.quoteOfficialSignHint || '').replace(/\r\n/g, '\n').trim() || null,
     invoiceShareTtlDays: clampShareTtlDays(body.invoiceShareTtlDays)
   }
+  // Tablet lama mengirim seluruh pengaturan tanpa receiptCity — jangan dikosongkan.
+  if (Object.prototype.hasOwnProperty.call(body, 'receiptCity')) {
+    patch.receiptCity = String(body.receiptCity || '').trim().slice(0, 80) || null
+  }
   if (Object.prototype.hasOwnProperty.call(body, 'erpSyncBaseUrl')) {
     patch.erpSyncBaseUrl = String(body.erpSyncBaseUrl || '').trim() || null
   }
