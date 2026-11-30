@@ -5,6 +5,7 @@ import { allocateInvoiceNumber } from '../../utils/invoice.js'
 import { parseSalePayment, resolveDueDate } from '../../utils/salePayment.js'
 import { queueReminderDispatch } from '../../utils/reminders.js'
 import { downPaymentTotal, loadProjectFinanceMap } from '../../utils/projectRevenue.js'
+import { auditReceipt, syncSettlementReceipt } from '../../utils/receipts.js'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -72,7 +73,8 @@ export default defineEventHandler(async (event) => {
         })
       })
       .returning()
-    return created
+    const settlement = await syncSettlementReceipt(tx, created[0])
+    return Object.assign(created, { settlement })
   })
   await logAudit(event, {
     action: 'create',
@@ -80,6 +82,7 @@ export default defineEventHandler(async (event) => {
     entityId: rows[0].id,
     summary: `Catat penjualan proyek id ${rows[0].productId}`
   })
+  if (rows.settlement?.action === 'issue') await auditReceipt(event, 'issue', rows.settlement.receipt)
   queueReminderDispatch('sale-create')
   return rows[0]
 })

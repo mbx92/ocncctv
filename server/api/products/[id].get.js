@@ -3,6 +3,7 @@ import { useDb, schema } from '../../db/index.js'
 import { getHppForProduct } from '../../utils/productHpp.js'
 import { loadProjectFinanceMap, projectGrossRevenue } from '../../utils/projectRevenue.js'
 import { loadSaleForProduct, saleSyncState } from '../../utils/saleResync.js'
+import { activeSettlementReceipt } from '../../utils/receipts.js'
 
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, 'id'))
@@ -18,6 +19,7 @@ export default defineEventHandler(async (event) => {
   const financeMap = await loadProjectFinanceMap(db, schema, [id])
   const finance = financeMap.get(id)
   const sale = await loadSaleForProduct(db, schema, id)
+  const settlementReceipt = await activeSettlementReceipt(db, sale?.id)
   return {
     ...rows[0],
     images,
@@ -33,6 +35,7 @@ export default defineEventHandler(async (event) => {
       0
     ),
     finance: finance?.summary || null,
+    settlementReceipt,
     saleSync: saleSyncState(sale, projectGrossRevenue(finance?.summary)),
     hpp: hpp.total,
     breakdown: hpp.breakdown,

@@ -4,6 +4,7 @@ import { applyRabAdjustments, loadProjectExtraLines, loadProjectRabAdjustments }
 import { loadMaterialUsagesByProduct, materialUsageTotal } from './materialUsage.js'
 import { parseConsumableLotSale } from './consumableLot.js'
 import { loadProjectExpensesByProduct, sumProjectExpenses } from './projectExpenses.js'
+import { activeReceiptsForDownPayments } from './receipts.js'
 
 function lineAmount(line) {
   return Math.round((Number(line.quantity) || 0) * (Number(line.salePrice) || 0))
@@ -139,8 +140,12 @@ export async function loadProjectFinanceMap(db, schema, productIds) {
     .from(schema.projectDownPayments)
     .where(inArray(schema.projectDownPayments.productId, ids))
     .orderBy(asc(schema.projectDownPayments.date), asc(schema.projectDownPayments.id))
+  const dpReceipts = await activeReceiptsForDownPayments(
+    db,
+    dpRows.map((row) => row.id)
+  )
   for (const row of dpRows) {
-    map.get(row.productId)?.downPayments.push(row)
+    map.get(row.productId)?.downPayments.push({ ...row, receipt: dpReceipts.get(row.id) || null })
   }
   for (const id of ids) {
     const entry = map.get(id)
