@@ -636,6 +636,8 @@ const DP_METHODS = [
 
 function mapDpRow(row) {
   return {
+    id: row?.id || null,
+    receipt: row?.receipt || null,
     date: String(row?.date || '').slice(0, 10) || todayStr(),
     amount: Math.max(Math.round(Number(row?.amount) || 0), 0),
     method: DP_METHODS.some((m) => m.id === row?.method) ? row.method : 'transfer',
@@ -654,7 +656,7 @@ const savingDp = ref(false)
 const dpMsg = ref('')
 
 function addDpRow() {
-  dpRows.value.push({ date: todayStr(), amount: 0, method: 'transfer', notes: '' })
+  dpRows.value.push({ id: null, receipt: null, date: todayStr(), amount: 0, method: 'transfer', notes: '' })
 }
 
 const liveDpTotal = computed(() =>
@@ -668,7 +670,9 @@ async function saveDownPayments() {
   try {
     await $fetch(`/api/products/${id}/down-payments`, {
       method: 'PUT',
-      body: { downPayments: dpRows.value }
+      body: {
+        downPayments: dpRows.value.map(({ receipt: _receipt, ...row }) => row)
+      }
     })
     await refresh()
     dpMsg.value = 'Uang muka tersimpan.'
@@ -678,6 +682,21 @@ async function saveDownPayments() {
     useToast().error(e.data?.statusMessage || 'Gagal menyimpan DP')
   } finally {
     savingDp.value = false
+  }
+}
+
+// DP lama (sebelum fitur kwitansi) belum punya kwitansi — terbitkan manual.
+const issuingDpId = ref(null)
+async function issueDpReceipt(row) {
+  issuingDpId.value = row.id
+  try {
+    const r = await $fetch(`/api/products/${id}/down-payments/${row.id}/receipt`, { method: 'POST' })
+    useToast().success(`Kwitansi ${r.number} diterbitkan.`)
+    await refresh()
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal menerbitkan kwitansi')
+  } finally {
+    issuingDpId.value = null
   }
 }
 
@@ -1641,6 +1660,13 @@ watch(
             Invoice penjualan
           </NuxtLink>
           <NuxtLink
+            v-if="product?.settlementReceipt"
+            :to="`/receipts/${product.settlementReceipt.id}`"
+            class="btn-secondary"
+          >
+            <DocumentTextIcon class="w-4 h-4" />Kwitansi pelunasan
+          </NuxtLink>
+          <NuxtLink
             :to="`/projects/${id}/invoice${invoiceStyle === 'resmi' ? '?tampilan=resmi' : ''}`"
             class="btn-primary"
           >
@@ -1936,7 +1962,28 @@ watch(
             Catat uang muka pelanggan di sini. Saat invoice penjualan dibuat, DP dipotong dari tagihan.
             Kas DP sudah dihitung sebelum penjualan dicatat.
           </p>
-          <div v-for="(row, i) in dpRows" :key="i" class="rounded-panel border border-ink-200 p-3 space-y-2">
+          <div v-for="(row, i) in dpRows" :key="row.id || `new-${i}`" class="rounded-panel border border-ink-200 p-3 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <NuxtLink
+                v-if="row.receipt"
+                :to="`/receipts/${row.receipt.id}`"
+                class="inline-flex items-center gap-1 font-mono font-semibold text-accent-600 hover:underline"
+              >
+                <DocumentTextIcon class="w-3.5 h-3.5" />{{ row.receipt.number }}
+              </NuxtLink>
+              <span v-else-if="!row.id" class="text-ink-400">Kwitansi terbit setelah DP disimpan</span>
+              <button
+                v-else-if="isAdmin"
+                type="button"
+                class="btn-action"
+                :disabled="issuingDpId === row.id"
+                @click="issueDpReceipt(row)"
+              >
+                <DocumentTextIcon class="w-3.5 h-3.5" />{{ issuingDpId === row.id ? 'Menerbitkan…' : 'Terbitkan kwitansi' }}
+              </button>
+              <span v-else class="text-ink-400">Belum ada kwitansi</span>
+              <NuxtLink v-if="row.receipt" :to="`/receipts/${row.receipt.id}`" class="btn-action">Lihat kwitansi</NuxtLink>
+            </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div class="date-field">
                 <label class="label">Tanggal</label>

@@ -23,6 +23,7 @@ const form = ref({
   invoiceBusinessName: 'OCN',
   invoiceAddress: '',
   invoicePhone: '',
+  receiptCity: '',
   invoiceFooter: '',
   rabFooter: '',
   invoiceShareTtlDays: 7,
@@ -319,6 +320,11 @@ async function confirmErpSync(projectIds) {
             placeholder="Terima kasih atas kepercayaannya.&#10;Penawaran berlaku 14 hari."
           ></textarea>
           <p class="text-xs text-ink-500 mt-1">Opsional. Tampil di tampilan Ringkas. Kosong = tidak ditampilkan.</p>
+        </div>
+        <div>
+          <label class="label">Kota pada kwitansi</label>
+          <input v-model="form.receiptCity" class="input" :disabled="!isAdmin" maxlength="80" placeholder="Denpasar" />
+          <p class="text-xs text-ink-500 mt-1">Tampil di atas tanda tangan kwitansi DP &amp; pelunasan. Kosong = Denpasar.</p>
         </div>
 
         <div class="border-t border-ink-100 pt-4 space-y-3">
