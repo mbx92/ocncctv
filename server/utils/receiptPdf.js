@@ -1,6 +1,6 @@
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib'
 import { formatInvoiceIDR } from './invoice.js'
-import { logoPngBytes } from './invoicePdf.js'
+import { logoPngBytes } from './logoPng.js'
 import { formatLongDate } from './receiptRules.js'
 
 // Kwitansi A5 mendatar. Koordinat di bawah memakai piksel board Penpot "10 · Dokumen · Kwitansi"
@@ -12,7 +12,7 @@ const L = 112
 const R = 754
 const CW = R - L
 
-const hex = (h) => {
+export const hex = (h) => {
   const n = parseInt(String(h || '#000000').slice(1), 16)
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
 }
@@ -35,7 +35,7 @@ const C = {
 const REPLACE = { '→': '->', '←': '<-', '−': '-', '≈': '~', '✓': 'v' }
 
 // Font standar PDF hanya WinAnsi: ganti karakter yang tidak bisa dikodekan.
-function safe(font, text) {
+export function safe(font, text) {
   let out = ''
   for (const ch of String(text ?? '')) {
     const sub = REPLACE[ch] ?? ch
@@ -49,7 +49,7 @@ function safe(font, text) {
   return out
 }
 
-function fit(font, text, size, maxWidth, minSize) {
+export function fit(font, text, size, maxWidth, minSize) {
   let s = size
   while (s > minSize && font.widthOfTextAtSize(text, s) > maxWidth) s -= 0.5
   if (font.widthOfTextAtSize(text, s) <= maxWidth) return { text, size: s }
