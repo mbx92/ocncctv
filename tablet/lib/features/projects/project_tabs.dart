@@ -368,8 +368,6 @@ class _ProjectItemsTabState extends ConsumerState<ProjectItemsTab> {
   bool get _editable => widget.canEdit && !widget.p.itemsLocked;
 
   void _change(VoidCallback f) {
-    // Snackbar peringatan jangan menutupi bar "Simpan item".
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
       f();
       _dirty = true;

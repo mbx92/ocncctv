@@ -113,7 +113,7 @@ class ProjectFilesTab extends ConsumerWidget {
   final int projectId;
 
   Future<void> _open(BuildContext context, WidgetRef ref, ProjectFile f) async {
-    showMessage(context, 'Membuka ${f.filename}…');
+    showMessage(context, 'Membuka ${f.filename}…', info: true);
     try {
       final path = await ref.read(projectFileRepositoryProvider).download(f);
       await ref.read(platformBridgeProvider).openFile(path, f.contentType);

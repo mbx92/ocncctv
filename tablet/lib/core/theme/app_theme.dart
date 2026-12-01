@@ -101,10 +101,5 @@ ThemeData buildAppTheme(OcnTokens t) {
         textStyle: AppFonts.sans(size: 14, weight: FontWeight.w500),
       ),
     ),
-    snackBarTheme: SnackBarThemeData(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: InkColor.c900,
-      contentTextStyle: AppFonts.sans(size: 14, color: Palette.white),
-    ),
   );
 }

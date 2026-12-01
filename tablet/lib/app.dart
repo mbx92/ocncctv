@@ -26,6 +26,7 @@ import 'features/shell/app_shell.dart';
 import 'features/shell/system_frame.dart';
 import 'features/shell/update_prompt.dart';
 import 'widgets/common.dart';
+import 'widgets/toast.dart';
 
 /// Path yang boleh dibuka teknisi (server juga membatasi API-nya).
 const technicianPaths = {'/', '/projects', '/wages', '/settings'};
@@ -159,7 +160,9 @@ class OcnApp extends ConsumerWidget {
       theme: buildAppTheme(ref.watch(themeProvider)),
       routerConfig: ref.watch(routerProvider),
       builder: (context, child) => SystemFrame(
-        child: UpdateWatcher(navigatorKey: rootNavigatorKey, child: child ?? const SizedBox.shrink()),
+        child: ToastHost(
+          child: UpdateWatcher(navigatorKey: rootNavigatorKey, child: child ?? const SizedBox.shrink()),
+        ),
       ),
       locale: const Locale('id', 'ID'),
       supportedLocales: const [Locale('id', 'ID'), Locale('en', 'US')],

@@ -195,7 +195,7 @@ class _CatalogTable extends StatelessWidget {
 
   Future<void> _copy(BuildContext context, CatalogEntry e) async {
     await Clipboard.setData(ClipboardData(text: e.name));
-    if (context.mounted) showMessage(context, 'Nama item disalin');
+    if (context.mounted) showMessage(context, 'Nama item disalin', info: true);
   }
 
   @override

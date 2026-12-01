@@ -112,7 +112,7 @@ Future<void> showShareDialog(
             key: const Key('share-copy'),
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: urls.page.toString()));
-              if (dialogContext.mounted) showMessage(dialogContext, 'Tautan disalin');
+              if (dialogContext.mounted) showMessage(dialogContext, 'Tautan disalin', info: true);
             },
             icon: const Icon(Icons.copy_outlined, size: 18),
             label: const Text('Salin'),

@@ -652,6 +652,10 @@ void main() {
     expect(find.text('Nama item disalin'), findsOneWidget);
     expect(copied, ['Ezviz C6N']);
 
+    // Toast mengambang di atas app bar; tunggu hilang sebelum menekan Sync.
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Nama item disalin'), findsNothing);
     await tester.tap(find.byKey(const Key('catalog-sync')));
     await tester.pumpAndSettle();
     expect(catalog.syncs, 1);

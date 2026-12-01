@@ -260,7 +260,7 @@ class _LinkCard extends ConsumerWidget {
               key: const Key('invoice-link-copy'),
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: url));
-                if (context.mounted) showMessage(context, 'Tautan disalin');
+                if (context.mounted) showMessage(context, 'Tautan disalin', info: true);
               },
               icon: const Icon(Icons.copy_outlined, size: 18),
               label: const Text('Salin'),

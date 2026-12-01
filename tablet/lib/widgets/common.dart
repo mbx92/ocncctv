@@ -5,6 +5,7 @@ import '../core/api/api_client.dart';
 import '../core/format.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
+import 'toast.dart';
 
 /// Kontainer putih ber-border dengan judul opsional (komponen "Panel").
 class Panel extends StatelessWidget {
@@ -381,10 +382,9 @@ Future<bool> confirmDialog(
   return ok ?? false;
 }
 
-void showMessage(BuildContext context, String text, {bool error = false}) {
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), backgroundColor: error ? Palette.red700 : null));
+/// Pesan singkat sebagai toast di kanan atas (lihat [ToastHost]).
+void showMessage(BuildContext context, String text, {bool error = false, bool info = false}) {
+  showToast(context, text, kind: error ? ToastKind.error : (info ? ToastKind.info : ToastKind.success));
 }
 
 /// Input angka dengan titik ribuan saat diketik: "1050000" → "1.050.000".

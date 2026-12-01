@@ -6,6 +6,7 @@ import 'package:ocn_tablet/app.dart';
 import 'package:ocn_tablet/core/app_update.dart';
 import 'package:ocn_tablet/core/api/api_client.dart';
 import 'package:ocn_tablet/core/theme/app_theme.dart';
+import 'package:ocn_tablet/widgets/toast.dart';
 import 'package:ocn_tablet/features/auth/auth.dart';
 import 'package:ocn_tablet/features/dashboard/dashboard_data.dart';
 import 'package:ocn_tablet/features/projects/project_data.dart';
@@ -914,6 +915,7 @@ Future<FakeAuthRepository> pumpApp(
   List<Object> overrides = const [],
 }) async {
   AppFonts.useGoogleFonts = false;
+  ToastHost.animateProgress = false;
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
