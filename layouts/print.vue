@@ -8,7 +8,8 @@
 @media print {
   @page {
     size: A4;
-    margin: 12mm;
+    /* Lembar dokumen (DocSheet) mengatur bantalannya sendiri supaya pita/kop bisa sampai tepi. */
+    margin: 0;
   }
 }
 </style>
