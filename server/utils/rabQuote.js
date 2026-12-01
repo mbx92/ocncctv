@@ -72,6 +72,7 @@ export function toRabQuotePayload(order, lines, settings) {
       jobTypeLabel: jobTypeLabel || '',
       quoteNumber
     }),
+    city: String(settings.receiptCity || '').trim() || 'Denpasar',
     business: {
       name: businessName,
       address: settings.invoiceAddress || null,

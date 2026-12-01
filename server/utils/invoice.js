@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { clampDownPayment } from './salePayment.js'
 import { loadRabLines, presentRabLines } from './customOrders.js'
 import { applyRabAdjustments, loadProjectExtraLines, loadProjectRabAdjustments } from './projectLines.js'
@@ -293,6 +293,8 @@ export function toInvoicePayload(row, settings, rabLines = [], extraLines = [], 
       jobTypeLabel: '',
       quoteNumber: row.invoiceNumber || ''
     }),
+    city: String(settings.receiptCity || '').trim() || 'Denpasar',
+    receipts: [],
     business: {
       name: businessName,
       address: settings.invoiceAddress || null,
@@ -300,6 +302,31 @@ export function toInvoicePayload(row, settings, rabLines = [], extraLines = [], 
       footer: settings.invoiceFooter || 'Terima kasih telah berbelanja.'
     }
   }
+}
+
+// Kwitansi aktif proyek (DP lalu pelunasan) untuk blok "Kwitansi terkait" di invoice.
+async function loadInvoiceReceipts(db, schema, row, payload) {
+  if (!row.productId || !schema.paymentReceipts) return []
+  const rows = await db
+    .select({
+      number: schema.paymentReceipts.number,
+      kind: schema.paymentReceipts.kind,
+      issuedAt: schema.paymentReceipts.issuedAt,
+      saleId: schema.paymentReceipts.saleId,
+      dpAmount: schema.projectDownPayments.amount
+    })
+    .from(schema.paymentReceipts)
+    .leftJoin(schema.projectDownPayments, eq(schema.projectDownPayments.id, schema.paymentReceipts.downPaymentId))
+    .where(and(eq(schema.paymentReceipts.productId, row.productId), isNull(schema.paymentReceipts.voidedAt)))
+  return rows
+    .filter((r) => r.kind === 'dp' || r.saleId === row.id)
+    .map((r) => ({
+      number: r.number,
+      kind: r.kind,
+      date: String(r.issuedAt || '').slice(0, 10),
+      amount: r.kind === 'dp' ? Math.max(Math.round(Number(r.dpAmount) || 0), 0) : payload.total
+    }))
+    .sort((a, b) => (a.kind === b.kind ? a.date.localeCompare(b.date) || a.number.localeCompare(b.number) : a.kind === 'dp' ? -1 : 1))
 }
 
 export async function buildInvoicePayload(db, schema, row, settings) {
@@ -342,7 +369,9 @@ export async function buildInvoicePayload(db, schema, row, settings) {
       project?.consumableLotSale
     )
   }
-  return toInvoicePayload(row, settings, rabLines, extraLines, lotItem)
+  const payload = toInvoicePayload(row, settings, rabLines, extraLines, lotItem)
+  payload.receipts = await loadInvoiceReceipts(db, schema, row, payload)
+  return payload
 }
 
 export function newShareToken() {

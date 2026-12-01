@@ -221,6 +221,7 @@ export function toPackageQuotePayload(pkg, lines, settings) {
     notes: pkg.description || null,
     items,
     total,
+    city: String(settings.receiptCity || '').trim() || 'Denpasar',
     business: {
       name: settings.invoiceBusinessName || 'OCN',
       address: settings.invoiceAddress || null,
