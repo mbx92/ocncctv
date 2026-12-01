@@ -9,6 +9,7 @@ import '../../core/theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../rab/rab_detail_data.dart' show ShareLink, errorText;
 import '../rab/rab_share.dart';
+import '../receipts/receipt_widgets.dart';
 import 'invoice_official.dart';
 import 'sales_data.dart';
 
@@ -118,6 +119,15 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                         ),
                       ),
                       const SizedBox(width: 12),
+                      if (inv?.settlementReceipt != null) ...[
+                        ReceiptButton(
+                          key: const Key('invoice-receipt'),
+                          receipt: inv!.settlementReceipt!,
+                          customer: inv.customerName,
+                          iconOnly: true,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       OutlinedButton.icon(
                         key: const Key('invoice-pdf'),
                         onPressed: _busy || inv == null
@@ -282,9 +292,13 @@ class _Paper extends StatelessWidget {
           Expanded(
             child: Text(k, style: sans(13, w: strong ? FontWeight.w700 : FontWeight.w400)),
           ),
-          Text(
-            v,
-            style: mono(strong ? 16 : 13, w: strong ? FontWeight.w700 : FontWeight.w400, c: color ?? ink),
+          // Flexible: "Lunas · 27 Nov 2026" lebih lebar dari kolom meta yang sempit.
+          Flexible(
+            child: Text(
+              v,
+              textAlign: TextAlign.right,
+              style: mono(strong ? 16 : 13, w: strong ? FontWeight.w700 : FontWeight.w400, c: color ?? ink),
+            ),
           ),
         ],
       ),

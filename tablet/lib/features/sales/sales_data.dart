@@ -6,6 +6,7 @@ import '../../core/format.dart';
 import '../../core/providers.dart';
 import '../../widgets/common.dart' show Tone;
 import '../rab/rab_detail_data.dart' show ShareLink;
+import '../receipts/receipt_data.dart' show ReceiptRef;
 
 int _int(Object? v) => (v is num) ? v.round() : (num.tryParse('${v ?? ''}')?.round() ?? 0);
 
@@ -271,6 +272,7 @@ class Invoice {
     this.notes,
     this.paymentStatusLabel,
     this.downPaymentLabel,
+    this.settlementReceipt,
   });
 
   factory Invoice.fromJson(Map<String, dynamic> j) {
@@ -323,6 +325,7 @@ class Invoice {
       notes: _str(j['notes']),
       paymentStatusLabel: _str(j['paymentStatusLabel']),
       downPaymentLabel: _str(j['downPaymentLabel']),
+      settlementReceipt: ReceiptRef.fromJson(j['settlementReceipt']),
     );
   }
 
@@ -357,6 +360,9 @@ class Invoice {
   /// "Lunas" / "Belum lunas" dari server.
   final String? paymentStatusLabel;
   final String? downPaymentLabel;
+
+  /// Kwitansi pelunasan aktif (ada bila invoice lunas).
+  final ReceiptRef? settlementReceipt;
 
   List<InvoiceItem> get items => [for (final s in sections) ...s.items];
   int get goods => items.where((i) => !i.service).fold(0, (s, i) => s + i.amount);

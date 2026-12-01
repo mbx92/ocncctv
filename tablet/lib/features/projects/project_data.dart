@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../widgets/common.dart' show Tone;
 import '../rab/rab_data.dart';
 import '../rab/rab_detail_data.dart';
+import '../receipts/receipt_data.dart';
 
 int _int(Object? v) => (v is num) ? v.round() : (num.tryParse('${v ?? ''}')?.round() ?? 0);
 int? _intOrNull(Object? v) {
@@ -263,6 +264,8 @@ class ProjectDetail {
     required this.expenses,
     required this.downPaymentTotal,
     required this.finance,
+    this.downPayments = const [],
+    this.settlementReceipt,
   });
 
   factory ProjectDetail.fromJson(Map<String, dynamic> j) {
@@ -292,6 +295,8 @@ class ProjectDetail {
       ],
       downPaymentTotal: _int(j['downPaymentTotal']),
       finance: ProjectFinance.fromJson(j['finance'] as Map<String, dynamic>?),
+      downPayments: [for (final d in maps(j['downPayments'])) DownPayment.fromJson(d)],
+      settlementReceipt: ReceiptRef.fromJson(j['settlementReceipt']),
     );
   }
 
@@ -312,6 +317,12 @@ class ProjectDetail {
   final List<ProjectExpense> expenses;
   final int downPaymentTotal;
   final ProjectFinance finance;
+
+  /// Catatan DP (urut tanggal) beserta kwitansinya.
+  final List<DownPayment> downPayments;
+
+  /// Kwitansi pelunasan aktif (invoice proyek sudah lunas).
+  final ReceiptRef? settlementReceipt;
 
   bool get hasRab => rabId != null;
 

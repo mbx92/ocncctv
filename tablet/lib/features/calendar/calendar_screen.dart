@@ -474,9 +474,13 @@ class _AgendaTile extends StatelessWidget {
                       StatusBadge(item.badge, tone: item.tone),
                       if (!item.isEvent) ...[
                         const SizedBox(width: 6),
-                        Text(
-                          'Proyek · ${item.project!.status.label}',
-                          style: AppFonts.sans(size: 11, color: t.textMuted),
+                        Flexible(
+                          child: Text(
+                            'Proyek · ${item.project!.status.label}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppFonts.sans(size: 11, color: t.textMuted),
+                          ),
                         ),
                       ],
                     ],

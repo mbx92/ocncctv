@@ -1,7 +1,7 @@
 name: ocn_tablet
 description: "OCN — aplikasi tablet Android untuk ruang kerja CCTV & networking."
 publish_to: 'none'
-version: 0.2.2+4
+version: 0.2.3+5
 
 environment:
   sdk: ^3.13.5

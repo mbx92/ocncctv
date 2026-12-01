@@ -430,7 +430,11 @@ class _DetailPanelState extends ConsumerState<_DetailPanel> {
         const Divider(),
         Expanded(
           child: switch (_tab) {
-            _Tab.info => ProjectInfoTab(p: p, onOpenItems: () => setState(() => _tab = _Tab.items)),
+            _Tab.info => ProjectInfoTab(
+              p: p,
+              canEdit: isAdmin,
+              onOpenItems: () => setState(() => _tab = _Tab.items),
+            ),
             _Tab.items => ProjectItemsTab(p: p, canEdit: isAdmin),
             _Tab.revenue => ProjectRevenueTab(p: p, canEdit: isAdmin),
             _Tab.files => ProjectFilesTab(projectId: p.id),

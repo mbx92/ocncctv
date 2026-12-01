@@ -7,6 +7,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../projects/project_data.dart';
+import '../receipts/receipt_widgets.dart';
 import 'sale_dialogs.dart';
 import 'sales_data.dart';
 import 'sales_screen.dart';
@@ -117,6 +118,13 @@ class ProjectInvoiceTab extends ConsumerWidget {
                       icon: const Icon(Icons.description_outlined, size: 18),
                       label: const Text('Lihat invoice'),
                     ),
+                    if (s.paid && p.settlementReceipt != null)
+                      ReceiptButton(
+                        key: const Key('project-settlement-receipt'),
+                        receipt: p.settlementReceipt!,
+                        customer: p.customerName ?? s.customerName ?? p.name,
+                        label: 'Kwitansi pelunasan ${p.settlementReceipt!.number}',
+                      ),
                   ],
                 ),
               ],

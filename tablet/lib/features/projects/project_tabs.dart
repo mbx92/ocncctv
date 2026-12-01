@@ -9,6 +9,7 @@ import '../../widgets/common.dart';
 import '../rab/item_picker.dart';
 import '../rab/rab_detail_data.dart';
 import '../rab/rab_dialogs.dart';
+import '../receipts/receipt_widgets.dart';
 import 'project_data.dart';
 import 'project_dialogs.dart';
 
@@ -64,10 +65,11 @@ class _SectionLabel extends StatelessWidget {
 // K5 · Info
 
 class ProjectInfoTab extends ConsumerWidget {
-  const ProjectInfoTab({super.key, required this.p, required this.onOpenItems});
+  const ProjectInfoTab({super.key, required this.p, required this.onOpenItems, this.canEdit = false});
 
   final ProjectDetail p;
   final VoidCallback onOpenItems;
+  final bool canEdit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -210,6 +212,8 @@ class ProjectInfoTab extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: 20),
+        DownPaymentSection(p: p, canEdit: canEdit),
       ],
     );
   }

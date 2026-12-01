@@ -12,6 +12,7 @@ import 'package:ocn_tablet/features/projects/project_data.dart';
 import 'package:ocn_tablet/features/rab/rab_data.dart';
 import 'package:ocn_tablet/features/sales/sales_data.dart';
 import 'package:ocn_tablet/features/rab/rab_detail_data.dart';
+import 'package:ocn_tablet/features/receipts/receipt_data.dart';
 
 class FakeAuthRepository implements AuthRepository {
   FakeAuthRepository({this.current});
@@ -323,6 +324,18 @@ Map<String, dynamic> projectJson({int id = 9, String status = 'in_progress'}) =>
     {'description': 'Bensin & makan lapangan', 'amount': 150000, 'allocatedAmount': 150000},
   ],
   'downPaymentTotal': 10000000,
+  'downPayments': [
+    {
+      'id': 41,
+      'date': '2026-11-20',
+      'amount': 6000000,
+      'method': 'transfer',
+      'notes': 'BCA',
+      'receipt': {'id': 51, 'number': 'KWT/2611/0001'},
+    },
+    // DP lama (sebelum fitur kwitansi): belum punya kwitansi.
+    {'id': 42, 'date': '2026-11-25', 'amount': 4000000, 'method': 'cash', 'notes': null, 'receipt': null},
+  ],
   'finance': {
     'goodsSale': 22226200,
     'goodsCost': 17480000,
@@ -351,6 +364,8 @@ class FakeProjectRepository implements ProjectRepository {
       'rab': null,
       'extraLines': const <Object>[],
       'wages': const <Object>[],
+      'downPayments': const <Object>[],
+      'downPaymentTotal': 0,
       'finance': {'revenue': 11480000},
     };
     _projects[3] = {
@@ -471,6 +486,66 @@ class FakeProjectRepository implements ProjectRepository {
     Technician(4, 'Komang Ari'),
     Technician(5, 'Gede Putra'),
   ];
+}
+
+/// Simpan DP ke [projects] seperti server: DP baru mendapat kwitansi, DP yang hilang dibuang.
+class FakeReceiptRepository implements ReceiptRepository {
+  FakeReceiptRepository(this.projects);
+
+  final FakeProjectRepository projects;
+  final saved = <Map<String, dynamic>>[];
+  final actions = <String>[];
+  int _nextId = 60;
+
+  @override
+  ApiClient get api => throw UnimplementedError();
+
+  @override
+  Future<List<DownPayment>> saveDownPayments(int productId, List<DownPayment> list) async {
+    final body = downPaymentsBody(list);
+    saved.add(body);
+    final j = projects._projects[productId]!;
+    final old = {
+      for (final d in (j['downPayments'] as List? ?? const []).cast<Map<String, dynamic>>()) d['id'] as int: d,
+    };
+    final rows = <Map<String, dynamic>>[];
+    for (final d in (body['downPayments'] as List).cast<Map<String, dynamic>>()) {
+      final id = d['id'] as int?;
+      if (id != null) {
+        rows.add({...old[id]!, ...d});
+      } else {
+        final newId = _nextId++;
+        rows.add({...d, 'id': newId, 'receipt': {'id': newId + 100, 'number': 'KWT/2612/${(newId - 59).toString().padLeft(4, '0')}'}});
+      }
+    }
+    projects._projects[productId] = {
+      ...j,
+      'downPayments': rows,
+      'downPaymentTotal': rows.fold<int>(0, (s, r) => s + (r['amount'] as int)),
+    };
+    return [for (final r in rows) DownPayment.fromJson(r)];
+  }
+
+  @override
+  Future<ReceiptRef?> issueForDownPayment(int productId, int downPaymentId) async {
+    actions.add('issue:$downPaymentId');
+    final r = {'id': 99, 'number': 'KWT/2612/0099'};
+    final j = projects._projects[productId]!;
+    projects._projects[productId] = {
+      ...j,
+      'downPayments': [
+        for (final d in (j['downPayments'] as List).cast<Map<String, dynamic>>())
+          d['id'] == downPaymentId ? {...d, 'receipt': r} : d,
+      ],
+    };
+    return ReceiptRef.fromJson(r);
+  }
+
+  @override
+  Future<ShareLink> share(int receiptId) async {
+    actions.add('share:$receiptId');
+    return ShareLink(path: '/k/kw$receiptId', expiresAt: DateTime(2026, 12, 30));
+  }
 }
 
 Map<String, dynamic> saleJson({
@@ -665,6 +740,7 @@ class FakeSaleRepository implements SaleRepository {
       'saleRecorded': id == 9 ? 20000000 : subtotal,
       'saleOutOfSync': id == 9,
       'paymentStatusLabel': j['paymentStatus'] == 'paid' ? 'Lunas' : 'Belum dibayar',
+      'settlementReceipt': j['paymentStatus'] == 'paid' ? {'id': 70 + id, 'number': 'KWT/2611/00$id'} : null,
       'official': {
         'title': 'Invoice',
         'greeting': 'Dengan hormat,',
@@ -831,6 +907,7 @@ Future<FakeAuthRepository> pumpApp(
   FakeRabRepository? rab,
   FakeProjectRepository? projects,
   FakeSaleRepository? sales,
+  FakeReceiptRepository? receipts,
   List<Uri>? opened,
   FakeUpdateRepository? updates,
   FakeBridge? bridge,
@@ -842,6 +919,7 @@ Future<FakeAuthRepository> pumpApp(
   addTearDown(tester.view.reset);
 
   final auth = FakeAuthRepository(current: user);
+  final projectRepo = projects ?? receipts?.projects ?? FakeProjectRepository();
   await tester.pumpWidget(
     ProviderScope(
       retry: (_, _) => null,
@@ -856,7 +934,8 @@ Future<FakeAuthRepository> pumpApp(
         ),
         rabListProvider.overrideWith((ref) async => rabOrders()),
         rabRepositoryProvider.overrideWithValue(rab ?? FakeRabRepository()),
-        projectRepositoryProvider.overrideWithValue(projects ?? FakeProjectRepository()),
+        projectRepositoryProvider.overrideWithValue(projectRepo),
+        receiptRepositoryProvider.overrideWithValue(receipts ?? FakeReceiptRepository(projectRepo)),
         saleRepositoryProvider.overrideWithValue(sales ?? FakeSaleRepository()),
         urlOpenerProvider.overrideWithValue((uri) async {
           opened?.add(uri);
