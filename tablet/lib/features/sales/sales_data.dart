@@ -245,6 +245,23 @@ class InvoiceOfficial {
   final String signHint;
 }
 
+/// Kwitansi aktif proyek di invoice (`receipts`): uang muka lalu pelunasan.
+class InvoiceReceipt {
+  const InvoiceReceipt({required this.number, required this.dp, required this.date, required this.amount});
+
+  factory InvoiceReceipt.fromJson(Map<String, dynamic> j) => InvoiceReceipt(
+    number: '${j['number'] ?? ''}',
+    dp: j['kind'] == 'dp',
+    date: parseYmd(j['date']),
+    amount: _int(j['amount']),
+  );
+
+  final String number;
+  final bool dp;
+  final DateTime? date;
+  final int amount;
+}
+
 class Invoice {
   const Invoice({
     required this.id,
@@ -273,6 +290,8 @@ class Invoice {
     this.paymentStatusLabel,
     this.downPaymentLabel,
     this.settlementReceipt,
+    this.receipts = const [],
+    this.city = 'Denpasar',
   });
 
   factory Invoice.fromJson(Map<String, dynamic> j) {
@@ -326,6 +345,10 @@ class Invoice {
       paymentStatusLabel: _str(j['paymentStatusLabel']),
       downPaymentLabel: _str(j['downPaymentLabel']),
       settlementReceipt: ReceiptRef.fromJson(j['settlementReceipt']),
+      receipts: [
+        for (final r in (j['receipts'] as List? ?? const []).whereType<Map<String, dynamic>>()) InvoiceReceipt.fromJson(r),
+      ],
+      city: _str(j['city']) ?? 'Denpasar',
     );
   }
 
@@ -363,6 +386,12 @@ class Invoice {
 
   /// Kwitansi pelunasan aktif (ada bila invoice lunas).
   final ReceiptRef? settlementReceipt;
+
+  /// Kwitansi aktif (DP lalu pelunasan) untuk blok "Kwitansi terkait".
+  final List<InvoiceReceipt> receipts;
+
+  /// Kota di tanda tangan (Pengaturan → kota pada kwitansi).
+  final String city;
 
   List<InvoiceItem> get items => [for (final s in sections) ...s.items];
   int get goods => items.where((i) => !i.service).fold(0, (s, i) => s + i.amount);

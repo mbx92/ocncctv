@@ -207,10 +207,18 @@ void main() {
     await tester.tap(find.byKey(const Key('sale-invoice')));
     await tester.pumpAndSettle();
 
+    // Ringkas: pita kiri "INVOICE", kotak sisa tagihan, label belum lunas (desain Penpot 11).
+    expect(find.byKey(const Key('invoice-paper')), findsOneWidget);
     expect(find.text('INVOICE'), findsOneWidget);
     expect(find.text('Kamera IP 4MP ColorVu'), findsOneWidget);
-    expect(find.text('Sisa tagihan'), findsOneWidget);
-    expect(find.text('Terbilang: enam belas juta empat ratus dua puluh enam ribu dua ratus rupiah'), findsOneWidget);
+    expect(find.text('SISA TAGIHAN'), findsOneWidget);
+    expect(find.text('BELUM LUNAS'), findsOneWidget);
+    expect(find.text('Uang muka (DP)'), findsOneWidget);
+    expect(find.byKey(const Key('doc-stamp')), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('invoice-terbilang'))).data,
+      'Enam belas juta empat ratus dua puluh enam ribu dua ratus rupiah',
+    );
     expect(find.byKey(const Key('nav-/sales')), findsNothing);
 
     await tester.tap(find.byKey(const Key('invoice-pdf')));
@@ -241,6 +249,24 @@ void main() {
     await tester.tap(find.byKey(const Key('invoice-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sale-title')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('K10: invoice lunas — cap LUNAS di ringkas & resmi, tanpa overflow', (tester) async {
+    await pumpApp(tester, user: admin);
+    await openSale(tester, 13);
+    await tester.tap(find.byKey(const Key('sale-invoice')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('TOTAL DIBAYAR'), findsOneWidget);
+    expect(find.text('TANGGAL LUNAS'), findsOneWidget);
+    expect(find.byKey(const Key('doc-stamp')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invoice-style-resmi')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('invoice-official-paper')), findsOneWidget);
+    expect(find.text('Total dibayar'), findsOneWidget);
+    expect(find.textContaining('Telah dibayar lunas.'), findsOneWidget);
+    expect(find.byKey(const Key('doc-stamp')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

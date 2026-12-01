@@ -10,7 +10,8 @@ import '../../widgets/common.dart';
 import '../rab/rab_detail_data.dart' show ShareLink, errorText;
 import '../rab/rab_share.dart';
 import '../receipts/receipt_widgets.dart';
-import 'invoice_official.dart';
+import 'doc_model.dart';
+import 'doc_paper.dart';
 import 'sales_data.dart';
 
 enum _Style { ringkas, resmi }
@@ -169,8 +170,9 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
                 builder: (context, c) {
                   final wide = c.maxWidth >= 1100;
                   final resmi = _style == _Style.resmi;
-                  final Widget paper = resmi ? OfficialPaper(inv: value) : _Paper(inv: value);
-                  final paperWidth = resmi ? 760.0 : 680.0;
+                  final doc = InvoiceDoc.from(value);
+                  final Widget paper = resmi ? ResmiPaper(d: doc) : RingkasPaper(d: doc);
+                  const paperWidth = 794.0;
                   final linkCard = _LinkCard(link: _link, onCreate: () => _run((_) async {}), busy: _busy);
                   return ListView(
                     padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
@@ -264,237 +266,6 @@ class _LinkCard extends ConsumerWidget {
               label: const Text('Salin'),
             ),
           ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Lembar invoice gaya ringkas (mirip `InvoiceSheet.vue`).
-class _Paper extends StatelessWidget {
-  const _Paper({required this.inv});
-
-  final Invoice inv;
-
-  @override
-  Widget build(BuildContext context) {
-    const ink = Color(0xFF1F2429);
-    const muted = Color(0xFF5B6672);
-    TextStyle sans(double size, {FontWeight w = FontWeight.w400, Color c = ink}) =>
-        AppFonts.sans(size: size, weight: w, color: c);
-    TextStyle mono(double size, {FontWeight w = FontWeight.w400, Color c = ink}) =>
-        AppFonts.mono(size: size, weight: w, color: c);
-
-    Widget kv(String k, String v, {bool strong = false, Color? color}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(k, style: sans(13, w: strong ? FontWeight.w700 : FontWeight.w400)),
-          ),
-          // Flexible: "Lunas · 27 Nov 2026" lebih lebar dari kolom meta yang sempit.
-          Flexible(
-            child: Text(
-              v,
-              textAlign: TextAlign.right,
-              style: mono(strong ? 16 : 13, w: strong ? FontWeight.w700 : FontWeight.w400, c: color ?? ink),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    const cols = (qty: 90.0, price: 110.0, amount: 120.0);
-    Widget itemRow(InvoiceItem i) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: InkColor.c100)),
-      ),
-      child: Row(
-        children: [
-          Expanded(child: Text(i.name, style: sans(13))),
-          SizedBox(
-            width: cols.qty,
-            child: Text(i.qtyLabel, style: sans(13)),
-          ),
-          SizedBox(
-            width: cols.price,
-            child: Text(formatNumber(i.unitPrice), style: mono(13)),
-          ),
-          SizedBox(
-            width: cols.amount,
-            child: Text(formatNumber(i.amount), textAlign: TextAlign.right, style: mono(13)),
-          ),
-        ],
-      ),
-    );
-
-    return Container(
-      key: const Key('invoice-paper'),
-      padding: const EdgeInsets.fromLTRB(48, 44, 48, 48),
-      decoration: const BoxDecoration(
-        color: Palette.white,
-        boxShadow: [BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, 4))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                padding: const EdgeInsets.all(7),
-                decoration: BoxDecoration(color: InkColor.c900, borderRadius: BorderRadius.circular(8)),
-                child: Image.asset('assets/logo-mark.png'),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(inv.businessName, style: sans(16, w: FontWeight.w700)),
-                    if (inv.businessAddress != null || inv.businessPhone != null)
-                      Text(
-                        [?inv.businessAddress?.replaceAll('\n', ', '), ?inv.businessPhone].join(' · '),
-                        style: sans(11, c: muted),
-                      ),
-                  ],
-                ),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text('INVOICE', style: sans(24, w: FontWeight.w700).copyWith(letterSpacing: 2)),
-                  Text(inv.invoiceNumber, style: mono(12, c: muted)),
-                ],
-              ),
-            ],
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 18),
-            child: Divider(color: ink, thickness: 1.5),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'KEPADA',
-                      style: sans(10, w: FontWeight.w700, c: muted).copyWith(letterSpacing: 1),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(inv.customerName, style: sans(15, w: FontWeight.w700)),
-                    if (inv.title != null) Text(inv.title!, style: sans(12, c: muted)),
-                  ],
-                ),
-              ),
-              SizedBox(
-                width: 240,
-                child: Column(
-                  children: [
-                    kv('Tanggal', formatDate(inv.date)),
-                    if (inv.paid)
-                      kv('Status', ['Lunas', if (inv.paidAt != null) formatDate(inv.paidAt!)].join(' · '))
-                    else if (inv.dueDate != null)
-                      kv('Jatuh tempo', formatDate(inv.dueDate!)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Container(
-            color: InkColor.c50,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'URAIAN',
-                    style: sans(10, w: FontWeight.w700, c: muted),
-                  ),
-                ),
-                SizedBox(
-                  width: cols.qty,
-                  child: Text(
-                    'QTY',
-                    style: sans(10, w: FontWeight.w700, c: muted),
-                  ),
-                ),
-                SizedBox(
-                  width: cols.price,
-                  child: Text(
-                    'HARGA',
-                    style: sans(10, w: FontWeight.w700, c: muted),
-                  ),
-                ),
-                SizedBox(
-                  width: cols.amount,
-                  child: Text(
-                    'JUMLAH',
-                    textAlign: TextAlign.right,
-                    style: sans(10, w: FontWeight.w700, c: muted),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          for (final sec in inv.sections) ...[
-            if (sec.title != null && inv.sections.length > 1)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
-                child: Text(
-                  sec.title!,
-                  style: sans(11, w: FontWeight.w700, c: muted),
-                ),
-              ),
-            for (final i in sec.items) itemRow(i),
-          ],
-          const SizedBox(height: 18),
-          Align(
-            alignment: Alignment.centerRight,
-            child: SizedBox(
-              width: 280,
-              child: Column(
-                children: [
-                  kv('Total', formatNumber(inv.subtotal)),
-                  if (inv.discount > 0) kv(inv.discountLabel, '- ${formatNumber(inv.discount)}'),
-                  if (inv.downPayment > 0) kv('Uang muka (DP)', '- ${formatNumber(inv.downPayment)}'),
-                  kv(inv.paid ? 'Total dibayar' : 'Sisa tagihan', formatIDR(inv.total), strong: true),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            'Terbilang: ${terbilang(inv.total)}',
-            key: const Key('invoice-terbilang'),
-            style: sans(12, c: muted),
-          ),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Divider(color: InkColor.c200),
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(inv.footer ?? '', style: sans(12, c: muted)),
-              ),
-              const SizedBox(width: 24),
-              Text('Hormat kami,', style: sans(12, c: muted)),
-            ],
-          ),
-          const SizedBox(height: 40),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Text(inv.businessName, style: sans(13, w: FontWeight.w700)),
-          ),
         ],
       ),
     );
