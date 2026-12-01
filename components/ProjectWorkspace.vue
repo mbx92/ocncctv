@@ -1214,6 +1214,92 @@ watch(
           </form>
         </div>
       </div>
+
+      <div class="panel overflow-hidden">
+        <div class="panel-header !flex-wrap gap-2">
+          <span class="panel-title">Uang muka (DP)</span>
+          <button v-if="isAdmin" type="button" class="btn-secondary shrink-0 ml-auto" @click="addDpRow">
+            <PlusIcon class="w-3.5 h-3.5" />Catat DP
+          </button>
+        </div>
+        <div class="p-3 sm:p-4 space-y-3">
+          <p class="text-xs text-ink-500">
+            Catat uang muka pelanggan di sini. Saat invoice penjualan dibuat, DP dipotong dari tagihan.
+            Kas DP sudah dihitung sebelum penjualan dicatat.
+          </p>
+          <div v-for="(row, i) in dpRows" :key="row.id || `new-${i}`" class="rounded-panel border border-ink-200 p-3 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <NuxtLink
+                v-if="row.receipt"
+                :to="`/receipts/${row.receipt.id}`"
+                class="inline-flex items-center gap-1 font-mono font-semibold text-accent-600 hover:underline"
+              >
+                <DocumentTextIcon class="w-3.5 h-3.5" />{{ row.receipt.number }}
+              </NuxtLink>
+              <span v-else-if="!row.id" class="text-ink-400">Kwitansi terbit setelah DP disimpan</span>
+              <button
+                v-else-if="isAdmin"
+                type="button"
+                class="btn-action"
+                :disabled="issuingDpId === row.id"
+                @click="issueDpReceipt(row)"
+              >
+                <DocumentTextIcon class="w-3.5 h-3.5" />{{ issuingDpId === row.id ? 'Menerbitkan…' : 'Terbitkan kwitansi' }}
+              </button>
+              <span v-else class="text-ink-400">Belum ada kwitansi</span>
+              <NuxtLink v-if="row.receipt" :to="`/receipts/${row.receipt.id}`" class="btn-action">Lihat kwitansi</NuxtLink>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="date-field">
+                <label class="label">Tanggal</label>
+                <input v-model="row.date" type="date" class="input" :disabled="!isAdmin" required />
+              </div>
+              <div>
+                <label class="label">Jumlah</label>
+                <IdrInput v-model="row.amount" :disabled="!isAdmin" input-class="w-full" />
+              </div>
+              <div>
+                <label class="label">Metode</label>
+                <select v-model="row.method" class="input" :disabled="!isAdmin">
+                  <option v-for="m in DP_METHODS" :key="m.id" :value="m.id">{{ m.label }}</option>
+                </select>
+              </div>
+            </div>
+            <div class="flex items-end gap-2">
+              <div class="flex-1 min-w-0">
+                <label class="label">Catatan</label>
+                <input v-model="row.notes" class="input" :disabled="!isAdmin" placeholder="opsional — mis. transfer BCA" />
+              </div>
+              <button
+                v-if="isAdmin"
+                type="button"
+                class="text-red-500 hover:text-red-700 text-lg leading-none px-1 mb-2 shrink-0"
+                @click="dpRows.splice(i, 1)"
+              >
+                &times;
+              </button>
+            </div>
+          </div>
+          <p v-if="!dpRows.length" class="text-sm text-ink-500 text-center py-4">
+            Belum ada DP. Klik "Catat DP" jika pelanggan sudah transfer uang muka.
+          </p>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div class="text-sm">
+              <span class="text-ink-500">Total DP</span>
+              <span class="font-mono font-semibold ml-2">{{ formatIDR(liveDpTotal) }}</span>
+              <span class="text-ink-400 mx-1">·</span>
+              <span class="text-ink-500">Sisa</span>
+              <span class="font-mono ml-2">{{ formatIDR(liveDue) }}</span>
+            </div>
+            <div v-if="isAdmin" class="flex items-center gap-2">
+              <span v-if="dpMsg" class="text-sm text-green-600">{{ dpMsg }}</span>
+              <button type="button" class="btn-primary" :disabled="savingDp" @click="saveDownPayments">
+                <CheckIcon class="w-4 h-4" />{{ savingDp ? 'Menyimpan…' : 'Simpan DP' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </template>
 
     <div v-else-if="tab === 'files'" class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
@@ -1948,92 +2034,6 @@ watch(
         <div class="panel-header"><span class="panel-title">Jejak stok produk</span></div>
         <div class="p-3 sm:p-4">
           <StockLotTrace :project-id="id" />
-        </div>
-      </div>
-
-      <div class="panel overflow-hidden lg:col-span-2">
-        <div class="panel-header !flex-wrap gap-2">
-          <span class="panel-title">Uang muka (DP)</span>
-          <button v-if="isAdmin" type="button" class="btn-secondary shrink-0 ml-auto" @click="addDpRow">
-            <PlusIcon class="w-3.5 h-3.5" />Catat DP
-          </button>
-        </div>
-        <div class="p-3 sm:p-4 space-y-3">
-          <p class="text-xs text-ink-500">
-            Catat uang muka pelanggan di sini. Saat invoice penjualan dibuat, DP dipotong dari tagihan.
-            Kas DP sudah dihitung sebelum penjualan dicatat.
-          </p>
-          <div v-for="(row, i) in dpRows" :key="row.id || `new-${i}`" class="rounded-panel border border-ink-200 p-3 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <NuxtLink
-                v-if="row.receipt"
-                :to="`/receipts/${row.receipt.id}`"
-                class="inline-flex items-center gap-1 font-mono font-semibold text-accent-600 hover:underline"
-              >
-                <DocumentTextIcon class="w-3.5 h-3.5" />{{ row.receipt.number }}
-              </NuxtLink>
-              <span v-else-if="!row.id" class="text-ink-400">Kwitansi terbit setelah DP disimpan</span>
-              <button
-                v-else-if="isAdmin"
-                type="button"
-                class="btn-action"
-                :disabled="issuingDpId === row.id"
-                @click="issueDpReceipt(row)"
-              >
-                <DocumentTextIcon class="w-3.5 h-3.5" />{{ issuingDpId === row.id ? 'Menerbitkan…' : 'Terbitkan kwitansi' }}
-              </button>
-              <span v-else class="text-ink-400">Belum ada kwitansi</span>
-              <NuxtLink v-if="row.receipt" :to="`/receipts/${row.receipt.id}`" class="btn-action">Lihat kwitansi</NuxtLink>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div class="date-field">
-                <label class="label">Tanggal</label>
-                <input v-model="row.date" type="date" class="input" :disabled="!isAdmin" required />
-              </div>
-              <div>
-                <label class="label">Jumlah</label>
-                <IdrInput v-model="row.amount" :disabled="!isAdmin" input-class="w-full" />
-              </div>
-              <div>
-                <label class="label">Metode</label>
-                <select v-model="row.method" class="input" :disabled="!isAdmin">
-                  <option v-for="m in DP_METHODS" :key="m.id" :value="m.id">{{ m.label }}</option>
-                </select>
-              </div>
-            </div>
-            <div class="flex items-end gap-2">
-              <div class="flex-1 min-w-0">
-                <label class="label">Catatan</label>
-                <input v-model="row.notes" class="input" :disabled="!isAdmin" placeholder="opsional — mis. transfer BCA" />
-              </div>
-              <button
-                v-if="isAdmin"
-                type="button"
-                class="text-red-500 hover:text-red-700 text-lg leading-none px-1 mb-2 shrink-0"
-                @click="dpRows.splice(i, 1)"
-              >
-                &times;
-              </button>
-            </div>
-          </div>
-          <p v-if="!dpRows.length" class="text-sm text-ink-500 text-center py-4">
-            Belum ada DP. Klik "Catat DP" jika pelanggan sudah transfer uang muka.
-          </p>
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div class="text-sm">
-              <span class="text-ink-500">Total DP</span>
-              <span class="font-mono font-semibold ml-2">{{ formatIDR(liveDpTotal) }}</span>
-              <span class="text-ink-400 mx-1">·</span>
-              <span class="text-ink-500">Sisa</span>
-              <span class="font-mono ml-2">{{ formatIDR(liveDue) }}</span>
-            </div>
-            <div v-if="isAdmin" class="flex items-center gap-2">
-              <span v-if="dpMsg" class="text-sm text-green-600">{{ dpMsg }}</span>
-              <button type="button" class="btn-primary" :disabled="savingDp" @click="saveDownPayments">
-                <CheckIcon class="w-4 h-4" />{{ savingDp ? 'Menyimpan…' : 'Simpan DP' }}
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>

@@ -34,11 +34,15 @@ const C = {
 
 const REPLACE = { '→': '->', '←': '<-', '−': '-', '≈': '~', '✓': 'v' }
 
-// Font standar PDF hanya WinAnsi: ganti karakter yang tidak bisa dikodekan.
+const DROP = /[\r​-‍︀-️]|\p{Extended_Pictographic}|\p{Emoji_Modifier}/u
+
+// Font standar PDF hanya WinAnsi: emoji & karakter tak terlihat dibuang, baris baru/tab jadi spasi,
+// sisanya yang tidak bisa dikodekan jadi '?'.
 export function safe(font, text) {
   let out = ''
   for (const ch of String(text ?? '')) {
-    const sub = REPLACE[ch] ?? ch
+    if (DROP.test(ch)) continue
+    const sub = ch === '\n' || ch === '\t' ? ' ' : (REPLACE[ch] ?? ch)
     try {
       font.encodeText(sub)
       out += sub

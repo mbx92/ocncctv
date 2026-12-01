@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { footerLines } from '../../server/utils/docPdf.js'
+import { safe } from '../../server/utils/receiptPdf.js'
 import { buildInvoicePdf } from '../../server/utils/invoicePdf.js'
 import { buildRabQuotePdf } from '../../server/utils/rabQuotePdf.js'
 
@@ -104,6 +106,19 @@ for (const style of ['ringkas', 'resmi']) {
     assert.equal((await pages(bytes)).length, 1)
   })
 }
+
+test('kaki dokumen multi-baris: dipecah per baris, tanpa tanda tanya', async () => {
+  const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica)
+  assert.equal(safe(font, 'Terima kasih 🙏\r\nBCA 123\tOCN'), 'Terima kasih  BCA 123 OCN')
+  assert.equal(safe(font, '❤️ OK'), ' OK')
+  assert.deepEqual(footerLines('Terima kasih.\n\nBCA 123 a.n. OCN\nWA 0812\nIG @ocn'), [
+    'Terima kasih.',
+    'BCA 123 a.n. OCN',
+    'WA 0812 · IG @ocn'
+  ])
+  const bytes = await buildInvoicePdf(invoice(2, { business: { ...business, footer: 'Baris satu\nBaris dua 🙏' } }))
+  assert.equal((await pages(bytes)).length, 1)
+})
 
 test('nama-nama gaya lama tetap diterima (official/compact)', async () => {
   assert.equal((await pages(await buildInvoicePdf(invoice(2), { style: 'official' }))).length, 1)

@@ -171,7 +171,16 @@ function ringkasChrome(p, f, logo, doc) {
   }
   p.text(doc.kindLabel, 38, 1083, 8.5, { font: f.bold, color: C.a100, align: 'center', ls: 1 })
   p.hline(112, 1068, 642, C.ink100, 1)
-  if (doc.footer) p.text(doc.footer, 112, 1078, 9.5, { color: C.ink400, maxW: 520, minSize: 7.5 })
+  footerLines(doc.footer).forEach((line, i) => p.text(line, 112, 1076 + i * 12.5, 9, { color: C.ink400, maxW: 520, minSize: 7.5 }))
+}
+
+// Kaki dari Pengaturan bisa multi-baris; ruang di bawah garis cukup untuk 3 baris.
+export function footerLines(text, max = 3) {
+  const rows = String(text ?? '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  return rows.length > max ? [...rows.slice(0, max - 1), rows.slice(max - 1).join(' · ')] : rows
 }
 
 function ringkasHead(p, f, doc, first) {
