@@ -98,17 +98,18 @@ String summarizeLines(List<Map<String, dynamic>> lines) {
 }
 
 /// Rentang tanggal daftar RAB. Bawaan: awal bulan ini s.d. hari ini (sama dengan desain K1).
-class RabRangeNotifier extends Notifier<DateTimeRange> {
+/// Filter tanggal daftar RAB. null = semua tanggal (sama seperti web: Dari/Sampai kosong).
+class RabRangeNotifier extends Notifier<DateTimeRange?> {
   @override
-  DateTimeRange build() {
-    final now = DateTime.now();
-    return DateTimeRange(start: DateTime(now.year, now.month), end: DateTime(now.year, now.month, now.day));
-  }
+  DateTimeRange? build() => null;
 
-  void set(DateTimeRange range) => state = range;
+  void set(DateTimeRange? range) => state = range;
 }
 
-final rabRangeProvider = NotifierProvider<RabRangeNotifier, DateTimeRange>(RabRangeNotifier.new);
+final rabRangeProvider = NotifierProvider<RabRangeNotifier, DateTimeRange?>(RabRangeNotifier.new);
+
+Map<String, String> rabListQuery(DateTimeRange? range) =>
+    range == null ? const {} : {'dateFrom': toYmd(range.start), 'dateTo': toYmd(range.end)};
 
 class RabStatusFilter extends Notifier<RabStatus?> {
   @override
@@ -128,11 +129,9 @@ class RabQuery extends Notifier<String> {
 
 final rabQueryProvider = NotifierProvider<RabQuery, String>(RabQuery.new);
 
-/// Semua RAB dalam rentang tanggal (filter status & cari dilakukan di klien agar hitungan chip tetap akurat).
+/// Semua RAB (dalam rentang tanggal bila diisi) (filter status & cari dilakukan di klien agar hitungan chip tetap akurat).
 final rabListProvider = FutureProvider.autoDispose<List<RabOrder>>((ref) async {
   final range = ref.watch(rabRangeProvider);
-  final json = await ref
-      .watch(apiClientProvider)
-      .get<List<dynamic>>('/api/custom-orders', query: {'dateFrom': toYmd(range.start), 'dateTo': toYmd(range.end)});
+  final json = await ref.watch(apiClientProvider).get<List<dynamic>>('/api/custom-orders', query: rabListQuery(range));
   return [for (final r in json.whereType<Map<String, dynamic>>()) RabOrder.fromJson(r)];
 });

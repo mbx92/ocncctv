@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ocn_tablet/features/auth/auth.dart';
+import 'package:ocn_tablet/features/rab/rab_data.dart';
 
 import 'helpers.dart';
 
@@ -63,6 +65,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tidak ada RAB yang cocok dengan filter.'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('daftar RAB: filter tanggal kosong secara bawaan dan bisa dihapus', (tester) async {
+    await pumpApp(
+      tester,
+      user: const AppUser(id: 1, username: 'wayan', role: 'admin'),
+    );
+    await tester.tap(find.byKey(const Key('nav-/rab')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dari tanggal'), findsOneWidget);
+    expect(find.text('Sampai tanggal'), findsOneWidget);
+    expect(find.byKey(const Key('rab-range-clear')), findsNothing);
+
+    final container = ProviderScope.containerOf(tester.element(find.byKey(const Key('rab-range-start'))));
+    container
+        .read(rabRangeProvider.notifier)
+        .set(DateTimeRange(start: DateTime(2026, 11, 1), end: DateTime(2026, 11, 30)));
+    await tester.pumpAndSettle();
+    expect(find.text('Dari tanggal'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('rab-range-clear')));
+    await tester.pumpAndSettle();
+    expect(container.read(rabRangeProvider), isNull);
+    expect(find.text('Dari tanggal'), findsOneWidget);
+    expect(find.byKey(const Key('rab-range-clear')), findsNothing);
   });
 
   testWidgets('teknisi hanya melihat 3 menu (+ pengaturan) dan tidak bisa membuka RAB', (tester) async {

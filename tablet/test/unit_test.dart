@@ -17,6 +17,16 @@ const admin = AppUser(id: 1, username: 'wayan', role: 'admin');
 const tech = AppUser(id: 2, username: 'pande', role: 'technician', technicianId: 3);
 
 void main() {
+  group('filter tanggal RAB', () {
+    test('tanpa rentang = semua tanggal (seperti web), dengan rentang = dateFrom/dateTo', () {
+      expect(rabListQuery(null), isEmpty);
+      expect(rabListQuery(DateTimeRange(start: DateTime(2026, 11, 1), end: DateTime(2026, 11, 30))), {
+        'dateFrom': '2026-11-01',
+        'dateTo': '2026-11-30',
+      });
+    });
+  });
+
   group('format', () {
     test('angka & rupiah', () {
       expect(formatNumber(26420000), '26.420.000');

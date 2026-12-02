@@ -93,7 +93,12 @@ class RabListScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
             child: switch (list) {
               AsyncValue(:final error?) when list.value == null => ErrorView(error: error, onRetry: refresh),
-              AsyncValue(hasValue: true) => _RabTable(orders: shown, onRefresh: refresh, filtered: all.isNotEmpty),
+              AsyncValue(hasValue: true) => _RabTable(
+                orders: shown,
+                onRefresh: refresh,
+                filtered: all.isNotEmpty,
+                dated: ref.watch(rabRangeProvider) != null,
+              ),
               _ => const LoadingView(),
             },
           ),
@@ -144,7 +149,8 @@ class _RangePicker extends ConsumerWidget {
       if (picked != null) ref.read(rabRangeProvider.notifier).set(picked);
     }
 
-    Widget box(DateTime d, String key) => SizedBox(
+    final t = context.tokens;
+    Widget box(DateTime? d, String hint, String key) => SizedBox(
       width: 160,
       child: OutlinedButton(
         key: Key(key),
@@ -153,7 +159,10 @@ class _RangePicker extends ConsumerWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(formatDate(d), style: AppFonts.sans(size: 14, color: context.tokens.text)),
+              child: Text(
+                d == null ? hint : formatDate(d),
+                style: AppFonts.sans(size: 14, color: d == null ? t.textMuted : t.text),
+              ),
             ),
             Icon(Icons.calendar_today_outlined, size: 16, color: context.tokens.textMuted),
           ],
@@ -164,19 +173,29 @@ class _RangePicker extends ConsumerWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        box(range.start, 'rab-range-start'),
+        box(range?.start, 'Dari tanggal', 'rab-range-start'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Text('–', style: AppFonts.sans(size: 14, color: context.tokens.textMuted)),
         ),
-        box(range.end, 'rab-range-end'),
+        box(range?.end, 'Sampai tanggal', 'rab-range-end'),
+        if (range != null)
+          IconButton(
+            key: const Key('rab-range-clear'),
+            tooltip: 'Hapus filter tanggal',
+            onPressed: () => ref.read(rabRangeProvider.notifier).set(null),
+            icon: Icon(Icons.close_rounded, size: 18, color: t.textMuted),
+          ),
       ],
     );
   }
 }
 
 class _RabTable extends StatelessWidget {
-  const _RabTable({required this.orders, required this.onRefresh, required this.filtered});
+  const _RabTable({required this.orders, required this.onRefresh, required this.filtered, required this.dated});
+
+  /// true = filter tanggal sedang dipakai.
+  final bool dated;
 
   final List<RabOrder> orders;
   final Future<void> Function() onRefresh;
@@ -224,7 +243,9 @@ class _RabTable extends StatelessWidget {
                           child: Text(
                             filtered
                                 ? 'Tidak ada RAB yang cocok dengan filter.'
-                                : 'Belum ada RAB di rentang tanggal ini.',
+                                : dated
+                                ? 'Belum ada RAB di rentang tanggal ini.'
+                                : 'Belum ada RAB.',
                             textAlign: TextAlign.center,
                             style: AppFonts.sans(size: 14, color: t.textMuted),
                           ),
