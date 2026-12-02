@@ -6,6 +6,7 @@ import {
   parseUploadId,
   publishRelease
 } from '../../utils/appReleaseUpload.js'
+import { withStep } from '../../utils/stepError.js'
 
 function field(parts, name) {
   const part = parts.find((p) => p.name === name && !p.filename)
@@ -36,7 +37,7 @@ export default defineEventHandler(async (event) => {
   const uploadId = parseUploadId(body.uploadId)
   const total = parseChunkCount(body.total)
   try {
-    const data = await assembleChunks(uploadId, total)
+    const data = await withStep('menyusun potongan upload', () => assembleChunks(uploadId, total))
     return await publishRelease(event, {
       data,
       filename: body.filename,

@@ -6,6 +6,7 @@ import { useDb, schema } from '../db/index.js'
 import { useMinio, minioBucket, ensureBucket } from './minio.js'
 import { logAudit } from './audit.js'
 import { readApkInfo } from './apkInfo.js'
+import { withStep } from './stepError.js'
 import { latestRelease, parsePlatform, presentRelease } from './appReleases.js'
 
 export const MAX_APK_SIZE = 200 * 1024 * 1024
@@ -59,9 +60,11 @@ export async function saveChunk(uploadId, index, total, data) {
   if (!data?.length) throw createError({ statusCode: 400, statusMessage: 'Potongan kosong' })
   if (data.length > MAX_CHUNK_SIZE) throw createError({ statusCode: 413, statusMessage: 'Potongan terlalu besar' })
   if (index === 0) await cleanupStale()
-  const dir = join(uploadRoot(), uploadId)
-  await mkdir(dir, { recursive: true })
-  await writeFile(join(dir, String(index)), data)
+  await withStep('menyimpan potongan upload di server', async () => {
+    const dir = join(uploadRoot(), uploadId)
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, String(index)), data)
+  })
 }
 
 export async function assembleChunks(uploadId, total) {
@@ -103,7 +106,7 @@ export async function publishRelease(event, { data, filename, notes, mandatory, 
   }
 
   const platform = parsePlatform(rawPlatform)
-  const current = await latestRelease(platform)
+  const current = await withStep('membaca rilis terakhir dari database', () => latestRelease(platform))
   if (current?.packageName && info.packageName && current.packageName !== info.packageName) {
     throw createError({
       statusCode: 400,
@@ -119,12 +122,14 @@ export async function publishRelease(event, { data, filename, notes, mandatory, 
 
   const sha256 = createHash('sha256').update(data).digest('hex')
   const objectKey = `app-releases/${platform}/${info.versionCode}-${randomUUID()}.apk`
-  await ensureBucket()
-  await useMinio().putObject(minioBucket(), objectKey, data, data.length, {
-    'Content-Type': 'application/vnd.android.package-archive'
+  await withStep('menyimpan APK ke penyimpanan (MinIO)', async () => {
+    await ensureBucket()
+    await useMinio().putObject(minioBucket(), objectKey, data, data.length, {
+      'Content-Type': 'application/vnd.android.package-archive'
+    })
   })
 
-  const rows = await useDb()
+  const rows = await withStep('mencatat rilis di database', () => useDb()
     .insert(schema.appReleases)
     .values({
       platform,
@@ -139,12 +144,12 @@ export async function publishRelease(event, { data, filename, notes, mandatory, 
       sha256,
       uploadedBy: event.context.auth?.id || null
     })
-    .returning()
-  await logAudit(event, {
+    .returning())
+  await withStep('mencatat log audit', () => logAudit(event, {
     action: 'create',
     entity: 'app_release',
     entityId: rows[0].id,
     summary: `Rilis aplikasi tablet ${info.versionName} (build ${info.versionCode})`
-  })
+  }))
   return { ...presentRelease(rows[0]), filename: rows[0].filename }
 }

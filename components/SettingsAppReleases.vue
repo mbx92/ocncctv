@@ -1,5 +1,5 @@
 <script setup>
-import { ArrowUpTrayIcon, TrashIcon, DeviceTabletIcon } from '@heroicons/vue/24/outline'
+import { ArrowUpTrayIcon, TrashIcon, DeviceTabletIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 
 const { data: releases, refresh, status } = await useFetch('/api/app-releases')
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
@@ -22,9 +22,30 @@ function formatBytes(bytes) {
   return `${n} B`
 }
 
-function pickFile(e) {
-  file.value = e.target.files?.[0] || null
+const dragging = ref(false)
+
+function setFile(f) {
+  if (f && !/\.apk$/i.test(f.name)) {
+    errorMsg.value = 'File harus berformat .apk'
+    return
+  }
+  file.value = f || null
   errorMsg.value = ''
+}
+
+function pickFile(e) {
+  setFile(e.target.files?.[0] || null)
+}
+
+function dropFile(e) {
+  dragging.value = false
+  if (uploading.value) return
+  setFile(e.dataTransfer?.files?.[0] || null)
+}
+
+function clearFile() {
+  file.value = null
+  if (fileInput.value) fileInput.value.value = ''
 }
 
 // Upload bertahap per 5 MB: satu request besar (puluhan MB) bisa diputus Cloudflare/proxy.
@@ -81,7 +102,10 @@ async function upload() {
           })
           break
         } catch (e) {
-          if (!e.retry || attempt >= CHUNK_RETRIES) throw e
+          if (!e.retry || attempt >= CHUNK_RETRIES) {
+            if (total > 1) e.message = `${e.message} (potongan ${i + 1} dari ${total})`
+            throw e
+          }
           await new Promise((r) => setTimeout(r, 1000 * attempt))
         }
       }
@@ -165,15 +189,46 @@ async function remove(row) {
         <form v-if="isAdmin" class="space-y-3 border-t border-ink-100 pt-4" @submit.prevent="upload">
           <div>
             <label class="label">File APK</label>
-            <input
-              ref="fileInput"
-              type="file"
-              accept=".apk,application/vnd.android.package-archive"
-              class="block w-full text-sm text-ink-600 file:mr-3 file:rounded-panel file:border file:border-ink-300 file:bg-white file:px-3 file:py-2 file:text-sm"
-              :disabled="uploading"
-              @change="pickFile"
-            />
-            <p v-if="file" class="text-xs text-ink-500 mt-1">{{ file.name }} · {{ formatBytes(file.size) }}</p>
+            <label
+              class="flex items-center gap-3 rounded-panel border-2 border-dashed px-4 py-3 transition-colors"
+              :class="[
+                dragging ? 'border-accent-500 bg-accent-50' : file ? 'border-ink-200 bg-ink-50' : 'border-ink-300 bg-white hover:border-accent-400 hover:bg-accent-50/50',
+                uploading ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+              ]"
+              @dragover.prevent="dragging = !uploading"
+              @dragleave.prevent="dragging = false"
+              @drop.prevent="dropFile"
+            >
+              <span class="grid place-items-center w-10 h-10 shrink-0 rounded-full bg-accent-100 text-accent-500">
+                <DeviceTabletIcon v-if="file" class="w-5 h-5" />
+                <ArrowUpTrayIcon v-else class="w-5 h-5" />
+              </span>
+              <span v-if="file" class="flex-1 min-w-0">
+                <span class="block text-sm font-medium text-ink-900 truncate">{{ file.name }}</span>
+                <span class="block text-xs text-ink-500">{{ formatBytes(file.size) }} · klik untuk mengganti</span>
+              </span>
+              <span v-else class="flex-1 min-w-0">
+                <span class="block text-sm font-medium text-ink-900">Pilih file APK</span>
+                <span class="block text-xs text-ink-500">atau seret ke sini · maks. 200 MB</span>
+              </span>
+              <button
+                v-if="file && !uploading"
+                type="button"
+                class="grid place-items-center w-8 h-8 shrink-0 rounded-full text-ink-400 hover:text-ink-700 hover:bg-ink-100"
+                aria-label="Batalkan pilihan file"
+                @click.prevent="clearFile"
+              >
+                <XMarkIcon class="w-4 h-4" />
+              </button>
+              <input
+                ref="fileInput"
+                type="file"
+                accept=".apk,application/vnd.android.package-archive"
+                class="sr-only"
+                :disabled="uploading"
+                @change="pickFile"
+              />
+            </label>
           </div>
           <div>
             <label class="label">Catatan rilis (tampil di tablet)</label>

@@ -1,4 +1,5 @@
 import { requireAdmin } from '../../utils/rbac.js'
+import { withStep } from '../../utils/stepError.js'
 import { parseChunkCount, parseUploadId, saveChunk } from '../../utils/appReleaseUpload.js'
 
 // POST /api/app-releases/chunks?uploadId=<uuid>&index=0&total=12  (body: potongan APK mentah)
@@ -9,7 +10,7 @@ export default defineEventHandler(async (event) => {
   const uploadId = parseUploadId(q.uploadId)
   const total = parseChunkCount(q.total)
   const index = Number(q.index)
-  const data = await readRawBody(event, false)
+  const data = await withStep('menerima potongan upload', () => readRawBody(event, false))
   await saveChunk(uploadId, index, total, data)
   return { ok: true, index }
 })
