@@ -2,8 +2,9 @@
 export const toastConfig = {
   /** 'top' | 'bottom' */
   position: 'top',
-  /** Durasi auto-dismiss default (ms). 0 = tidak auto-dismiss. */
-  duration: 4000,
+  /** Durasi auto-dismiss default (ms) per jenis. 0 = tidak auto-dismiss. */
+  duration: 3000,
+  errorDuration: 5000,
   /** Lebar maksimum kontainer toast */
   maxWidthClass: 'max-w-sm'
 }
@@ -18,20 +19,25 @@ export function useToast() {
   const config = {
     position: runtimeToast.position || toastConfig.position,
     duration: runtimeToast.duration ?? toastConfig.duration,
+    errorDuration: runtimeToast.errorDuration ?? toastConfig.errorDuration,
     maxWidthClass: runtimeToast.maxWidthClass || toastConfig.maxWidthClass
   }
 
+  // Satu toast saja di layar (tanpa tumpukan): pesan baru menggantikan yang lama.
   function push(message, opts = {}) {
     const id = nextId++
-    const duration = opts.duration ?? config.duration
+    const type = opts.type || 'info'
+    const duration = opts.duration ?? (type === 'error' ? config.errorDuration : config.duration)
     const toast = {
       id,
       message,
       title: opts.title || '',
-      type: opts.type || 'info',
+      type,
+      duration,
       remaining: duration,
       timer: null
     }
+    for (const t of toasts.splice(0)) clearTimeout(t.timer)
     toasts.push(toast)
     if (duration > 0) resume(toast)
     return id
@@ -50,7 +56,7 @@ export function useToast() {
     toasts.splice(idx, 1)
   }
 
-  // Auto-dismiss dijeda sementara kursor berada di atas tumpukan toast,
+  // Auto-dismiss dijeda sementara kursor berada di atas toast,
   // lalu dilanjutkan dengan sisa waktu yang tersimpan.
   function pauseAll() {
     const now = Date.now()

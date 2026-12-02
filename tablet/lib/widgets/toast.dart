@@ -7,7 +7,7 @@ import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
 
 /// Toast pengganti snackbar (Penpot "12 · Tablet · Toast").
-/// Mengambang di kanan atas di atas app bar, bertumpuk seperti kartu: terbaru di depan.
+/// Mengambang di kanan atas di atas app bar; satu toast saja, pesan baru menggantikan yang lama.
 enum ToastKind { success, error, info }
 
 class _Tone {
@@ -22,7 +22,6 @@ const _tones = {
   ToastKind.info: _Tone(Accent.c500, Accent.c100),
 };
 
-const _maxToasts = 3;
 const _width = 360.0;
 
 class _Entry {
@@ -30,7 +29,6 @@ class _Entry {
   final int id;
   final String text;
   final ToastKind kind;
-  Timer? timer;
 
   Duration get life => kind == ToastKind.error ? const Duration(seconds: 5) : const Duration(seconds: 3);
 }
@@ -48,80 +46,55 @@ class ToastHost extends StatefulWidget {
   State<ToastHost> createState() => ToastHostState();
 }
 
+/// Satu toast saja di layar: pesan baru menggantikan yang lama (tanpa tumpukan).
 class ToastHostState extends State<ToastHost> {
-  final _items = <_Entry>[];
+  _Entry? _current;
+  Timer? _timer;
   var _seq = 0;
-  var _expanded = false;
   var _held = false;
 
-  bool get _paused => _expanded || _held;
-
   void show(String text, ToastKind kind) {
-    setState(() {
-      _items.insert(0, _Entry(++_seq, text, kind));
-      while (_items.length > _maxToasts) {
-        _items.removeLast().timer?.cancel();
-      }
-    });
-    _sync();
+    setState(() => _current = _Entry(++_seq, text, kind));
+    _restart();
   }
 
-  /// Jalankan / tahan hitung mundur semua toast. Setelah ditahan, hitungan mulai lagi dari awal.
-  void _sync() {
-    for (final e in _items) {
-      if (_paused) {
-        e.timer?.cancel();
-        e.timer = null;
-      } else {
-        e.timer ??= Timer(e.life, () => _remove(e));
-      }
-    }
+  /// Hitung mundur ditahan selama toast disentuh; setelah dilepas mulai lagi dari awal.
+  void _restart() {
+    _timer?.cancel();
+    _timer = null;
+    final e = _current;
+    if (e == null || _held) return;
+    _timer = Timer(e.life, () => _remove(e));
   }
 
   void _remove(_Entry e) {
-    e.timer?.cancel();
-    if (!mounted) return;
+    if (!mounted || _current != e) return;
+    _timer?.cancel();
     setState(() {
-      _items.remove(e);
-      if (_items.length <= 1) _expanded = false;
+      _current = null;
+      _held = false;
     });
-    _sync();
-  }
-
-  void _setExpanded(bool v) {
-    if (_expanded == v) return;
-    setState(() => _expanded = v);
-    _sync();
   }
 
   void _hold(bool v) {
     if (_held == v) return;
     setState(() => _held = v);
-    _sync();
+    _restart();
   }
 
   @override
   void dispose() {
-    for (final e in _items) {
-      e.timer?.cancel();
-    }
+    _timer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final e = _current;
     return Stack(
       children: [
         widget.child,
-        if (_expanded)
-          Positioned.fill(
-            child: GestureDetector(
-              key: const Key('toast-backdrop'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _setExpanded(false),
-            ),
-          ),
-        if (_items.isNotEmpty)
+        if (e != null)
           Positioned(
             top: 12,
             right: 24,
@@ -132,71 +105,36 @@ class ToastHostState extends State<ToastHost> {
                 onPointerDown: (_) => _hold(true),
                 onPointerUp: (_) => _hold(false),
                 onPointerCancel: (_) => _hold(false),
-                child: KeyedSubtree(key: const Key('toast-stack'), child: _expanded ? _list() : _deck()),
+                child: _ToastCard(
+                  key: ValueKey('toast-${e.id}'),
+                  entry: e,
+                  progress: ToastHost.animateProgress && !_held,
+                  onClose: () => _remove(e),
+                ),
               ),
             ),
           ),
       ],
     );
   }
-
-  Widget _card(_Entry e, {required bool progress}) => _ToastCard(
-    key: ValueKey('toast-${e.id}'),
-    entry: e,
-    progress: progress && ToastHost.animateProgress && !_paused,
-    onClose: () => _remove(e),
-    onTap: _items.length > 1 && !_expanded ? () => _setExpanded(true) : null,
-  );
-
-  Widget _deck() {
-    final behind = math.min(_items.length - 1, _maxToasts - 1);
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        for (var i = behind; i >= 1; i--)
-          Positioned(
-            left: 12.0 * i,
-            right: 12.0 * i,
-            top: 10.0 * i,
-            bottom: -10.0 * i,
-            child: Opacity(
-              opacity: 1 - 0.25 * i,
-              child: Container(key: const Key('toast-behind'), decoration: _cardDecoration(soft: true)),
-            ),
-          ),
-        _card(_items.first, progress: true),
-      ],
-    );
-  }
-
-  Widget _list() => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (final e in _items)
-        Padding(padding: const EdgeInsets.only(bottom: 10), child: _card(e, progress: false)),
-    ],
-  );
 }
 
-BoxDecoration _cardDecoration({bool soft = false}) => BoxDecoration(
+BoxDecoration _cardDecoration() => BoxDecoration(
   color: Palette.white,
   borderRadius: BorderRadius.circular(8),
   border: Border.all(color: InkColor.c100),
-  boxShadow: soft
-      ? const [BoxShadow(color: Color(0x1F1F2429), blurRadius: 12, offset: Offset(0, 4), spreadRadius: -2)]
-      : const [
-          BoxShadow(color: Color(0x291F2429), blurRadius: 24, offset: Offset(0, 8), spreadRadius: -4),
-          BoxShadow(color: Color(0x0F1F2429), blurRadius: 2, offset: Offset(0, 1)),
-        ],
+  boxShadow: const [
+    BoxShadow(color: Color(0x291F2429), blurRadius: 24, offset: Offset(0, 8), spreadRadius: -4),
+    BoxShadow(color: Color(0x0F1F2429), blurRadius: 2, offset: Offset(0, 1)),
+  ],
 );
 
 class _ToastCard extends StatelessWidget {
-  const _ToastCard({super.key, required this.entry, required this.progress, required this.onClose, this.onTap});
+  const _ToastCard({super.key, required this.entry, required this.progress, required this.onClose});
 
   final _Entry entry;
   final bool progress;
   final VoidCallback onClose;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -262,19 +200,16 @@ class _ToastCard extends StatelessWidget {
       key: ValueKey('dismiss-${entry.id}'),
       direction: DismissDirection.startToEnd,
       onDismissed: (_) => onClose(),
-      child: GestureDetector(
-        onTap: onTap,
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey('enter-${entry.id}'),
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          builder: (context, v, child) => Opacity(
-            opacity: v,
-            child: Transform.translate(offset: Offset(16 * (1 - v), 0), child: child),
-          ),
-          child: card,
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey('enter-${entry.id}'),
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, child) => Opacity(
+          opacity: v,
+          child: Transform.translate(offset: Offset(16 * (1 - v), 0), child: child),
         ),
+        child: card,
       ),
     );
   }

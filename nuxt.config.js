@@ -34,7 +34,8 @@ export default defineNuxtConfig({
       // Global toast UI — posisi default 'top' (aman untuk PWA / keyboard).
       toast: {
         position: 'top',
-        duration: 4000
+        duration: 3000,
+        errorDuration: 5000
       }
     }
   },

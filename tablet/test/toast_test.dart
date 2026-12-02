@@ -60,23 +60,24 @@ void main() {
 
   testWidgets('hilang sendiri: sukses 3 detik, gagal 5 detik', (tester) async {
     await pumpHost(tester);
-    await tester.tap(find.byKey(const Key('btn-bad')));
-    await tester.pump();
     await tester.tap(find.byKey(const Key('btn-ok')));
     await tester.pumpAndSettle();
     expect(find.text('Pengeluaran dicatat'), findsOneWidget);
-
     await tester.pump(const Duration(milliseconds: 3200));
     await tester.pumpAndSettle();
     expect(find.text('Pengeluaran dicatat'), findsNothing);
-    expect(find.text('Gagal menyimpan'), findsOneWidget);
 
+    await tester.tap(find.byKey(const Key('btn-bad')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 3200));
+    await tester.pumpAndSettle();
+    expect(find.text('Gagal menyimpan'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('Gagal menyimpan'), findsNothing);
   });
 
-  testWidgets('bertumpuk: terbaru di depan, maks 3, ketuk untuk membuka', (tester) async {
+  testWidgets('tanpa tumpukan: pesan baru menggantikan yang lama', (tester) async {
     await pumpHost(tester);
     for (final k in ['ok', 'bad', 'info', 'ok2']) {
       await tester.tap(find.byKey(Key('btn-$k')));
@@ -84,20 +85,15 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    // terlipat: hanya pesan terbaru yang terbaca, dua kartu di belakang
     expect(find.text('Item proyek tersimpan'), findsOneWidget);
     expect(find.text('Tautan disalin'), findsNothing);
-    expect(find.byKey(const Key('toast-behind')), findsNWidgets(2));
+    expect(find.text('Gagal menyimpan'), findsNothing);
+    expect(find.byKey(const Key('toast-close')), findsOneWidget);
+    expect(find.byKey(const Key('toast-behind')), findsNothing);
 
-    await tester.tap(find.text('Item proyek tersimpan'));
+    // pesan pengganti mendapat umurnya sendiri: 3 detik sejak muncul
+    await tester.pump(const Duration(milliseconds: 3200));
     await tester.pumpAndSettle();
-    expect(find.text('Item proyek tersimpan'), findsOneWidget);
-    expect(find.text('Tautan disalin'), findsOneWidget);
-    expect(find.text('Gagal menyimpan'), findsOneWidget);
-    expect(find.text('Pengeluaran dicatat'), findsNothing); // paling lama dibuang
-
-    // terbuka: hitung mundur ditahan
-    await tester.pump(const Duration(seconds: 6));
-    expect(find.text('Tautan disalin'), findsOneWidget);
+    expect(find.text('Item proyek tersimpan'), findsNothing);
   });
 }

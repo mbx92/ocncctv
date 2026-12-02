@@ -1,4 +1,4 @@
-import { invoiceDoc } from '../../utils/docModel.js'
+import { invoiceDoc } from './docModel.js'
 import { renderDocPdf } from './docPdf.js'
 
 // style: 'resmi' (kop surat) atau selain itu = ringkas (pita kiri).

@@ -1,4 +1,4 @@
-import { quoteDoc } from '../../utils/docModel.js'
+import { quoteDoc } from './docModel.js'
 import { renderDocPdf } from './docPdf.js'
 
 // Penawaran RAB & daftar harga paket. style: 'resmi' atau selain itu = ringkas.
