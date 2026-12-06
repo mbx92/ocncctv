@@ -276,6 +276,24 @@ function emptyPurchaseMessage(scopeLines, skippedLines) {
   return 'Tidak ada barang yang perlu dibeli untuk proyek ini'
 }
 
+// Kebutuhan proyek (RAB setelah pengurangan + tambahan) per produk gudang, dalam satuan stok.
+// Baris yang dibatalkan tetap ikut sebagai kebutuhan 0, supaya produknya dikenali sebagai
+// bagian lingkup proyek; produk di luar RAB/tambahan tidak muncul di map.
+export async function loadProjectRequiredByPackaging(db, schema, productId) {
+  const financeMap = await loadProjectFinanceMap(db, schema, [productId])
+  const finance = financeMap.get(productId)
+  const lines = catalogLines([...(finance?.rab?.lines || []), ...(finance?.extraLines || [])])
+  const packagingList = await db.select().from(schema.packaging)
+  const required = new Map()
+  for (const line of lines) {
+    const packaging = findPackagingForLine(packagingList, line)
+    if (!packaging) continue
+    const qty = line.omitted ? 0 : Math.max(Math.round(Number(line.quantity) || 0), 0)
+    required.set(packaging.id, (required.get(packaging.id) || 0) + qty)
+  }
+  return { required, packagingList }
+}
+
 export async function evaluateRabPurchaseNeed(db, schema, productId) {
   const [project] = await db
     .select({ id: schema.products.id })

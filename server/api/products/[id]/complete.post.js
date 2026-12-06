@@ -3,6 +3,7 @@ import { useDb, schema } from '../../../db/index.js'
 import { logAudit } from '../../../utils/audit.js'
 import { normalizeProductStatus, parseYmd } from '../../../utils/projectStatus.js'
 import { localDateStr } from '../../../utils/dates.js'
+import { describeSurplusChanges, syncProjectPurchaseSurplus } from '../../../utils/projectSurplus.js'
 
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, 'id'))
@@ -14,16 +15,23 @@ export default defineEventHandler(async (event) => {
   if (normalizeProductStatus(existing.status) !== 'in_progress') {
     throw createError({ statusCode: 400, statusMessage: 'Hanya proyek yang sudah dimulai yang bisa diselesaikan' })
   }
-  const [row] = await db
-    .update(schema.products)
-    .set({ status: 'done', completedAt })
-    .where(eq(schema.products.id, id))
-    .returning()
+  const { row, stockChanges } = await db.transaction(async (tx) => {
+    // Barang yang dibeli tapi tidak jadi dipakai masuk stok sebelum proyek dikunci.
+    const changes = await syncProjectPurchaseSurplus(tx, schema, id)
+    const [updated] = await tx
+      .update(schema.products)
+      .set({ status: 'done', completedAt })
+      .where(eq(schema.products.id, id))
+      .returning()
+    return { row: updated, stockChanges: changes }
+  })
   await logAudit(event, {
     action: 'update',
     entity: 'product',
     entityId: id,
-    summary: `Selesai proyek "${row.name}" (${completedAt})`
+    summary: `Selesai proyek "${row.name}" (${completedAt})${
+      stockChanges.length ? ` · ${describeSurplusChanges(stockChanges)}` : ''
+    }`
   })
-  return row
+  return { ...row, stockChanges }
 })

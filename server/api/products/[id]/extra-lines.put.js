@@ -12,6 +12,7 @@ import {
   replaceProjectRabAdjustments
 } from '../../../utils/projectLines.js'
 import { loadSaleScopeSync } from '../../../utils/saleResync.js'
+import { describeSurplusChanges, syncProjectPurchaseSurplus } from '../../../utils/projectSurplus.js'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
@@ -33,9 +34,10 @@ export default defineEventHandler(async (event) => {
   const adjustments = parseRabAdjustments(body?.adjustments, rabLines)
   const lines = Array.isArray(body?.lines) ? body.lines : []
 
-  await db.transaction(async (tx) => {
+  const stockChanges = await db.transaction(async (tx) => {
     await replaceProjectExtraLines(tx, schema, id, lines)
     await replaceProjectRabAdjustments(tx, schema, id, adjustments)
+    return syncProjectPurchaseSurplus(tx, schema, id)
   })
   await logAudit(event, {
     action: 'update',
@@ -43,12 +45,21 @@ export default defineEventHandler(async (event) => {
     entityId: id,
     summary: `Ubah lingkup proyek "${product.name}" (${lines.length} tambahan, ${adjustments.length} pengurangan RAB)`
   })
+  if (stockChanges.length) {
+    await logAudit(event, {
+      action: 'update',
+      entity: 'packaging',
+      entityId: id,
+      summary: `Sisa pembelian proyek "${product.name}": ${describeSurplusChanges(stockChanges)}`
+    })
+  }
   const extraMap = await loadProjectExtraLines(db, schema, [id])
   const adjMap = await loadProjectRabAdjustments(db, schema, [id])
   return {
     ok: true,
     extraLines: extraMap.get(id) || [],
     rabAdjustments: adjMap.get(id) || [],
+    stockChanges,
     saleSync: await loadSaleScopeSync(db, schema, id)
   }
 })

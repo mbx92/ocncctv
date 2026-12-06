@@ -149,6 +149,18 @@ async function startProject() {
   }
 }
 
+// Barang proyek yang sudah dibeli lalu dikurangi masuk stok gudang (atau diambil lagi saat qty naik).
+function notifyStockChanges(changes) {
+  const parts = []
+  for (const row of changes || []) {
+    const unit = row.unit ? ` ${row.unit}` : ''
+    if (row.returned) parts.push(`${row.name}: ${formatNumber(row.returned)}${unit} masuk stok`)
+    if (row.taken) parts.push(`${row.name}: ${formatNumber(row.taken)}${unit} diambil dari stok`)
+  }
+  if (!parts.length) return
+  useToast().info(parts.join(' · '), { title: 'Stok gudang diperbarui', duration: 8000 })
+}
+
 async function completeProject() {
   if (
     !(await useConfirm().confirm('Tandai proyek ini selesai?', {
@@ -161,12 +173,13 @@ async function completeProject() {
   }
   actingStatus.value = 'complete'
   try {
-    await $fetch(`/api/products/${id}/complete`, {
+    const done = await $fetch(`/api/products/${id}/complete`, {
       method: 'POST',
       body: { date: todayStr() }
     })
     await refresh()
     useToast().success('Proyek selesai.')
+    notifyStockChanges(done?.stockChanges)
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menyelesaikan proyek')
   } finally {
@@ -717,6 +730,7 @@ async function saveExtras() {
     })
     await Promise.all([refresh(), refreshRabPurchaseStatus(), refreshSales()])
     useToast().success('Lingkup proyek tersimpan')
+    notifyStockChanges(saved?.stockChanges)
     await promptSaleResync(saved?.saleSync)
   } catch (e) {
     extraError.value = e.data?.statusMessage || 'Gagal menyimpan item tambahan'
