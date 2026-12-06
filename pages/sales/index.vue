@@ -329,11 +329,11 @@ async function remove(s) {
         <div class="date-range col-span-full lg:contents">
           <div class="date-field lg:w-40">
             <label class="label">Dari</label>
-            <input v-model="filters.dateFrom" type="date" class="input" />
+            <DateInput v-model="filters.dateFrom" />
           </div>
           <div class="date-field lg:w-40">
             <label class="label">Sampai</label>
-            <input v-model="filters.dateTo" type="date" class="input" />
+            <DateInput v-model="filters.dateTo" />
           </div>
         </div>
         <div class="flex gap-2 col-span-full lg:col-auto">
@@ -523,7 +523,7 @@ async function remove(s) {
         <div class="lg:col-span-3 space-y-3">
           <div class="date-field">
             <label class="label">Tanggal</label>
-            <input v-model="form.date" type="date" class="input" required />
+            <DateInput v-model="form.date" required />
           </div>
 
           <div>
@@ -639,11 +639,11 @@ async function remove(s) {
             </div>
             <div v-if="form.paymentStatus === 'paid'" class="date-field">
               <label class="label">Tanggal bayar</label>
-              <input v-model="form.paidAt" type="date" class="input" />
+              <DateInput v-model="form.paidAt" />
             </div>
             <div v-if="form.paymentStatus === 'unpaid'" class="date-field sm:col-span-2">
               <label class="label">Jatuh tempo</label>
-              <input v-model="form.dueDate" type="date" class="input" />
+              <DateInput v-model="form.dueDate" />
               <p class="text-xs text-ink-400 mt-1">Pengingat dikirim pada tanggal ini, lalu setiap hari jika masih belum lunas.</p>
             </div>
           </div>
@@ -758,7 +758,7 @@ async function remove(s) {
           </div>
           <div class="date-field">
             <label class="label">Tanggal bayar</label>
-            <input v-model="payForm.paidAt" type="date" class="input" required />
+            <DateInput v-model="payForm.paidAt" required />
           </div>
           <div class="sm:col-span-2">
             <label class="label">Diskon</label>

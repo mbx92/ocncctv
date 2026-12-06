@@ -279,6 +279,143 @@
   .badge {
     @apply inline-block px-2 py-0.5 rounded text-xs font-semibold;
   }
+
+  /* ---- DateInput: pemilih tanggal/jam custom (components/DateInput.vue) ---- */
+  .date-input__trigger {
+    @apply flex items-center text-left cursor-pointer text-ink-900
+      disabled:cursor-not-allowed disabled:bg-ink-50 disabled:text-ink-400;
+  }
+  .date-input__trigger--open {
+    @apply ring-2 ring-accent-400 border-accent-400;
+  }
+  .date-input__placeholder {
+    @apply text-ink-400;
+  }
+  .date-input__icon {
+    @apply absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-ink-400 pointer-events-none;
+  }
+  .date-input__clear {
+    @apply absolute right-8 top-1/2 -translate-y-1/2 p-1 rounded text-ink-400 hover:text-ink-700 hover:bg-ink-100;
+  }
+  .date-input__proxy {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .date-pop {
+    --dp-accent: theme('colors.accent.500');
+    --dp-accent-hover: theme('colors.accent.600');
+    --dp-soft: theme('colors.accent.50');
+    --dp-ring: theme('colors.accent.400');
+    @apply bg-white border border-ink-200 rounded-panel text-sm text-ink-900 shadow-xl;
+  }
+  .date-pop--float {
+    @apply fixed z-[150] w-[18.5rem];
+  }
+  .date-pop--wide {
+    @apply w-[28.5rem];
+  }
+  .date-pop-sheet {
+    @apply fixed inset-0 z-[150] flex items-end;
+  }
+  .date-pop-sheet__backdrop {
+    @apply absolute inset-0 bg-ink-950/40;
+  }
+  .date-pop--sheet {
+    @apply relative w-full rounded-b-none rounded-t-xl pb-safe max-h-[88vh] overflow-y-auto overscroll-contain;
+  }
+  .date-pop__grabber {
+    @apply mx-auto mt-2 h-1 w-10 rounded-full bg-ink-200;
+  }
+  .date-pop__body {
+    @apply p-3 gap-3;
+  }
+  .date-pop__cal {
+    @apply flex-1 min-w-0;
+  }
+  .date-pop__nav {
+    @apply w-8 h-8 shrink-0 inline-flex items-center justify-center rounded-md text-ink-500
+      hover:bg-ink-100 hover:text-ink-900 disabled:opacity-30 disabled:pointer-events-none;
+  }
+  .date-pop__title {
+    @apply flex-1 h-8 rounded-md px-2 font-semibold text-sm hover:bg-ink-100;
+  }
+  .date-pop__dow {
+    @apply h-7 flex items-center justify-center text-[10px] font-semibold uppercase tracking-wide text-ink-400;
+  }
+  .date-pop__dow--weekend {
+    @apply text-red-400;
+  }
+  .date-pop__day,
+  .date-pop__month {
+    @apply h-9 sm:h-8 w-full rounded-md text-sm tabular-nums flex items-center justify-center text-ink-800
+      hover:bg-ink-100 focus:outline-none disabled:text-ink-200 disabled:cursor-not-allowed disabled:hover:bg-transparent;
+  }
+  .date-pop__month {
+    @apply h-10 sm:h-10;
+  }
+  .date-pop__day:focus-visible,
+  .date-pop__month:focus-visible,
+  .date-pop__time-opt:focus-visible {
+    box-shadow: 0 0 0 2px var(--dp-ring);
+  }
+  .date-pop__day--out {
+    @apply text-ink-300;
+  }
+  .date-pop__day--today {
+    color: var(--dp-accent);
+    box-shadow: inset 0 0 0 1px var(--dp-accent);
+    @apply font-semibold;
+  }
+  .date-pop__day--selected,
+  .date-pop__time-opt.date-pop__time-opt--selected {
+    background-color: var(--dp-accent);
+    @apply text-white font-semibold;
+  }
+  .date-pop__day--selected:hover,
+  .date-pop__time-opt.date-pop__time-opt--selected:hover {
+    background-color: var(--dp-accent-hover);
+  }
+  .date-pop__time {
+    @apply flex flex-col min-w-0;
+  }
+  .date-pop__time--side {
+    @apply w-36 shrink-0 border-l border-ink-100 pl-3;
+  }
+  .date-pop__time-head {
+    @apply flex items-center gap-1.5 h-8 mb-1 text-xs font-semibold uppercase tracking-wide text-ink-500;
+  }
+  .date-pop__time-col {
+    @apply flex-1 flex flex-col gap-0.5 h-48 sm:h-[15.5rem] overflow-y-auto overscroll-contain pr-0.5;
+    scrollbar-width: thin;
+  }
+  .date-pop__time-opt {
+    @apply h-8 shrink-0 rounded-md font-mono text-sm text-ink-700 hover:bg-ink-100 focus:outline-none;
+  }
+  .date-pop__footer {
+    @apply flex items-center gap-1 border-t border-ink-100 px-2 py-2;
+  }
+  .date-pop__link {
+    @apply h-8 px-2.5 rounded-md text-xs font-semibold hover:bg-ink-100 disabled:opacity-40;
+    color: var(--dp-accent);
+  }
+  .date-pop__link--muted {
+    @apply text-ink-500;
+  }
+  .date-pop__done {
+    @apply ml-auto h-8 px-3 rounded-md text-xs font-semibold text-white;
+    background-color: var(--dp-accent);
+  }
+  .date-pop__done:hover {
+    background-color: var(--dp-accent-hover);
+  }
 }
 
 /* Networking component treatments retain utility overrides and print styles. */

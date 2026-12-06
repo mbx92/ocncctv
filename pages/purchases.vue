@@ -409,7 +409,7 @@ async function remove(p) {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="date-field">
             <label class="label">Tanggal</label>
-            <input v-model="form.date" type="date" class="input" required />
+            <DateInput v-model="form.date" required />
           </div>
           <div class="min-w-0">
             <label class="label">Supplier</label>

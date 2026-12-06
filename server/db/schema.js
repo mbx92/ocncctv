@@ -514,6 +514,8 @@ export const calendarEvents = pgTable(
   {
     id: serial('id').primaryKey(),
     date: date('date').notNull(),
+    // Jam mulai opsional, format 'HH:mm' (zona waktu lokal bengkel).
+    time: text('time'),
     kind: text('kind').notNull().default('survey'),
     title: text('title').notNull(),
     customerName: text('customer_name'),

@@ -20,7 +20,7 @@ export function listReminderItems({ events, products, sales, today }) {
     if (date !== day && date !== tomorrow) continue
     const kindLabel = calendarEventKindLabel[row.kind] || 'Jadwal'
     const who = String(row.customerName || '').trim()
-    const when = date === day ? 'Hari ini' : 'Besok'
+    const when = (date === day ? 'Hari ini' : 'Besok') + (row.time ? ` ${row.time}` : '')
     items.push({
       id: `calendar:${row.id}:${date}`,
       kind: 'calendar',

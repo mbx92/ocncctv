@@ -1057,7 +1057,7 @@ watch(
             </p>
             <div class="date-field sm:max-w-xs flex-1">
               <label class="label">Tanggal akan dimulai</label>
-              <input v-model="plannedStartDate" type="date" class="input" />
+              <DateInput v-model="plannedStartDate" />
             </div>
             <div class="flex flex-wrap gap-2">
               <button
@@ -1266,7 +1266,7 @@ watch(
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div class="date-field">
                 <label class="label">Tanggal</label>
-                <input v-model="row.date" type="date" class="input" :disabled="!isAdmin" required />
+                <DateInput v-model="row.date" :disabled="!isAdmin" required />
               </div>
               <div>
                 <label class="label">Jumlah</label>
@@ -2200,7 +2200,7 @@ watch(
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="date-field">
             <label class="label">Tanggal</label>
-            <input v-model="rabPurchaseForm.date" type="date" class="input" required />
+            <DateInput v-model="rabPurchaseForm.date" required />
           </div>
           <div class="min-w-0">
             <label class="label">Supplier</label>
