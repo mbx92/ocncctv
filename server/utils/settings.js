@@ -1,12 +1,22 @@
+import { asc } from 'drizzle-orm'
 import { useDb, schema } from '../db/index.js'
 
+// Baris settings tunggal. Kalau tabel (karena data lama) berisi lebih dari satu
+// baris, selalu pakai id terkecil supaya hasil baca & tulis konsisten.
+async function firstSettingsRow(db) {
+  const rows = await db.select().from(schema.appSettings).orderBy(asc(schema.appSettings.id)).limit(1)
+  return rows[0] || null
+}
+
 // Ambil baris settings tunggal, buat dengan default kalau belum ada.
+// Insert memakai id tetap 1 + ON CONFLICT DO NOTHING agar request yang datang
+// bersamaan pada database kosong tidak membuat baris ganda.
 export async function getSettings() {
   const db = useDb()
-  const rows = await db.select().from(schema.appSettings).limit(1)
-  if (rows.length) return rows[0]
-  const inserted = await db.insert(schema.appSettings).values({}).returning()
-  return inserted[0]
+  const existing = await firstSettingsRow(db)
+  if (existing) return existing
+  await db.insert(schema.appSettings).values({ id: 1 }).onConflictDoNothing()
+  return firstSettingsRow(db)
 }
 
 export function presentSettings(row) {
