@@ -9,6 +9,10 @@ function urlBase64ToUint8Array(base64String) {
 
 const PREF_KEY = 'ocn-notifications-enabled'
 
+function browserSupportsNotification() {
+  return import.meta.client && typeof window !== 'undefined' && 'Notification' in window
+}
+
 function shownKey(tag, day) {
   return `ocn-reminder:${tag}:${day}`
 }
@@ -36,7 +40,13 @@ async function waitForServiceWorker(timeoutMs = 20000) {
 }
 
 export function useReminders() {
-  const supported = computed(() => import.meta.client && typeof window !== 'undefined' && 'Notification' in window)
+  // Dukungan & izin notifikasi hanya bisa dibaca di browser. Disimpan sebagai
+  // state (awal false) dan diisi oleh syncPermission() saat komponen di-mount,
+  // supaya HTML hasil SSR sama dengan render pertama di client (tanpa hydration
+  // mismatch). `checked` menandai bahwa nilai browser sudah dibaca.
+  const supported = useState('reminderSupported', () => false)
+  const secure = useState('reminderSecure', () => false)
+  const checked = useState('reminderChecked', () => false)
   const permission = useState('reminderPermission', () => 'default')
   const busy = useState('reminderBusy', () => false)
   const lastError = useState('reminderError', () => '')
@@ -47,7 +57,6 @@ export function useReminders() {
   const granted = computed(() => permission.value === 'granted')
   const blocked = computed(() => permission.value === 'denied')
   const active = computed(() => wanted.value && granted.value)
-  const secure = computed(() => import.meta.client && typeof window !== 'undefined' && window.isSecureContext)
 
   function persistWanted(value) {
     wanted.value = value
@@ -62,7 +71,7 @@ export function useReminders() {
   }
 
   async function showLocal(item) {
-    if (!supported.value || Notification.permission !== 'granted') return false
+    if (!browserSupportsNotification() || Notification.permission !== 'granted') return false
     const day = item.day || today.value || todayStr()
     const key = shownKey(item.tag, day)
     if (localStorage.getItem(key) === '1') return false
@@ -148,7 +157,7 @@ export function useReminders() {
 
   async function enable() {
     lastError.value = ''
-    if (!supported.value) {
+    if (!browserSupportsNotification()) {
       lastError.value = 'Browser ini tidak mendukung notifikasi.'
       return false
     }
@@ -261,6 +270,11 @@ export function useReminders() {
   }
 
   function syncPermission() {
+    if (import.meta.client && typeof window !== 'undefined') {
+      supported.value = browserSupportsNotification()
+      secure.value = !!window.isSecureContext
+      checked.value = true
+    }
     if (supported.value) permission.value = Notification.permission
     wanted.value = readWantedPref()
   }
@@ -268,6 +282,7 @@ export function useReminders() {
   return {
     supported,
     secure,
+    checked,
     permission,
     granted,
     blocked,
