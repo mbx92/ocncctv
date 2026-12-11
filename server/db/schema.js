@@ -9,20 +9,29 @@ import {
   timestamp,
   uniqueIndex,
   index as pgIndex,
+  foreignKey,
   boolean
 } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+
+// Catatan sinkron skema ↔ database:
+// Sebagian migrasi ditulis manual, jadi beberapa nama foreign key mengikuti nama
+// bawaan Postgres (`<tabel>_<kolom>_fkey`) atau terpotong 63 karakter. FK seperti
+// itu ditulis eksplisit dengan foreignKey({ name }) agar drizzle-kit tidak
+// menganggapnya berubah. Urutan nilai enum mengikuti urutan di database
+// (ALTER TYPE ... ADD VALUE selalu menambah di belakang).
 
 export const userRoleEnum = pgEnum('user_role', ['admin', 'staff', 'technician'])
 export const materialTypeEnum = pgEnum('material_type', ['filament', 'resin', 'part', 'consumable'])
 export const productStatusEnum = pgEnum('product_status', [
-  'draft',
   'rnd',
   'active',
   'discontinued',
+  'draft',
   'waiting',
-  'pending',
   'in_progress',
-  'done'
+  'done',
+  'pending'
 ])
 export const salesChannelEnum = pgEnum('sales_channel', [
   'tokopedia',
@@ -42,14 +51,14 @@ export const productionStatusEnum = pgEnum('production_status', [
   'cancelled'
 ])
 export const customOrderStatusEnum = pgEnum('custom_order_status', [
-  'draft',
-  'sent',
-  'deal',
-  'lost',
   'open',
   'ready',
   'delivered',
-  'cancelled'
+  'cancelled',
+  'draft',
+  'sent',
+  'deal',
+  'lost'
 ])
 export const customOrderLineTypeEnum = pgEnum('custom_order_line_type', [
   'catalog',
@@ -266,23 +275,29 @@ export const expenseCategories = pgTable('expense_categories', {
   createdAt: timestamp('created_at').notNull().defaultNow()
 })
 
-export const expenses = pgTable('expenses', {
-  id: serial('id').primaryKey(),
-  date: date('date').notNull(),
-  category: text('category')
-    .notNull()
-    .default('other')
-    .references(() => expenseCategories.key),
-  description: text('description').notNull(),
-  amount: integer('amount').notNull().default(0),
-  relatedProductId: integer('related_product_id').references(() => products.id, {
-    onDelete: 'set null'
-  }),
-  technicianId: integer('technician_id').references(() => technicians.id, {
-    onDelete: 'set null'
-  }),
-  createdAt: timestamp('created_at').notNull().defaultNow()
-})
+export const expenses = pgTable(
+  'expenses',
+  {
+    id: serial('id').primaryKey(),
+    date: date('date').notNull(),
+    category: text('category')
+      .notNull()
+      .default('other')
+      .references(() => expenseCategories.key),
+    description: text('description').notNull(),
+    amount: integer('amount').notNull().default(0),
+    relatedProductId: integer('related_product_id').references(() => products.id, {
+      onDelete: 'set null'
+    }),
+    technicianId: integer('technician_id').references(() => technicians.id, {
+      onDelete: 'set null'
+    }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    technicianIdx: pgIndex('expenses_technician_id_idx').on(t.technicianId)
+  })
+)
 
 // Satu pengeluaran bisa terkait banyak produk (mis. beli PLA yang dipakai
 // beberapa recipe). related_product_id tetap diisi produk pertama agar
@@ -394,18 +409,38 @@ export const paymentReceipts = pgTable(
     id: serial('id').primaryKey(),
     number: text('number').notNull(),
     kind: text('kind').notNull(), // dp | settlement
-    productId: integer('product_id')
-      .notNull()
-      .references(() => products.id, { onDelete: 'cascade' }),
-    downPaymentId: integer('down_payment_id').references(() => projectDownPayments.id, { onDelete: 'set null' }),
-    saleId: integer('sale_id').references(() => sales.id, { onDelete: 'set null' }),
+    productId: integer('product_id').notNull(),
+    downPaymentId: integer('down_payment_id'),
+    saleId: integer('sale_id'),
     issuedAt: date('issued_at').notNull(),
     voidedAt: timestamp('voided_at'),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
     numberUniq: uniqueIndex('payment_receipts_number_uidx').on(t.number),
-    productIdx: pgIndex('payment_receipts_product_id_idx').on(t.productId)
+    productIdx: pgIndex('payment_receipts_product_id_idx').on(t.productId),
+    // Satu kwitansi aktif (belum dibatalkan) per DP dan per penjualan.
+    dpActiveUniq: uniqueIndex('payment_receipts_dp_active_uidx')
+      .on(t.downPaymentId)
+      .where(sql`${t.voidedAt} IS NULL AND ${t.downPaymentId} IS NOT NULL`),
+    saleActiveUniq: uniqueIndex('payment_receipts_sale_active_uidx')
+      .on(t.saleId)
+      .where(sql`${t.voidedAt} IS NULL AND ${t.saleId} IS NOT NULL`),
+    productFk: foreignKey({
+      name: 'payment_receipts_product_id_fkey',
+      columns: [t.productId],
+      foreignColumns: [products.id]
+    }).onDelete('cascade'),
+    downPaymentFk: foreignKey({
+      name: 'payment_receipts_down_payment_id_fkey',
+      columns: [t.downPaymentId],
+      foreignColumns: [projectDownPayments.id]
+    }).onDelete('set null'),
+    saleFk: foreignKey({
+      name: 'payment_receipts_sale_id_fkey',
+      columns: [t.saleId],
+      foreignColumns: [sales.id]
+    }).onDelete('set null')
   })
 )
 
@@ -413,16 +448,19 @@ export const receiptShareLinks = pgTable(
   'receipt_share_links',
   {
     id: serial('id').primaryKey(),
-    receiptId: integer('receipt_id')
-      .notNull()
-      .references(() => paymentReceipts.id, { onDelete: 'cascade' }),
+    receiptId: integer('receipt_id').notNull(),
     token: text('token').notNull(),
     expiresAt: timestamp('expires_at').notNull(),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
     tokenUniq: uniqueIndex('receipt_share_links_token_uidx').on(t.token),
-    receiptIdx: pgIndex('receipt_share_links_receipt_id_idx').on(t.receiptId)
+    receiptIdx: pgIndex('receipt_share_links_receipt_id_idx').on(t.receiptId),
+    receiptFk: foreignKey({
+      name: 'receipt_share_links_receipt_id_fkey',
+      columns: [t.receiptId],
+      foreignColumns: [paymentReceipts.id]
+    }).onDelete('cascade')
   })
 )
 
@@ -435,9 +473,7 @@ export const projectExtraLines = pgTable(
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
     lineType: customOrderLineTypeEnum('line_type').notNull().default('catalog'),
-    catalogItemId: integer('catalog_item_id').references(() => supplierCatalogItems.id, {
-      onDelete: 'set null'
-    }),
+    catalogItemId: integer('catalog_item_id'),
     serviceId: integer('service_id').references(() => services.id, { onDelete: 'set null' }),
     packagingId: integer('packaging_id').references(() => packaging.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
@@ -449,7 +485,13 @@ export const projectExtraLines = pgTable(
     sortOrder: integer('sort_order').notNull().default(0)
   },
   (t) => ({
-    productIdx: pgIndex('project_extra_lines_product_id_idx').on(t.productId)
+    productIdx: pgIndex('project_extra_lines_product_id_idx').on(t.productId),
+    // Nama terpotong 63 karakter oleh Postgres.
+    catalogItemFk: foreignKey({
+      name: 'project_extra_lines_catalog_item_id_supplier_catalog_items_id_f',
+      columns: [t.catalogItemId],
+      foreignColumns: [supplierCatalogItems.id]
+    }).onDelete('set null')
   })
 )
 
@@ -537,16 +579,20 @@ export const projectRabAdjustments = pgTable(
     productId: integer('product_id')
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
-    customOrderLineId: integer('custom_order_line_id')
-      .notNull()
-      .references(() => customOrderLines.id, { onDelete: 'cascade' }),
+    customOrderLineId: integer('custom_order_line_id').notNull(),
     quantity: real('quantity').notNull().default(0)
   },
   (t) => ({
     productLineUniq: uniqueIndex('project_rab_adjustments_product_line_uidx').on(
       t.productId,
       t.customOrderLineId
-    )
+    ),
+    // Nama terpotong 63 karakter oleh Postgres.
+    customOrderLineFk: foreignKey({
+      name: 'project_rab_adjustments_custom_order_line_id_custom_order_lines',
+      columns: [t.customOrderLineId],
+      foreignColumns: [customOrderLines.id]
+    }).onDelete('cascade')
   })
 )
 
@@ -923,10 +969,15 @@ export const appReleases = pgTable(
     filename: text('filename').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
     sha256: text('sha256').notNull(),
-    uploadedBy: integer('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+    uploadedBy: integer('uploaded_by'),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
-    platformCodeIdx: pgIndex('app_releases_platform_code_idx').on(t.platform, t.versionCode)
+    platformCodeIdx: pgIndex('app_releases_platform_code_idx').on(t.platform, t.versionCode),
+    uploadedByFk: foreignKey({
+      name: 'app_releases_uploaded_by_fkey',
+      columns: [t.uploadedBy],
+      foreignColumns: [users.id]
+    }).onDelete('set null')
   })
 )
