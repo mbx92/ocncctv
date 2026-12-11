@@ -67,10 +67,9 @@ export default defineNuxtConfig({
   nitro: {
     experimental: {
       tasks: true
-    },
-    scheduledTasks: {
-      '0 0,7,13 * * *': ['reminders:dispatch']
     }
+    // Jadwal push pengingat diatur oleh server/plugins/reminders-schedule.js
+    // (07:00 WIB + berkala tiap 30 menit), bukan lewat nitro.scheduledTasks.
   },
   pwa: {
     strategies: 'injectManifest',
