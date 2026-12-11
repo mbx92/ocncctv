@@ -1,6 +1,14 @@
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
   devtools: { enabled: false },
+  experimental: {
+    // Nuxt 4 membuat data useFetch/useAsyncData shallowRef secara default.
+    // Banyak halaman mengubah isi data hasil fetch langsung, jadi pertahankan
+    // reaktivitas dalam (deep) seperti di Nuxt 3.
+    defaults: {
+      useAsyncData: { deep: true }
+    }
+  },
   // Proyek Flutter tablet tinggal di repo yang sama — jangan di-scan/watch Nuxt.
   ignore: ['tablet/**'],
   modules: ['@nuxtjs/tailwindcss', '@vite-pwa/nuxt'],

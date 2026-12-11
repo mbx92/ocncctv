@@ -18,9 +18,9 @@
     "@heroicons/vue": "^2.1.5",
     "@vite-pwa/nuxt": "^1.1.1",
     "bcryptjs": "^3.0.3",
-    "drizzle-orm": "^0.36.4",
+    "drizzle-orm": "^0.45.4",
     "minio": "^8.0.7",
-    "nuxt": "^3.14.0",
+    "nuxt": "^4.7.1",
     "pdf-lib": "^1.17.1",
     "pg": "^8.13.1",
     "three": "^0.185.1",
@@ -32,6 +32,6 @@
   "devDependencies": {
     "@nuxtjs/tailwindcss": "^6.12.2",
     "dotenv": "^16.4.5",
-    "drizzle-kit": "^0.28.1"
+    "drizzle-kit": "^0.31.11"
   }
 }
