@@ -14,7 +14,10 @@ function hoursAgo(hours) {
   return new Date(Date.now() - hours * 60 * 60 * 1000)
 }
 
-async function bump(db, table, id, delta) {
+async function bump(db, table, id, rawDelta) {
+  // stock_quantity integer; sama dengan stockDelta() di server/utils/productionStock.js
+  const n = Number(rawDelta) || 0
+  const delta = Math.sign(n) * Math.round(Math.abs(n))
   if (!id || !delta) return
   await db
     .update(table)

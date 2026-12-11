@@ -12,7 +12,17 @@ function ints(job) {
   }
 }
 
-async function bumpStock(tx, table, id, delta) {
+// Kolom stock_quantity bertipe integer, sedangkan quantity_used (resep/packaging)
+// boleh desimal (mis. 0,5 m bubble wrap × 3 unit = 1,5). Bulatkan menjauhi nol
+// supaya pengurangan saat produksi selesai dan pengembalian saat dibatalkan
+// selalu simetris (Math.round(-1.5) = -1, sedangkan Math.round(1.5) = 2).
+export function stockDelta(delta) {
+  const n = Number(delta) || 0
+  return Math.sign(n) * Math.round(Math.abs(n))
+}
+
+async function bumpStock(tx, table, id, rawDelta) {
+  const delta = stockDelta(rawDelta)
   if (!id || !delta) return
   const [row] = await tx
     .update(table)
