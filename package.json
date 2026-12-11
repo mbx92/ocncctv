@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@heroicons/vue": "^2.1.5",
-    "@vite-pwa/nuxt": "^1.1.1",
+    "@vite-pwa/nuxt": "^2.0.5",
     "bcryptjs": "^3.0.3",
     "drizzle-orm": "^0.45.4",
     "minio": "^8.0.7",
@@ -33,5 +33,13 @@
     "@nuxtjs/tailwindcss": "^6.12.2",
     "dotenv": "^16.4.5",
     "drizzle-kit": "^0.31.11"
+  },
+  "overrides": {
+    "readdir-glob": {
+      "minimatch": "^11.0.12"
+    },
+    "@mapbox/node-pre-gyp": {
+      "tar": "^8.1.7"
+    }
   }
 }

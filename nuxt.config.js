@@ -80,12 +80,14 @@ export default defineNuxtConfig({
     // (07:00 WIB + berkala tiap 30 menit), bukan lewat nitro.scheduledTasks.
   },
   pwa: {
-    strategies: 'injectManifest',
-    srcDir: 'service-worker',
+    // @vite-pwa/nuxt v2: service worker sendiri yang meng-import workbox
+    // harus di-bundle lewat strategi buildSW (dulu injectManifest + srcDir).
+    strategies: 'buildSW',
     filename: 'sw.js',
     registerType: 'autoUpdate',
     injectRegister: 'auto',
-    injectManifest: {
+    buildSW: {
+      swSrc: 'service-worker/sw.js',
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
     },
     manifest: {
