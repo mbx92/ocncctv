@@ -44,7 +44,11 @@ async function logout() {
       </button>
       <img src="/logo-mark.png" alt="" class="w-6 h-6 object-contain" />
       <span class="font-bold tracking-wide">OCN</span>
-      <span v-if="authUser" class="ml-auto text-xs text-ink-400 truncate max-w-[8rem]">{{ authUser.username }}</span>
+      <div v-if="authUser && authUser.role !== 'technician'" class="ml-auto flex items-center gap-1.5 app-topbar-actions">
+        <CatalogSyncBanner />
+        <RemindersBanner />
+      </div>
+      <span v-else-if="authUser" class="ml-auto text-xs text-ink-400 truncate max-w-[8rem]">{{ authUser.username }}</span>
     </header>
 
     <Teleport to="body">

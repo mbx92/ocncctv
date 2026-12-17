@@ -954,6 +954,10 @@ const itemFilters = computed(() => [
   { id: 'extra', label: 'Tambahan', count: extraDraft.value.length },
   { id: 'consumable', label: 'Consumable' }
 ])
+const financePanel = ref(null)
+function scrollToFinance() {
+  financePanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 const qtyDelta = (line) => (Number(line.quantity) || 0) - (Number(line.originalQuantity) || 0)
 const tab = computed({
   get() {
@@ -1467,7 +1471,45 @@ watch(
 
       <div v-if="product.rab && ['all', 'goods', 'service'].includes(itemFilter)" class="panel overflow-hidden">
         <div class="panel-header"><span class="panel-title">Item dari RAB</span></div>
-        <div class="overflow-x-auto">
+        <!-- HP: kartu dengan tombol − / + -->
+        <ul class="md:hidden divide-y divide-ink-100">
+          <li v-for="{ line, kind } in rabItemRows" :key="`m-${kind}-${line.id || line.name}`" class="p-3 space-y-2" :class="line.omitted ? 'opacity-60' : ''">
+            <div class="flex items-start gap-2">
+              <span class="badge shrink-0" :class="kind === 'service' ? rabLineTypeBadge('service') : 'bg-ink-100 text-ink-600'">{{ kind === 'service' ? rabLineTypeLabel('service') : 'Barang' }}</span>
+              <div class="min-w-0 flex-1">
+                <div class="font-medium text-sm" :class="line.omitted ? 'line-through' : ''">{{ line.name }}</div>
+                <div class="text-xs text-ink-500">
+                  {{ formatIDR(line.salePrice) }} · RAB {{ formatNumber(line.originalQuantity) }}{{ line.unit ? ` ${line.unit}` : '' }}
+                </div>
+              </div>
+              <div class="font-mono text-sm shrink-0">{{ formatIDR(lineAmount(line)) }}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <template v-if="canEditExtras">
+                <button type="button" class="btn-secondary !px-3" aria-label="Kurangi" :disabled="!line.quantity" @click="setRabQty(line, (Number(line.quantity) || 0) - 1)">−</button>
+                <input
+                  :value="line.quantity"
+                  type="number"
+                  min="0"
+                  :max="line.originalQuantity"
+                  class="input-num w-20"
+                  :class="qtyDelta(line) ? '!border-amber-400 !bg-amber-50' : ''"
+                  @input="setRabQty(line, $event.target.value)"
+                />
+                <button type="button" class="btn-secondary !px-3" aria-label="Tambah" :disabled="line.quantity >= line.originalQuantity" @click="setRabQty(line, (Number(line.quantity) || 0) + 1)">+</button>
+              </template>
+              <span v-else class="text-sm">{{ formatNumber(line.quantity) }}{{ line.unit ? ` ${line.unit}` : '' }}</span>
+              <span v-if="qtyDelta(line) && !line.omitted" class="text-xs text-amber-700">{{ formatNumber(qtyDelta(line)) }}{{ line.unit ? ` ${line.unit}` : '' }}</span>
+              <span class="flex-1" />
+              <template v-if="canEditExtras">
+                <button v-if="!line.omitted" type="button" class="btn-action-danger" @click="omitRabLine(line)">Batal</button>
+                <button v-else type="button" class="btn-action" @click="restoreRabLine(line)">Pulihkan</button>
+              </template>
+            </div>
+          </li>
+          <li v-if="!rabItemRows.length" class="p-6 text-center text-sm text-ink-500">Tidak ada item di RAB ini.</li>
+        </ul>
+        <div class="hidden md:block overflow-x-auto">
           <table class="table-std">
             <thead>
               <tr>
@@ -1901,7 +1943,7 @@ watch(
     </div>
 
     <!-- Panel kanan: keuangan & tagihan, menempel di semua tab kecuali File -->
-    <aside v-if="showSidePanel" class="space-y-3 lg:sticky lg:top-4">
+    <aside v-if="showSidePanel" ref="financePanel" class="space-y-3 lg:sticky lg:top-4">
       <div class="panel overflow-hidden">
         <div class="panel-header"><span class="panel-title">Keuangan proyek</span></div>
         <dl class="p-4 space-y-2 text-sm">
@@ -1977,6 +2019,25 @@ watch(
       </div>
     </aside>
     </div>
+
+    <!-- HP: ringkasan laba & sisa tagihan menempel di bawah -->
+    <div v-if="showSidePanel" class="lg:hidden h-14" aria-hidden="true" />
+    <button
+      v-if="showSidePanel"
+      type="button"
+      class="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-ink-900 text-white px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-4 text-left"
+      @click="scrollToFinance"
+    >
+      <span class="min-w-0">
+        <span class="block text-[10px] uppercase tracking-wide text-ink-400">Laba</span>
+        <span class="block font-mono font-semibold" :class="liveFinance.profit >= 0 ? 'text-emerald-300' : 'text-red-300'">{{ formatIDR(liveFinance.profit) }}</span>
+      </span>
+      <span class="min-w-0">
+        <span class="block text-[10px] uppercase tracking-wide text-ink-400">Sisa tagihan</span>
+        <span class="block font-mono font-semibold text-amber-300">{{ projectSale?.paymentStatus === 'paid' ? formatIDR(0) : formatIDR(liveDue) }}</span>
+      </span>
+      <span class="ml-auto text-xs text-ink-300">Rincian ↓</span>
+    </button>
 
     <TechnicianManageModal
       v-if="showTechnicians"

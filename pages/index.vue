@@ -63,8 +63,10 @@ const lowStock = computed(() => [
           </p>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <CatalogSyncBanner />
-          <RemindersBanner />
+          <div class="hidden md:flex items-center gap-1.5">
+            <CatalogSyncBanner />
+            <RemindersBanner />
+          </div>
           <NuxtLink to="/reports" class="btn-secondary !px-2.5" aria-label="Laporan">
             <ChartBarIcon class="w-4 h-4" /><span class="hidden sm:inline">Laporan</span>
           </NuxtLink>
@@ -179,7 +181,23 @@ const lowStock = computed(() => [
               <NuxtLink to="/system-projects" class="text-accent-600 hover:underline">Sistem</NuxtLink>
             </div>
           </div>
-          <div v-if="data?.running?.length" class="overflow-x-auto">
+          <ul v-if="data?.running?.length" class="md:hidden divide-y divide-ink-100">
+            <li v-for="p in data.running" :key="`m-${p.key}`">
+              <NuxtLink :to="p.to" class="block px-4 py-3 space-y-1">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="badge !text-[10px] !px-1.5 shrink-0" :class="p.type === 'Sistem' ? 'bg-accent-50 text-accent-700' : 'bg-teal-50 text-teal-700'">{{ p.type }}</span>
+                  <span class="font-medium truncate">{{ p.name }}</span>
+                </div>
+                <div class="text-xs text-ink-500 truncate">{{ p.customer || '—' }}<span v-if="p.technicians.length"> · {{ p.technicians.join(', ') }}</span></div>
+                <div v-if="p.progress != null" class="h-1.5 rounded-full bg-ink-100 overflow-hidden"><div class="h-full bg-teal-500" :style="{ width: `${p.progress}%` }" /></div>
+                <div v-if="p.value" class="flex justify-between text-xs">
+                  <span class="text-ink-500">Nilai <span class="font-mono text-ink-800">{{ formatIDR(p.value) }}</span></span>
+                  <span class="text-ink-500">Sisa <span class="font-mono" :class="p.remaining ? 'text-amber-700' : 'text-emerald-700'">{{ formatIDR(p.remaining) }}</span></span>
+                </div>
+              </NuxtLink>
+            </li>
+          </ul>
+          <div v-if="data?.running?.length" class="hidden md:block overflow-x-auto">
             <table class="table-std">
               <thead>
                 <tr><th>Proyek</th><th>Progres</th><th class="text-right">Nilai</th><th class="text-right">Sisa tagihan</th></tr>
