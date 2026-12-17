@@ -563,9 +563,7 @@ async function createRabFromVisit() {
         </div>
         <div>
           <label class="label">Jenis</label>
-          <select v-model="form.kind" class="input">
-            <option v-for="k in CALENDAR_EVENT_KINDS" :key="k" :value="k">{{ calendarEventKindLabel[k] }}</option>
-          </select>
+          <AppSelect v-model="form.kind" :options="CALENDAR_EVENT_KINDS.map((k) => ({ value: k, label: calendarEventKindLabel[k] }))" />
         </div>
         <div>
           <label class="label">Nama pelanggan</label>

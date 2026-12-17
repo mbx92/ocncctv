@@ -423,15 +423,11 @@ async function saveUse() {
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="label">Jenis</label>
-            <select v-model="form.type" class="input">
-              <option v-for="t in materialTypeOptions(form.type)" :key="t.id" :value="t.id">{{ t.label }}</option>
-            </select>
+            <AppSelect v-model="form.type" :options="materialTypeOptions(form.type).map((t) => ({ value: t.id, label: t.label }))" search-placeholder="Cari jenis…" />
           </div>
           <div>
             <label class="label">Satuan pakai di proyek</label>
-            <select v-model="form.unit" class="input">
-              <option v-for="u in MATERIAL_UNITS" :key="u" :value="u">{{ u }}</option>
-            </select>
+            <AppSelect v-model="form.unit" :options="MATERIAL_UNITS" search-placeholder="Cari satuan…" />
             <p class="text-xs text-ink-400 mt-1">Qty di checklist proyek memakai satuan ini.</p>
           </div>
         </div>
@@ -453,16 +449,7 @@ async function saveUse() {
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="label">Satuan beli</label>
-            <select v-model="form.purchaseUnit" class="input">
-              <option value="">Sama dengan satuan pakai</option>
-              <option v-for="u in MATERIAL_BUY_UNITS" :key="u" :value="u">{{ u }}</option>
-              <option
-                v-if="form.purchaseUnit && !MATERIAL_BUY_UNITS.includes(form.purchaseUnit)"
-                :value="form.purchaseUnit"
-              >
-                {{ form.purchaseUnit }}
-              </option>
-            </select>
+            <AppSelect v-model="form.purchaseUnit" :options="[{ value: '', label: 'Sama dengan satuan pakai' }, ...MATERIAL_BUY_UNITS, ...(form.purchaseUnit && !MATERIAL_BUY_UNITS.includes(form.purchaseUnit) ? [form.purchaseUnit] : [])]" search-placeholder="Cari satuan…" />
           </div>
           <div>
             <label class="label">Isi per satuan beli</label>
@@ -559,10 +546,7 @@ async function saveUse() {
         </p>
         <div>
           <label class="label">Proyek</label>
-          <select v-model="useProjectId" class="input" required>
-            <option value="">Pilih proyek</option>
-            <option v-for="p in projects" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
-          </select>
+          <AppSelect v-model="useProjectId" :options="(projects || []).map((p) => ({ value: String(p.id), label: p.name }))" placeholder="Pilih proyek" search-placeholder="Cari proyek…" required />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>

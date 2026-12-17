@@ -12,14 +12,26 @@ const props = defineProps({
   emptyText: { type: String, default: 'Tidak ada hasil' },
   disabled: { type: Boolean, default: false },
   required: { type: Boolean, default: false },
-  id: { type: String, default: undefined }
+  id: { type: String, default: undefined },
+  // Lebar minimum panel (px); panel tidak pernah lebih sempit dari tombolnya
+  panelMinWidth: { type: Number, default: 220 }
 })
 const emit = defineEmits(['update:modelValue', 'change'])
+// class/style ke pembungkus (lebar), atribut lain (aria-label, title, dll.) ke tombol
+defineOptions({ inheritAttrs: false })
+const attrs = useAttrs()
+const buttonAttrs = computed(() => {
+  const { class: _c, style: _s, ...rest } = attrs
+  return rest
+})
 
 const items = computed(() =>
   props.options.map((o) => (o !== null && typeof o === 'object' ? o : { value: o, label: String(o) }))
 )
-const selected = computed(() => items.value.find((o) => o.value === props.modelValue) || null)
+// Perbandingan longgar seperti <select v-model> bawaan: 5 == '5', null/undefined == ''
+const norm = (v) => (v === null || v === undefined ? '' : String(v))
+const same = (a, b) => norm(a) === norm(b)
+const selected = computed(() => items.value.find((o) => same(o.value, props.modelValue)) || null)
 const isSearchable = computed(() => props.searchable ?? items.value.length > 8)
 
 const open = ref(false)
@@ -44,7 +56,7 @@ function place() {
   const margin = 8
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const width = Math.min(Math.max(r.width, 220), vw - margin * 2)
+  const width = Math.min(Math.max(r.width, props.panelMinWidth), vw - margin * 2)
   const left = Math.min(Math.max(r.left, margin), vw - margin - width)
   const below = vh - r.bottom - margin
   const above = r.top - margin
@@ -71,7 +83,7 @@ async function show() {
   if (props.disabled || open.value) return
   open.value = true
   query.value = ''
-  const idx = filtered.value.findIndex((o) => o.value === props.modelValue)
+  const idx = filtered.value.findIndex((o) => same(o.value, props.modelValue))
   active.value = idx >= 0 ? idx : firstEnabled()
   await nextTick()
   place()
@@ -87,7 +99,7 @@ function hide(refocus = true) {
 }
 function choose(o) {
   if (!o || o.disabled) return
-  if (o.value !== props.modelValue) {
+  if (!same(o.value, props.modelValue)) {
     emit('update:modelValue', o.value)
     emit('change', o.value)
   }
@@ -161,10 +173,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="relative min-w-0">
+  <div class="relative min-w-0" :class="attrs.class" :style="attrs.style">
     <button
       :id="id"
       ref="trigger"
+      v-bind="buttonAttrs"
       type="button"
       class="app-select"
       :class="{ 'app-select--open': open }"
@@ -213,16 +226,16 @@ onUnmounted(() => {
         <ul :id="`${uid}-list`" ref="listEl" role="listbox" class="overflow-y-auto p-1 flex-1 min-h-0">
           <li
             v-for="(o, i) in filtered"
-            :key="String(o.value)"
+            :key="norm(o.value)"
             role="option"
-            :aria-selected="o.value === modelValue"
+            :aria-selected="same(o.value, modelValue)"
             :aria-disabled="o.disabled || undefined"
             :data-active="i === active"
             class="app-select-option"
             :class="{
               'bg-accent-50 text-accent-900': i === active && !o.disabled,
               'opacity-40 cursor-not-allowed': o.disabled,
-              'font-medium': o.value === modelValue
+              'font-medium': same(o.value, modelValue)
             }"
             @pointerenter="!o.disabled && (active = i)"
             @click="choose(o)"
@@ -231,7 +244,7 @@ onUnmounted(() => {
               <span class="block truncate">{{ o.label }}</span>
               <span v-if="o.hint" class="block truncate text-xs text-ink-500 font-normal">{{ o.hint }}</span>
             </span>
-            <CheckIcon v-if="o.value === modelValue" class="w-4 h-4 shrink-0 text-accent-700" />
+            <CheckIcon v-if="same(o.value, modelValue)" class="w-4 h-4 shrink-0 text-accent-700" />
           </li>
           <li v-if="!filtered.length" class="px-3 py-6 text-center text-sm text-ink-500">{{ emptyText }}</li>
         </ul>

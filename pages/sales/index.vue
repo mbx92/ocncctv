@@ -13,6 +13,12 @@ import {
 } from '@heroicons/vue/24/outline'
 import { normalizeProductStatus, productStatusLabel, productStatusClass } from '~/utils/productStatus.js'
 
+const PAYMENT_METHOD_OPTIONS = [
+  { value: 'cash', label: 'Tunai' },
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'other', label: 'Lainnya' }
+]
+
 const paymentLabel = { unpaid: 'Belum bayar', paid: 'Lunas' }
 const paymentMethodLabel = {
   cash: 'Tunai',
@@ -313,18 +319,11 @@ async function remove(s) {
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end gap-2 min-w-0">
         <div class="min-w-0 lg:w-44">
           <label class="label">Proyek</label>
-          <select v-model="filters.productId" class="input">
-            <option value="">Semua</option>
-            <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}</option>
-          </select>
+          <AppSelect v-model="filters.productId" :options="[{ value: '', label: 'Semua' }, ...(products || []).map((p) => ({ value: p.id, label: p.name }))]" search-placeholder="Cari proyek…" />
         </div>
         <div class="min-w-0 lg:w-36">
           <label class="label">Pembayaran</label>
-          <select v-model="filters.paymentStatus" class="input">
-            <option value="">Semua</option>
-            <option value="unpaid">Belum bayar</option>
-            <option value="paid">Lunas</option>
-          </select>
+          <AppSelect v-model="filters.paymentStatus" :options="[{ value: '', label: 'Semua' }, { value: 'unpaid', label: 'Belum bayar' }, { value: 'paid', label: 'Lunas' }]" />
         </div>
         <div class="date-range col-span-full lg:contents">
           <div class="date-field lg:w-40">
@@ -528,12 +527,15 @@ async function remove(s) {
 
           <div>
             <label class="label">Proyek</label>
-            <select v-model="form.productId" class="input" required :disabled="!sellableProducts.length">
-              <option v-if="!sellableProducts.length" value="">Tidak ada proyek yang belum tercatat</option>
-              <option v-for="p in sellableProducts" :key="p.id" :value="p.id">
-                {{ p.name }}{{ p.customerName ? ` · ${p.customerName}` : '' }}{{ p.hasRab ? ` — ${formatIDR(p.grossRevenue || p.revenue)}` : '' }}{{ p.downPaymentTotal ? ` · DP ${formatIDR(p.downPaymentTotal)}` : '' }}
-              </option>
-            </select>
+            <AppSelect
+              v-model="form.productId"
+              :options="sellableProducts.map((p) => ({ value: p.id, label: p.name, hint: [p.customerName, p.hasRab ? formatIDR(p.grossRevenue || p.revenue) : '', p.downPaymentTotal ? `DP ${formatIDR(p.downPaymentTotal)}` : ''].filter(Boolean).join(' · ') }))"
+              :placeholder="sellableProducts.length ? 'Pilih proyek' : 'Tidak ada proyek yang belum tercatat'"
+              :disabled="!sellableProducts.length"
+              searchable
+              search-placeholder="Cari proyek / klien…"
+              required
+            />
             <div v-if="selectedProduct" class="mt-2 space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="badge" :class="productStatusClass(selectedProduct.status)">
@@ -586,10 +588,7 @@ async function remove(s) {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="label">Status bayar</label>
-              <select v-model="form.paymentStatus" class="input">
-                <option value="unpaid">Belum dibayar</option>
-                <option value="paid">Sudah dibayar</option>
-              </select>
+              <AppSelect v-model="form.paymentStatus" :options="[{ value: 'unpaid', label: 'Belum dibayar' }, { value: 'paid', label: 'Sudah dibayar' }]" />
             </div>
             <div v-if="form.paymentStatus === 'paid'" class="sm:col-span-2">
               <label class="label">Diskon</label>
@@ -631,11 +630,7 @@ async function remove(s) {
             </div>
             <div v-if="form.paymentStatus === 'paid'">
               <label class="label">Metode</label>
-              <select v-model="form.paymentMethod" class="input">
-                <option value="cash">Tunai</option>
-                <option value="transfer">Transfer</option>
-                <option value="other">Lainnya</option>
-              </select>
+              <AppSelect v-model="form.paymentMethod" :options="PAYMENT_METHOD_OPTIONS" />
             </div>
             <div v-if="form.paymentStatus === 'paid'" class="date-field">
               <label class="label">Tanggal bayar</label>
@@ -750,11 +745,7 @@ async function remove(s) {
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="label">Metode</label>
-            <select v-model="payForm.paymentMethod" class="input" required>
-              <option value="cash">Tunai</option>
-              <option value="transfer">Transfer</option>
-              <option value="other">Lainnya</option>
-            </select>
+            <AppSelect v-model="payForm.paymentMethod" :options="PAYMENT_METHOD_OPTIONS" required />
           </div>
           <div class="date-field">
             <label class="label">Tanggal bayar</label>

@@ -228,9 +228,7 @@ watch(
       <div class="hidden md:flex p-3 border-b border-ink-200 flex-col sm:flex-row gap-2 sm:items-end">
         <div class="w-full sm:max-w-xs">
           <label class="label">Brand</label>
-          <select v-model="activeSheet" class="input">
-            <option v-for="sheet in sheets" :key="sheet.key" :value="sheet.key">{{ sheet.label }}</option>
-          </select>
+          <AppSelect v-model="activeSheet" :options="sheets.map((s) => ({ value: s.key, label: s.label }))" search-placeholder="Cari brand…" />
         </div>
         <div class="relative w-full sm:max-w-md flex-1">
           <label class="label">Cari</label>

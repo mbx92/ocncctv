@@ -184,11 +184,7 @@ async function remove(t) {
     <div class="panel p-3 space-y-2 overflow-hidden">
       <div class="min-w-0">
         <label class="label">Jenis</label>
-        <select v-model="filters.type" class="input w-full min-w-0">
-          <option value="">Semua</option>
-          <option value="deposit">Setoran</option>
-          <option value="withdrawal">Penarikan</option>
-        </select>
+        <AppSelect v-model="filters.type" class="w-full" :options="[{ value: '', label: 'Semua' }, { value: 'deposit', label: 'Setoran' }, { value: 'withdrawal', label: 'Penarikan' }]" />
       </div>
       <div class="date-range">
         <div class="date-field">
@@ -298,10 +294,7 @@ async function remove(t) {
           </div>
           <div class="min-w-0">
             <label class="label">Jenis</label>
-            <select v-model="form.type" class="input">
-              <option value="deposit">Setoran</option>
-              <option value="withdrawal">Penarikan</option>
-            </select>
+            <AppSelect v-model="form.type" :options="[{ value: 'deposit', label: 'Setoran' }, { value: 'withdrawal', label: 'Penarikan' }]" />
           </div>
         </div>
         <div>

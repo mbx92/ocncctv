@@ -67,10 +67,7 @@ function formatTime(value) {
       <p class="text-xs text-ink-500">
         200 aktivitas terakhir di seluruh sistem — perubahan data dan percobaan login.
       </p>
-      <select v-model="entityFilter" class="input w-full sm:w-44">
-        <option value="">Semua kategori</option>
-        <option v-for="(label, key) in entityLabel" :key="key" :value="key">{{ label }}</option>
-      </select>
+      <AppSelect v-model="entityFilter" class="w-full sm:w-44" :options="[{ value: '', label: 'Semua kategori' }, ...Object.entries(entityLabel).map(([key, label]) => ({ value: key, label }))]" search-placeholder="Cari kategori…" />
     </div>
 
     <div

@@ -167,18 +167,11 @@ async function remove(u) {
         </div>
         <div>
           <label class="label">Role</label>
-          <select v-model="form.role" class="input">
-            <option value="staff">Staff</option>
-            <option value="admin">Admin</option>
-            <option value="technician">Teknisi</option>
-          </select>
+          <AppSelect v-model="form.role" :options="[{ value: 'staff', label: 'Staff' }, { value: 'admin', label: 'Admin' }, { value: 'technician', label: 'Teknisi' }]" />
         </div>
         <div v-if="form.role === 'technician'">
           <label class="label">Teknisi</label>
-          <select v-model="form.technicianId" class="input" required>
-            <option value="">Pilih teknisi</option>
-            <option v-for="t in technicianOptions" :key="t.id" :value="String(t.id)">{{ t.name }}</option>
-          </select>
+          <AppSelect v-model="form.technicianId" :options="technicianOptions.map((t) => ({ value: String(t.id), label: t.name }))" placeholder="Pilih teknisi" search-placeholder="Cari teknisi…" required />
           <p class="text-xs text-ink-500 mt-1">Satu teknisi hanya bisa punya satu akun login.</p>
         </div>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
