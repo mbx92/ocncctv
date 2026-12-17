@@ -128,6 +128,13 @@ export function parseProjectBody(body = {}, { partial = false } = {}) {
       ? null
       : int(body.estimatedValue)
   }
+  if (!partial || has('businessModel')) {
+    out.businessModel = body.businessModel === 'investment' ? 'investment' : 'sale'
+  }
+  if (!partial || has('partnerTerms')) out.partnerTerms = text(body.partnerTerms, 5000)
+  if (!partial || has('laborValue')) {
+    out.laborValue = body.laborValue === null || body.laborValue === '' || body.laborValue === undefined ? null : int(body.laborValue)
+  }
   if (has('stage')) {
     if (!SYSTEM_PROJECT_STAGE_VALUES.includes(body.stage)) {
       throw createError({ statusCode: 400, statusMessage: 'Tahap tidak valid' })
@@ -323,4 +330,28 @@ export async function latestQuotesByProject(db, projectIds) {
     if (!latest.has(q.projectId)) latest.set(q.projectId, q)
   }
   return latest
+}
+
+// ---------- Hasil investasi (proyek jenis investasi) ----------
+
+const RETURN_KIND_VALUES = ['profit_share', 'fixed', 'dividend', 'buyout', 'other']
+
+export function parseInvestmentReturn(body = {}) {
+  const amount = int(body.amount)
+  if (!amount) throw createError({ statusCode: 400, statusMessage: 'Nominal hasil wajib diisi' })
+  const date = dateOrNull(body.date)
+  if (!date) throw createError({ statusCode: 400, statusMessage: 'Tanggal terima wajib diisi' })
+  return {
+    date,
+    amount,
+    kind: RETURN_KIND_VALUES.includes(body.kind) ? body.kind : 'other',
+    period: text(body.period, 60),
+    notes: text(body.notes, 1000)
+  }
+}
+
+export async function getInvestmentReturnOr404(db, id) {
+  const [row] = await db.select().from(schema.systemInvestmentReturns).where(eq(schema.systemInvestmentReturns.id, id))
+  if (!row) throw createError({ statusCode: 404, statusMessage: 'Catatan hasil tidak ditemukan' })
+  return row
 }

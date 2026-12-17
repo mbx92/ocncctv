@@ -1,20 +1,22 @@
-// Pendapatan jasa di luar tabel penjualan: termin Proyek Sistem dan invoice
-// Langganan. Diakui saat dibayar (basis kas), tanpa HPP — biaya terkait
-// sudah tercatat di Pengeluaran.
+// Pendapatan di luar tabel penjualan: termin Proyek Sistem, invoice Langganan,
+// dan hasil investasi sistem (setoran partner). Diakui saat diterima (basis kas),
+// tanpa HPP — biaya terkait sudah tercatat di Pengeluaran.
 
 export function summarizeServiceRevenue(rows) {
   let system = 0
   let subscription = 0
+  let investment = 0
   let count = 0
   for (const r of rows || []) {
     const amount = Math.max(Math.round(Number(r.amount) || 0), 0)
     if (!amount) continue
     if (r.source === 'system') system += amount
     else if (r.source === 'subscription') subscription += amount
+    else if (r.source === 'investment') investment += amount
     else continue
     count += 1
   }
-  return { system, subscription, total: system + subscription, count }
+  return { system, subscription, investment, total: system + subscription + investment, count }
 }
 
 // Kelompokkan per bulan (YYYY-MM) dari tanggal bayar.

@@ -47,6 +47,7 @@ export default defineEventHandler(async (event) => {
     salesGrossRevenue,
     systemRevenue: service.system,
     subscriptionRevenue: service.subscription,
+    investmentRevenue: service.investment,
     servicePaymentCount: service.count,
     grossRevenue,
     discounts,

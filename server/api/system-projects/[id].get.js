@@ -4,6 +4,8 @@ import { getSettings } from '../../utils/settings.js'
 import { getProjectOr404, idParam, loadQuoteChildren, systemQuoteTotals } from '../../utils/systemProjects.js'
 import { loadExecution } from '../../utils/systemExecution.js'
 import { loadItemsBySub, presentSubscription } from '../../utils/subscriptionBilling.js'
+import { localDateStr } from '../../utils/dates.js'
+import { investmentSummary } from '../../../utils/systemInvestment.js'
 
 export default defineEventHandler(async (event) => {
   const id = idParam(event)
@@ -24,12 +26,30 @@ export default defineEventHandler(async (event) => {
     return { ...rest, itemCount: items.length }
   })
 
-  // Aktivitas terbaru: log audit proyek + termin, CR, dokumen, penawaran-nya.
+  // Proyek investasi: hasil dari partner + ringkasan balik modal.
+  let investment = null
+  if (project.businessModel === 'investment') {
+    const returns = await db.select().from(schema.systemInvestmentReturns)
+      .where(eq(schema.systemInvestmentReturns.projectId, id))
+      .orderBy(desc(schema.systemInvestmentReturns.date), desc(schema.systemInvestmentReturns.id))
+    investment = {
+      returns,
+      summary: investmentSummary({
+        cashInvested: execution.summary.expenseTotal,
+        laborValue: project.laborValue,
+        returns,
+        today: localDateStr()
+      })
+    }
+  }
+
+  // Aktivitas terbaru: log audit proyek + termin, CR, dokumen, penawaran, hasil investasi.
   const scoped = [
     ['system_payment', execution.payments.map((p) => p.id)],
     ['system_change_request', execution.changeRequests.map((c) => c.id)],
     ['system_project_document', execution.documents.map((d) => d.id)],
-    ['system_quote', quotes.map((q) => q.id)]
+    ['system_quote', quotes.map((q) => q.id)],
+    ['system_investment_return', (investment?.returns || []).map((r) => r.id)]
   ].filter(([, ids]) => ids.length)
   const activity = await db.select({
     id: schema.auditLogs.id,
@@ -49,6 +69,7 @@ export default defineEventHandler(async (event) => {
   return {
     ...project,
     execution,
+    investment,
     subscriptions,
     activity,
     quotes: quotes.map((q) => {

@@ -1073,11 +1073,40 @@ export const systemProjects = pgTable(
     handoverAt: date('handover_at'),
     team: text('team'),
     notes: text('notes'),
+    // 'sale' = dijual ke klien (penawaran → kontrak → termin);
+    // 'investment' = dibangun dengan modal sendiri lalu diserahkan ke partner.
+    businessModel: text('business_model').notNull().default('sale'),
+    // Skema kesepakatan dengan partner (bagi hasil, setoran tetap, dll.) — teks bebas.
+    partnerTerms: text('partner_terms'),
+    // Nilai kerja tim sendiri (non-kas) yang ikut ditanam, untuk hitung balik modal.
+    laborValue: integer('labor_value'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },
   (t) => ({
     stageIdx: pgIndex('system_projects_stage_idx').on(t.stage)
+  })
+)
+
+// Hasil yang diterima dari sistem investasi (bagi hasil, setoran tetap, dividen,
+// beli putus, …). Dihitung sebagai pendapatan & kas masuk pada tanggalnya.
+export const systemInvestmentReturns = pgTable(
+  'system_investment_returns',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    date: date('date').notNull(),
+    amount: integer('amount').notNull().default(0),
+    kind: text('kind').notNull().default('profit_share'),
+    period: text('period'),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_investment_returns_project_id_idx').on(t.projectId),
+    dateIdx: pgIndex('system_investment_returns_date_idx').on(t.date)
   })
 )
 

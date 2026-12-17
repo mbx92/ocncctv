@@ -8,6 +8,12 @@ import { systemStageLabel } from '../../../utils/systemQuote.js'
 export default defineEventHandler(async (event) => {
   const id = idParam(event)
   const values = parseProjectBody(await readBody(event), { partial: true })
+  // Jadi proyek investasi: tahap penawaran/deal tidak berlaku lagi.
+  if (values.businessModel === 'investment' && !values.stage) {
+    const [cur] = await useDb().select({ stage: schema.systemProjects.stage }).from(schema.systemProjects).where(eq(schema.systemProjects.id, id))
+    if (cur?.stage === 'quote') values.stage = 'prospect'
+    else if (cur?.stage === 'deal') values.stage = 'development'
+  }
   const [row] = await useDb()
     .update(schema.systemProjects)
     .set({ ...values, updatedAt: new Date() })

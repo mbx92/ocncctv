@@ -43,6 +43,7 @@ function plFrom(sales, expenses, service = { total: 0, system: 0, subscription: 
     orderCount: sales.length + service.count,
     systemRevenue: service.system,
     subscriptionRevenue: service.subscription,
+    investmentRevenue: service.investment,
     grossRevenue,
     discounts,
     netRevenue,

@@ -4,6 +4,7 @@ import {
   EllipsisHorizontalIcon, ShareIcon, DocumentTextIcon, ArrowUturnLeftIcon, PlusIcon
 } from '@heroicons/vue/24/outline'
 import { SYSTEM_PROJECT_STAGES, systemStageLabel, systemStageBadge, systemQuoteStatusLabel, systemQuoteStatusBadge } from '~/utils/systemQuote.js'
+import { BUSINESS_MODELS, INVESTMENT_STAGES, isInvestment } from '~/utils/systemInvestment.js'
 
 const route = useRoute()
 const id = computed(() => route.params.id)
@@ -13,9 +14,16 @@ if (error.value) throw createError({ statusCode: error.value.statusCode || 404, 
 useHead({ title: () => project.value?.name || 'Proyek Sistem' })
 
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
-const stageIndex = computed(() => SYSTEM_PROJECT_STAGES.findIndex((s) => s.value === project.value?.stage))
+// Proyek investasi (dibangun sendiri, diserahkan ke partner) tidak punya tahap penawaran & deal.
+const investment = computed(() => isInvestment(project.value))
+const stages = computed(() => (investment.value ? INVESTMENT_STAGES : SYSTEM_PROJECT_STAGES))
+function stageLabel(value) {
+  return stages.value.find((s) => s.value === value)?.label || systemStageLabel(value)
+}
+const stageIndex = computed(() => stages.value.findIndex((s) => s.value === project.value?.stage))
 const isClosed = computed(() => ['lost', 'cancelled'].includes(project.value?.stage))
-const nextStage = computed(() => (stageIndex.value >= 0 ? SYSTEM_PROJECT_STAGES[stageIndex.value + 1] : null))
+const nextStage = computed(() => (stageIndex.value >= 0 ? stages.value[stageIndex.value + 1] : null))
+const investmentRef = ref(null)
 
 async function setStage(stage, message, opts = { title: 'Ubah tahap', confirmText: 'Ya, ubah', variant: 'primary' }) {
   if (message && !(await useConfirm().confirm(message, opts))) return
@@ -31,11 +39,13 @@ async function setStage(stage, message, opts = { title: 'Ubah tahap', confirmTex
 const editing = ref(null)
 const saving = ref(false)
 const FIELDS = ['name', 'customerName', 'customerContact', 'customerAddress', 'picName', 'kind', 'description', 'estimatedValue',
-  'nextAction', 'nextActionDate', 'contractNumber', 'startedAt', 'targetHandoverAt', 'handoverAt', 'team', 'notes']
+  'nextAction', 'nextActionDate', 'contractNumber', 'startedAt', 'targetHandoverAt', 'handoverAt', 'team', 'notes',
+  'businessModel', 'partnerTerms', 'laborValue']
+const NULLABLE_NUM = ['estimatedValue', 'laborValue']
 
 function openEdit() {
   const p = project.value
-  editing.value = Object.fromEntries(FIELDS.map((k) => [k, p[k] ?? (k === 'estimatedValue' ? null : '')]))
+  editing.value = Object.fromEntries(FIELDS.map((k) => [k, p[k] ?? (NULLABLE_NUM.includes(k) ? null : '')]))
 }
 
 async function saveInfo() {
@@ -80,6 +90,14 @@ async function createQuote(fromQuoteId = null) {
 const router = useRouter()
 const tabs = computed(() => {
   const ex = project.value?.execution
+  if (investment.value) {
+    return [
+      { id: 'ringkasan', label: 'Investasi', count: project.value?.investment?.returns?.length },
+      { id: 'lingkup', label: 'Ruang lingkup', count: ex?.modules.length || 0 },
+      { id: 'biaya', label: 'Biaya / modal', count: ex?.expenses.length },
+      { id: 'dokumen', label: 'Dokumen', count: ex?.documents.length }
+    ]
+  }
   return [
     { id: 'ringkasan', label: 'Ringkasan' },
     { id: 'penawaran', label: 'Penawaran', count: project.value?.quotes?.length },
@@ -103,7 +121,7 @@ function go(id, aksi) {
   router.replace({ query: { ...route.query, tab: id, aksi: aksi || undefined } })
   if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
 }
-const showAside = computed(() => tab.value !== 'dokumen')
+const showAside = computed(() => tab.value !== 'dokumen' && !investment.value)
 
 // ---------- Menu lainnya ----------
 const { open: moreOpen, trigger: moreTrigger, panel: morePanel, panelStyle: morePanelStyle, toggle: toggleMore, close: closeMore } = useAnchoredPanel()
@@ -177,6 +195,14 @@ const primary = computed(() => {
   const p = project.value
   if (!p) return null
   if (isClosed.value) return { label: 'Buka kembali', icon: ArrowUturnLeftIcon, run: () => setStage('prospect', 'Buka kembali proyek sebagai prospek?', { title: 'Buka kembali', confirmText: 'Buka kembali', variant: 'primary' }) }
+  if (investment.value) {
+    if (['uat', 'handover'].includes(p.stage) && !p.handoverAt) return { label: 'Catat serah terima', icon: DocumentCheckIcon, run: openHandover }
+    if (p.stage === 'maintenance' || p.handoverAt) {
+      return { label: 'Catat hasil', icon: PlusIcon, run: () => { tab.value = 'ringkasan'; nextTick(() => investmentRef.value?.openAdd()) } }
+    }
+    if (nextStage.value) return { label: `Lanjut ke ${nextStage.value.label}`, icon: ArrowRightIcon, run: () => setStage(nextStage.value.value) }
+    return null
+  }
   if (needsContract.value) return { label: 'Buat kontrak', icon: DocumentCheckIcon, run: openContract }
   if (!p.quotes.length) return { label: 'Penawaran baru', icon: PlusIcon, run: () => createQuote() }
   if (needsHandover.value && ['uat', 'handover'].includes(p.stage)) return { label: 'Catat BAST', icon: DocumentCheckIcon, run: openHandover }
@@ -189,7 +215,7 @@ const primary = computed(() => {
 const metaLine = computed(() => {
   const p = project.value || {}
   return [
-    p.customerName,
+    investment.value ? `Partner ${p.customerName}` : p.customerName,
     p.picName && `PIC ${p.picName}`,
     p.contractNumber && `Kontrak ${p.contractNumber}`,
     p.startedAt && `Mulai ${formatDate(p.startedAt)}`,
@@ -212,7 +238,8 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
           <h1 class="text-xl sm:text-2xl font-bold">{{ project.name }}</h1>
-          <span class="badge" :class="systemStageBadge(project.stage)">{{ systemStageLabel(project.stage) }}</span>
+          <span class="badge" :class="systemStageBadge(project.stage)">{{ stageLabel(project.stage) }}</span>
+          <span v-if="investment" class="badge bg-violet-50 text-violet-700">Investasi</span>
         </div>
         <p class="text-sm text-ink-500 mt-0.5">
           <template v-for="(m, i) in metaLine" :key="i"><span v-if="i" class="mx-1.5 text-ink-300">·</span>{{ m }}</template>
@@ -251,24 +278,24 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
     <div class="panel p-3 sm:hidden">
       <div class="flex gap-1">
         <span
-          v-for="(s, i) in SYSTEM_PROJECT_STAGES"
+          v-for="(s, i) in stages"
           :key="s.value"
           class="h-1.5 flex-1 rounded-full"
           :class="isClosed ? 'bg-red-200' : i < stageIndex ? 'bg-teal-600' : i === stageIndex ? 'bg-accent-600' : 'bg-ink-200'"
         />
       </div>
       <div class="mt-2 flex items-center justify-between gap-2 text-sm">
-        <span v-if="isClosed" class="text-red-700">Proyek {{ systemStageLabel(project.stage).toLowerCase() }}</span>
-        <span v-else>Tahap {{ stageIndex + 1 }}/{{ SYSTEM_PROJECT_STAGES.length }} · <b>{{ systemStageLabel(project.stage) }}</b></span>
+        <span v-if="isClosed" class="text-red-700">Proyek {{ stageLabel(project.stage).toLowerCase() }}</span>
+        <span v-else>Tahap {{ stageIndex + 1 }}/{{ stages.length }} · <b>{{ stageLabel(project.stage) }}</b></span>
         <span v-if="nextStage && !isClosed" class="text-xs text-ink-500">berikutnya {{ nextStage.label }}</span>
       </div>
     </div>
     <div class="panel px-3 py-3 overflow-x-auto hidden sm:block">
       <div v-if="isClosed" class="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-        Proyek ditandai <b>{{ systemStageLabel(project.stage) }}</b>. Buka kembali kalau klien melanjutkan.
+        Proyek ditandai <b>{{ stageLabel(project.stage) }}</b>. Buka kembali kalau klien melanjutkan.
       </div>
-      <ol class="grid items-center min-w-[720px]" style="grid-template-columns: repeat(6, minmax(0, 1fr) auto) minmax(0, 1fr)" :class="isClosed ? 'opacity-60' : ''">
-        <template v-for="(s, i) in SYSTEM_PROJECT_STAGES" :key="s.value">
+      <ol class="grid items-center" :class="[isClosed ? 'opacity-60' : '', stages.length > 5 ? 'min-w-[720px]' : 'min-w-[520px]']" :style="{ gridTemplateColumns: `repeat(${stages.length - 1}, minmax(0, 1fr) auto) minmax(0, 1fr)` }">
+        <template v-for="(s, i) in stages" :key="s.value">
           <li>
             <button
               type="button"
@@ -287,7 +314,7 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
               <span class="text-xs sm:text-sm whitespace-nowrap" :class="i === stageIndex ? 'font-semibold text-ink-900' : i < stageIndex ? 'text-ink-800' : 'text-ink-500'">{{ s.label }}</span>
             </button>
           </li>
-          <li v-if="i < SYSTEM_PROJECT_STAGES.length - 1" aria-hidden="true" class="flex justify-center px-1">
+          <li v-if="i < stages.length - 1" aria-hidden="true" class="flex justify-center px-1">
             <ArrowRightIcon class="w-4 h-4" :class="i < stageIndex ? 'text-teal-600' : 'text-ink-300'" />
           </li>
         </template>
@@ -309,8 +336,16 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
 
     <div class="grid grid-cols-1 gap-4 items-start" :class="showAside ? 'lg:grid-cols-[minmax(0,1fr)_340px]' : ''">
       <div class="min-w-0 space-y-4">
+        <SystemProjectInvestment
+          v-if="tab === 'ringkasan' && investment"
+          ref="investmentRef"
+          :project="project"
+          @changed="refresh"
+          @edit="openEdit"
+          @go="go"
+        />
         <SystemProjectOverview
-          v-if="tab === 'ringkasan'"
+          v-else-if="tab === 'ringkasan'"
           :project="project"
           :creating="creating"
           @go="go"
@@ -372,7 +407,7 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
 
         <template v-else-if="tab === 'lingkup'">
           <SystemProjectModules :project="project" @changed="refresh" />
-          <SystemProjectChangeRequests :project="project" @changed="refresh" />
+          <SystemProjectChangeRequests v-if="!investment" :project="project" @changed="refresh" />
         </template>
         <SystemProjectPayments v-else-if="tab === 'termin'" :project="project" @changed="refresh" />
         <SystemProjectSubscription v-else-if="tab === 'langganan'" :project="project" @handover="openHandover" />
@@ -402,15 +437,19 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
       </form>
     </AppModal>
 
-    <AppModal v-if="handoverForm" title="Serah terima (BAST)" @close="handoverForm = null">
+    <AppModal v-if="handoverForm" :title="investment ? 'Serah terima ke partner' : 'Serah terima (BAST)'" @close="handoverForm = null">
       <form class="space-y-3" @submit.prevent="saveHandover">
         <div><label class="label">Tanggal BAST</label><DateInput v-model="handoverForm.handoverAt" /></div>
-        <label v-if="recurringTotal" class="flex items-start gap-2 text-sm">
+        <p v-if="investment" class="text-sm text-ink-600">
+          Sistem diserahkan ke <b>{{ project.customerName }}</b> dan proyek pindah ke tahap <b>Berjalan di partner</b>.
+          Setelah itu, catat setiap hasil yang diterima lewat tombol <b>Catat hasil</b>.
+        </p>
+        <label v-else-if="recurringTotal" class="flex items-start gap-2 text-sm">
           <input v-model="handoverForm.createSubscription" type="checkbox" class="mt-0.5" />
           <span>Buat langganan pemeliharaan <b class="num">{{ formatIDR(recurringTotal) }}</b> / {{ recurringCycleWord }} dari biaya berulang di penawaran disetujui</span>
         </label>
         <p v-else class="text-sm text-ink-500">Penawaran disetujui tidak punya biaya berulang — tidak ada langganan yang dibuat.</p>
-        <div v-if="recurringTotal && handoverForm.createSubscription">
+        <div v-if="!investment && recurringTotal && handoverForm.createSubscription">
           <label class="label">Jatuh tempo pertama</label>
           <DateInput v-model="handoverForm.anchorDate" @update:model-value="handoverForm.anchorTouched = true" />
           <p class="text-xs text-ink-500 mt-1">Default = tanggal BAST. Tagihan dibuat otomatis H-7 sebelum jatuh tempo, digabung per klien.</p>
@@ -426,19 +465,34 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
       <form class="space-y-3" @submit.prevent="saveInfo">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="sm:col-span-2"><label class="label">Nama proyek</label><input v-model="editing.name" class="input" required /></div>
-          <div><label class="label">Klien</label><input v-model="editing.customerName" class="input" required /></div>
-          <div><label class="label">Kontak klien</label><input v-model="editing.customerContact" class="input" /></div>
-          <div class="sm:col-span-2"><label class="label">Alamat klien</label><input v-model="editing.customerAddress" class="input" /></div>
+          <div class="sm:col-span-2">
+            <label class="label">Jenis proyek</label>
+            <AppSelect v-model="editing.businessModel" :options="BUSINESS_MODELS.map((m) => ({ value: m.value, label: m.label, hint: m.hint }))" />
+          </div>
+          <div><label class="label">{{ editing.businessModel === 'investment' ? 'Partner' : 'Klien' }}</label><input v-model="editing.customerName" class="input" required /></div>
+          <div><label class="label">{{ editing.businessModel === 'investment' ? 'Kontak partner' : 'Kontak klien' }}</label><input v-model="editing.customerContact" class="input" /></div>
+          <div class="sm:col-span-2"><label class="label">{{ editing.businessModel === 'investment' ? 'Alamat partner' : 'Alamat klien' }}</label><input v-model="editing.customerAddress" class="input" /></div>
+          <template v-if="editing.businessModel === 'investment'">
+            <div class="sm:col-span-2">
+              <label class="label">Skema kesepakatan dengan partner</label>
+              <textarea v-model="editing.partnerTerms" class="input" rows="3" placeholder="mis. Bagi hasil 5% omzet, minimal Rp 1 jt/bln. Server ditanggung partner. Kode tetap milik kami. Kontrak 3 tahun." />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="label">Nilai kerja tim (non-kas, opsional)</label>
+              <IdrInput :model-value="editing.laborValue ?? 0" @update:model-value="(v) => (editing.laborValue = v || null)" />
+              <p class="text-xs text-ink-500 mt-1">Perkiraan nilai waktu tim sendiri yang ditanam. Tidak memotong kas; hanya untuk melihat total investasi.</p>
+            </div>
+          </template>
           <div><label class="label">Jenis sistem</label><input v-model="editing.kind" class="input" /></div>
           <div><label class="label">PIC internal</label><input v-model="editing.picName" class="input" /></div>
           <div><label class="label">Tim</label><input v-model="editing.team" class="input" placeholder="Nama developer, designer…" /></div>
-          <div>
+          <div v-if="editing.businessModel !== 'investment'">
             <label class="label">Perkiraan nilai</label>
             <IdrInput :model-value="editing.estimatedValue ?? 0" @update:model-value="(v) => (editing.estimatedValue = v || null)" />
           </div>
           <div><label class="label">Langkah berikutnya</label><input v-model="editing.nextAction" class="input" /></div>
           <div><label class="label">Tanggal langkah berikutnya</label><DateInput v-model="editing.nextActionDate" /></div>
-          <div><label class="label">No. kontrak</label><input v-model="editing.contractNumber" class="input" /></div>
+          <div><label class="label">{{ editing.businessModel === 'investment' ? 'No. perjanjian' : 'No. kontrak' }}</label><input v-model="editing.contractNumber" class="input" /></div>
           <div><label class="label">Mulai pengerjaan</label><DateInput v-model="editing.startedAt" /></div>
           <div><label class="label">Target serah terima</label><DateInput v-model="editing.targetHandoverAt" /></div>
           <div><label class="label">Tanggal serah terima (BAST)</label><DateInput v-model="editing.handoverAt" /></div>

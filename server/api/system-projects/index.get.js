@@ -6,6 +6,7 @@ import { latestQuotesByProject, loadQuoteChildren, systemQuoteTotals } from '../
 import { loadItemsBySub, presentSubscription } from '../../utils/subscriptionBilling.js'
 import { systemNextStep, systemPaymentSummary } from '../../../utils/systemExecution.js'
 import { monthlyEquivalent } from '../../../utils/subscriptions.js'
+import { investmentSummary } from '../../../utils/systemInvestment.js'
 
 // Daftar proyek sistem + nilai penawaran terakhir (disetujui, atau versi
 // terbaru yang belum diganti), ringkasan termin, langkah berikutnya, dan
@@ -17,6 +18,14 @@ export default defineEventHandler(async () => {
   const latest = await latestQuotesByProject(db, ids)
   const children = await loadQuoteChildren(db, [...latest.values()].map((q) => q.id))
   const { systemSubtotalRounding: rounding } = await getSettings()
+  const invIds = projects.filter((p) => p.businessModel === 'investment').map((p) => p.id)
+  const [invReturns, invExpenses] = invIds.length
+    ? await Promise.all([
+      db.select().from(schema.systemInvestmentReturns).where(inArray(schema.systemInvestmentReturns.projectId, invIds)),
+      db.select({ projectId: schema.expenses.systemProjectId, amount: schema.expenses.amount })
+        .from(schema.expenses).where(inArray(schema.expenses.systemProjectId, invIds))
+    ])
+    : [[], []]
   const [payments, crs, subs] = ids.length
     ? await Promise.all([
       db.select().from(schema.systemProjectPayments).where(inArray(schema.systemProjectPayments.projectId, ids))
@@ -55,8 +64,17 @@ export default defineEventHandler(async () => {
       .filter((s) => s.status === 'active')
       .reduce((sum, s) => sum + monthlyEquivalent(s.amount, s.cycle), 0)
     const nextSub = activeSubs.filter((s) => s.nextDueDate).sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))[0] || null
+    const investment = p.businessModel === 'investment'
+      ? investmentSummary({
+        cashInvested: invExpenses.filter((e) => e.projectId === p.id).reduce((s, e) => s + (e.amount || 0), 0),
+        laborValue: p.laborValue,
+        returns: invReturns.filter((r) => r.projectId === p.id),
+        today
+      })
+      : null
     return {
       ...p,
+      investment,
       latestQuote,
       contract: hasContract
         ? { value: contractValue, crTotal, ...systemPaymentSummary(projectPayments, contractValue) }
