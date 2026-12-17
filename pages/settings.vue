@@ -40,10 +40,8 @@ const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const isTechnician = computed(() => useState('authUser').value?.role === 'technician')
 
 const tabs = computed(() => {
-  if (isTechnician.value) return [{ id: 'tampilan', label: 'Tampilan' }]
   const list = [
     { id: 'umum', label: 'Umum' },
-    { id: 'tampilan', label: 'Tampilan' },
     { id: 'integrasi', label: 'Integrasi' },
     { id: 'invoice', label: 'Dokumen' },
     { id: 'hpp', label: 'Harga' },
@@ -59,8 +57,8 @@ const route = useRoute()
 const router = useRouter()
 const tab = computed({
   get() {
-    const id = String(route.query.tab || (isTechnician.value ? 'tampilan' : 'umum'))
-    return tabs.value.some((t) => t.id === id) ? id : isTechnician.value ? 'tampilan' : 'umum'
+    const id = String(route.query.tab || 'umum')
+    return tabs.value.some((t) => t.id === id) ? id : 'umum'
   },
   set(id) {
     router.replace({ query: { ...route.query, tab: id } })
@@ -262,7 +260,7 @@ async function confirmErpSync(projectIds) {
 <template>
   <div class="space-y-4" :class="tab === 'user' || tab === 'audit' ? 'max-w-5xl' : 'max-w-3xl'">
     <h1 class="text-xl font-bold">Pengaturan</h1>
-    <p v-if="!isAdmin && !isTechnician && tab !== 'tampilan'" class="text-xs text-ink-500">Read-only — hanya admin yang bisa mengubah pengaturan usaha. Tema dapat diubah di tab Tampilan.</p>
+    <p v-if="!isAdmin" class="text-xs text-ink-500">Read-only — hanya admin yang bisa mengubah pengaturan usaha.</p>
 
     <div class="settings-tabs flex gap-1 overflow-x-auto no-scrollbar border-b border-ink-200 -mb-px">
       <button
@@ -278,7 +276,6 @@ async function confirmErpSync(projectIds) {
       </button>
     </div>
 
-    <SettingsAppearance v-if="tab === 'tampilan'" />
     <NotificationSettings v-if="tab === 'umum' && !isTechnician" />
 
     <form v-if="formTabs.has(tab)" class="panel p-4 space-y-4" @submit.prevent="save">

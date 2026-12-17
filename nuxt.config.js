@@ -12,7 +12,7 @@ export default defineNuxtConfig({
   // Proyek Flutter tablet tinggal di repo yang sama — jangan di-scan/watch Nuxt.
   ignore: ['tablet/**'],
   modules: ['@nuxtjs/tailwindcss', '@vite-pwa/nuxt'],
-  css: ['~/assets/css/main.css', '~/assets/css/networking.css'],
+  css: ['~/assets/css/main.css'],
   devServer: {
     host: '0.0.0.0',
     port: 3000

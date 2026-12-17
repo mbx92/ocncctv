@@ -1,7 +1,6 @@
 <script setup>
 import { ArrowPathIcon, ArrowTrendingUpIcon, ArrowTrendingDownIcon, ChartBarIcon, CheckCircleIcon } from '@heroicons/vue/24/outline'
 
-const { theme } = useTheme()
 const isTechnician = computed(() => useState('authUser').value?.role === 'technician')
 const { data, refresh, status } = await useFetch('/api/dashboard', {
   immediate: !isTechnician.value
@@ -52,9 +51,8 @@ const lowStock = computed(() => [
 
 <template>
   <TechnicianHome v-if="isTechnician" />
-  <div v-else class="space-y-4" :class="{ 'network-dashboard': theme === 'professional' }">
-    <NetworkingDashboard v-if="theme === 'professional'" :data="data" :month="monthLabel" :loading="status === 'pending'" @refresh="refresh()" />
-    <div v-else class="flex items-start justify-between gap-2">
+  <div v-else class="space-y-4">
+    <div class="flex items-start justify-between gap-2">
         <div class="min-w-0">
           <h1 class="text-xl font-bold">Dashboard</h1>
           <p class="text-xs text-ink-500">
@@ -77,7 +75,7 @@ const lowStock = computed(() => [
       </div>
 
       <!-- 4 angka utama -->
-      <div v-if="theme !== 'professional'" class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         <div class="panel p-3 sm:p-4">
           <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Pendapatan</div>
           <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold text-teal-700">{{ formatIDR(data?.pl?.netRevenue) }}</div>

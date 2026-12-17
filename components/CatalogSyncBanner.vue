@@ -1,10 +1,6 @@
 <script setup>
 import { BuildingStorefrontIcon } from '@heroicons/vue/24/outline'
 
-defineProps({
-  variant: { type: String, default: 'default' }
-})
-
 const { open, trigger, panel, panelStyle, toggle, close } = useAnchoredPanel()
 const { notice, unread, markSeen } = useCatalogNotice()
 
@@ -27,21 +23,6 @@ function onToggle() {
 <template>
   <div ref="trigger" class="relative shrink-0">
     <button
-      v-if="variant === 'network'"
-      type="button"
-      class="network-icon-button relative"
-      aria-label="Katalog supplier"
-      :aria-expanded="open"
-      @click.stop="onToggle"
-    >
-      <BuildingStorefrontIcon />
-      <span
-        v-if="unread"
-        class="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-teal-500 ring-2 ring-white"
-      />
-    </button>
-    <button
-      v-else
       type="button"
       class="btn-secondary relative !px-2.5"
       aria-label="Katalog supplier"

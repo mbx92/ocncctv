@@ -4,7 +4,6 @@ function technicianAllowed(to) {
   const path = to.path || ''
   if (path === '/' || path === '/wages') return true
   if (path === '/projects' || path.startsWith('/projects/')) return true
-  if (path === '/settings') return String(to.query.tab || 'tampilan') === 'tampilan'
   return false
 }
 
@@ -34,9 +33,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   if (authUser.value.role === 'technician') {
-    if (to.path === '/settings' && String(to.query.tab || '') !== 'tampilan') {
-      return navigateTo({ path: '/settings', query: { tab: 'tampilan' } })
-    }
     if (!technicianAllowed(to)) return navigateTo('/')
     return
   }

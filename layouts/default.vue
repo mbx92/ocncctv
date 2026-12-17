@@ -2,7 +2,6 @@
 import { UserIcon, Bars3Icon, XMarkIcon, ArrowRightStartOnRectangleIcon } from '@heroicons/vue/24/outline'
 import { roleLabel } from '~/utils/roles.js'
 
-const { theme } = useTheme()
 const authUser = useState('authUser')
 const isAdmin = computed(() => authUser.value?.role === 'admin')
 
@@ -34,8 +33,7 @@ async function logout() {
 </script>
 
 <template>
-  <NetworkingWorkspace v-if="theme === 'professional'"><slot /></NetworkingWorkspace>
-  <div v-else class="app-shell min-h-screen md:flex max-w-full">
+  <div class="app-shell min-h-screen md:flex max-w-full">
     <header
       class="app-topbar md:hidden sticky top-0 z-40 flex items-center gap-2 px-3 pt-safe min-h-topbar-safe bg-ink-900 text-ink-100 border-b border-ink-700"
     >

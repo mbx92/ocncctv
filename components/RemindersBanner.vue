@@ -1,10 +1,6 @@
 <script setup>
 import { BellIcon } from '@heroicons/vue/24/outline'
 
-defineProps({
-  variant: { type: String, default: 'default' }
-})
-
 const { open, trigger, panel, panelStyle, toggle, close } = useAnchoredPanel()
 const { items, refreshItems } = useReminders()
 
@@ -21,23 +17,6 @@ onMounted(() => {
 <template>
   <div ref="trigger" class="relative shrink-0">
     <button
-      v-if="variant === 'network'"
-      type="button"
-      class="network-icon-button relative"
-      aria-label="Pengingat"
-      :aria-expanded="open"
-      @click.stop="onToggle"
-    >
-      <BellIcon />
-      <span
-        v-if="items.length"
-        class="absolute top-0.5 right-0.5 min-w-[1rem] h-4 px-0.5 rounded-full bg-amber-500 text-white text-[10px] font-semibold leading-4 text-center"
-      >
-        {{ items.length > 9 ? '9+' : items.length }}
-      </span>
-    </button>
-    <button
-      v-else
       type="button"
       class="btn-secondary relative !px-2.5"
       aria-label="Pengingat"

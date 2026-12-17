@@ -69,7 +69,7 @@ export const navigationGroups = [
   {
     id: 'sistem',
     label: 'Sistem',
-    items: [{ to: '/settings', label: 'Pengaturan', icon: Cog6ToothIcon, roles: USER_ROLES }]
+    items: [{ to: '/settings', label: 'Pengaturan', icon: Cog6ToothIcon, roles: OPS_ROLES }]
   }
 ]
 
