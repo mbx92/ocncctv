@@ -48,3 +48,34 @@ test('label & penanda jenis proyek', () => {
   assert.equal(isInvestment({ businessModel: 'investment' }), true)
   assert.equal(isInvestment({ businessModel: 'sale' }), false)
 })
+
+test('schemePayment memakai yang lebih besar antara minimum dan bagi hasil', async () => {
+  const { schemePayment } = await import('../../utils/systemInvestment.js')
+  const scheme = { minMonthly: 1000000, sharePercent: 4, shareBase: 'revenue' }
+  const low = schemePayment(scheme, 20000000)
+  assert.equal(low.amount, 1000000)
+  assert.equal(low.kind, 'fixed')
+  assert.equal(low.share, 800000)
+  const high = schemePayment(scheme, 60000000)
+  assert.equal(high.amount, 2400000)
+  assert.equal(high.kind, 'profit_share')
+  const onlyShare = schemePayment({ minMonthly: 0, sharePercent: 5 }, 10000000)
+  assert.equal(onlyShare.amount, 500000)
+  assert.equal(onlyShare.kind, 'profit_share')
+})
+
+test('buyoutPrice & schemeText mengikuti isian', async () => {
+  const { buyoutPrice, schemeText, normalizeScheme } = await import('../../utils/systemInvestment.js')
+  const scheme = { minMonthly: 1000000, sharePercent: 4, buyoutMultiplier: 2, buyoutDeductReturns: true, dueDay: 10, contractYears: 3 }
+  assert.equal(buyoutPrice(scheme, { totalInvested: 21500000, returned: 2100000 }), 40900000)
+  assert.equal(buyoutPrice({ ...scheme, buyoutDeductReturns: false }, { totalInvested: 10000000, returned: 5000000 }), 20000000)
+  assert.equal(buyoutPrice({ ...scheme, buyoutMultiplier: 0 }, { totalInvested: 10000000 }), 0)
+  const text = schemeText(scheme)
+  assert.match(text, /^1\. Setoran bulanan: Rp 1\.000\.000 atau 4% dari omzet/)
+  assert.match(text, /tanggal 10/)
+  assert.match(text, /2× total modal/)
+  assert.match(text, /3 tahun/)
+  assert.equal(normalizeScheme(null), null)
+  assert.equal(normalizeScheme({ dueDay: 40, sharePercent: 150 }).dueDay, 28)
+  assert.equal(normalizeScheme({ sharePercent: 150 }).sharePercent, 100)
+})

@@ -1078,6 +1078,8 @@ export const systemProjects = pgTable(
     businessModel: text('business_model').notNull().default('sale'),
     // Skema kesepakatan dengan partner (bagi hasil, setoran tetap, dll.) — teks bebas.
     partnerTerms: text('partner_terms'),
+    // Isian template skema (setoran minimum, % bagi hasil, beli putus, …) — lihat utils/systemInvestment.js.
+    partnerScheme: jsonb('partner_scheme'),
     // Nilai kerja tim sendiri (non-kas) yang ikut ditanam, untuk hitung balik modal.
     laborValue: integer('labor_value'),
     createdAt: timestamp('created_at').notNull().defaultNow(),

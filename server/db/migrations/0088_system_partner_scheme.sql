@@ -1,0 +1,1 @@
+ALTER TABLE "system_projects" ADD COLUMN "partner_scheme" jsonb;
