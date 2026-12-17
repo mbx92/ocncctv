@@ -610,6 +610,20 @@
       "when": 1797477799276,
       "tag": "0086_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1797507826546,
+      "tag": "0087_system_investment",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797513523534,
+      "tag": "0088_system_partner_scheme",
+      "breakpoints": true
     }
   ]
 }

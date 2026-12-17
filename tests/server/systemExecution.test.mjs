@@ -86,11 +86,12 @@ test('summarizeServiceRevenue & serviceRevenueByMonth', async () => {
     { date: '2026-12-17', source: 'system', amount: 7440000 },
     { date: '2026-12-20', source: 'subscription', amount: 350000 },
     { date: '2026-12-21', source: 'subscription', amount: 0 },
-    { date: '2026-12-22', source: 'other', amount: 100 }
+    { date: '2026-12-22', source: 'other', amount: 100 },
+    { date: '2026-12-23', source: 'investment', amount: 1000000 }
   ]
-  assert.deepEqual(summarizeServiceRevenue(rows), { system: 13020000, subscription: 350000, total: 13370000, count: 3 })
+  assert.deepEqual(summarizeServiceRevenue(rows), { system: 13020000, subscription: 350000, investment: 1000000, total: 14370000, count: 4 })
   const byMonth = serviceRevenueByMonth(rows)
   assert.equal(byMonth.get('2026-11').total, 5580000)
-  assert.equal(byMonth.get('2026-12').total, 7790000)
-  assert.equal(byMonth.get('2026-12').count, 2)
+  assert.equal(byMonth.get('2026-12').total, 8790000)
+  assert.equal(byMonth.get('2026-12').count, 3)
 })

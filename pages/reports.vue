@@ -190,7 +190,7 @@ const expenseCategoryBars = computed(() =>
                 tidak dikurangkan dari laba (belanja aset). Tetap memotong estimasi kas.
               </p>
               <p>Pengeluaran pribadi dari upah Pande juga tidak masuk biaya operasional, tapi tetap memotong kas.</p>
-              <p>Termin Proyek Sistem dan invoice Langganan diakui sebagai revenue pada tanggal dibayar, tanpa biaya material. Biaya proyek sistem dicatat lewat Pengeluaran.</p>
+              <p>Termin Proyek Sistem, invoice Langganan, dan hasil investasi sistem (setoran partner) diakui sebagai revenue pada tanggal diterima, tanpa biaya material. Biaya proyek sistem — termasuk modal sistem investasi — dicatat lewat Pengeluaran.</p>
               <p>
                 Total kas keluar periode ini (perlengkapan + operasional + aset):
                 <span class="font-mono font-semibold text-ink-700">{{ formatIDR(summary?.totalCashOut) }}</span>
@@ -200,7 +200,7 @@ const expenseCategoryBars = computed(() =>
         </div>
         <table class="table-std">
           <tbody>
-            <template v-if="summary?.systemRevenue || summary?.subscriptionRevenue">
+            <template v-if="summary?.systemRevenue || summary?.subscriptionRevenue || summary?.investmentRevenue">
               <tr>
                 <td class="pl-6 text-ink-500">Penjualan &amp; proyek CCTV</td>
                 <td class="num">{{ formatIDR(summary?.salesGrossRevenue) }}</td>
@@ -212,6 +212,10 @@ const expenseCategoryBars = computed(() =>
               <tr v-if="summary?.subscriptionRevenue">
                 <td class="pl-6 text-ink-500">Langganan</td>
                 <td class="num">{{ formatIDR(summary.subscriptionRevenue) }}</td>
+              </tr>
+              <tr v-if="summary?.investmentRevenue">
+                <td class="pl-6 text-ink-500">Hasil investasi sistem</td>
+                <td class="num">{{ formatIDR(summary.investmentRevenue) }}</td>
               </tr>
             </template>
             <tr>

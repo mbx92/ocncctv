@@ -20,7 +20,8 @@ export default defineEventHandler(async (event) => {
       .set({ handoverAt, stage: 'maintenance', updatedAt: new Date() })
       .where(eq(schema.systemProjects.id, id))
     let subscription = null
-    if (body.createSubscription !== false) {
+    // Proyek investasi diserahkan ke partner: tidak ada langganan ke klien.
+    if (body.createSubscription !== false && project.businessModel !== 'investment') {
       const [existing] = await tx.select({ id: schema.subscriptions.id }).from(schema.subscriptions)
         .where(and(eq(schema.subscriptions.projectId, id))).limit(1)
       if (existing) throw createError({ statusCode: 409, statusMessage: 'Proyek ini sudah punya langganan' })

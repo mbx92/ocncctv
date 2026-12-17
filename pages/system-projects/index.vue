@@ -2,6 +2,7 @@
 import { PlusIcon, CheckIcon, XMarkIcon, Squares2X2Icon, MagnifyingGlassIcon, ArrowRightIcon } from '@heroicons/vue/24/outline'
 import { SYSTEM_PROJECT_STAGES, SYSTEM_PROJECT_CLOSED_STAGES, systemStageLabel, systemStageBadge } from '~/utils/systemQuote.js'
 import { monthlyEquivalent } from '~/utils/subscriptions.js'
+import { BUSINESS_MODELS, INVESTMENT_STAGES } from '~/utils/systemInvestment.js'
 
 useHead({ title: 'Proyek Sistem' })
 
@@ -27,7 +28,13 @@ function compactIDR(value) {
   return formatIDR(n)
 }
 
+function stageLabelOf(p) {
+  if (p.investment) return INVESTMENT_STAGES.find((s) => s.value === p.stage)?.label || systemStageLabel(p.stage)
+  return systemStageLabel(p.stage)
+}
+
 function projectValue(p) {
+  if (p.investment) return 0
   if (p.contract) return p.contract.value
   return p.latestQuote?.total ?? p.estimatedValue ?? 0
 }
@@ -40,7 +47,7 @@ function monthlyOf(p) {
 }
 
 const kpis = computed(() => {
-  const list = projects.value || []
+  const list = (projects.value || []).filter((p) => !p.investment)
   const pipeline = list.filter((p) => OPEN_PIPELINE.includes(p.stage))
   const running = list.filter((p) => RUNNING.includes(p.stage))
   const withContract = list.filter((p) => p.contract)
@@ -61,7 +68,10 @@ const kpis = computed(() => {
 
 const stageCounts = computed(() => {
   const map = {}
-  for (const p of projects.value || []) map[p.stage] = (map[p.stage] || 0) + 1
+  for (const p of projects.value || []) {
+    map[p.stage] = (map[p.stage] || 0) + 1
+    if (p.investment) map.investment = (map.investment || 0) + 1
+  }
   return map
 })
 
@@ -71,7 +81,8 @@ const filterOptions = computed(() => {
   return [
     { value: 'all', label: 'Semua', count: (projects.value || []).length },
     ...SYSTEM_PROJECT_STAGES.map((s) => ({ ...s, count: counts[s.value] || 0 })),
-    ...closed.map((s) => ({ ...s, count: counts[s.value] }))
+    ...closed.map((s) => ({ ...s, count: counts[s.value] })),
+    ...(counts.investment ? [{ value: 'investment', label: 'Investasi', count: counts.investment }] : [])
   ]
 })
 
@@ -81,7 +92,11 @@ const searched = computed(() => {
   return (projects.value || []).filter((p) => `${p.name} ${p.customerName} ${p.kind || ''} ${p.latestQuote?.number || ''} ${p.contractNumber || ''}`.toLowerCase().includes(q))
 })
 
-const filtered = computed(() => searched.value.filter((p) => stageFilter.value === 'all' || p.stage === stageFilter.value))
+const filtered = computed(() => searched.value.filter((p) => {
+  if (stageFilter.value === 'all') return true
+  if (stageFilter.value === 'investment') return !!p.investment
+  return p.stage === stageFilter.value
+}))
 
 const board = computed(() => SYSTEM_PROJECT_STAGES.map((s) => {
   const items = searched.value.filter((p) => p.stage === s.value)
@@ -107,7 +122,7 @@ const errorMsg = ref('')
 const form = ref({})
 
 function openAdd() {
-  form.value = { name: '', customerName: '', customerContact: '', picName: '', kind: '', estimatedValue: null, nextAction: '', nextActionDate: '' }
+  form.value = { businessModel: 'sale', name: '', customerName: '', customerContact: '', picName: '', kind: '', estimatedValue: null, nextAction: '', nextActionDate: '' }
   errorMsg.value = ''
   showForm.value = true
 }
@@ -133,7 +148,7 @@ async function save() {
     <div class="flex items-start justify-between gap-2 flex-wrap">
       <div>
         <h1 class="text-xl font-bold">Proyek Sistem</h1>
-        <p class="text-sm text-ink-500">Penjualan &amp; pengembangan sistem/aplikasi untuk klien — dari penawaran sampai maintenance.</p>
+        <p class="text-sm text-ink-500">Penjualan &amp; pengembangan sistem/aplikasi untuk klien — dari penawaran sampai maintenance — serta sistem investasi yang diserahkan ke partner.</p>
       </div>
       <div class="flex gap-2">
         <NuxtLink to="/system-projects/templates" class="btn-secondary">
@@ -220,7 +235,8 @@ async function save() {
         >
           <div class="font-medium text-sm leading-snug">{{ p.name }}</div>
           <div class="text-xs text-ink-500">{{ p.customerName }}</div>
-          <div class="text-xs font-mono tabular-nums">{{ formatIDR(projectValue(p)) }}</div>
+          <div v-if="p.investment" class="text-xs"><span class="badge bg-violet-50 text-violet-700">Investasi</span> <span class="font-mono tabular-nums">kembali {{ p.investment.paybackPercent }}%</span></div>
+          <div v-else class="text-xs font-mono tabular-nums">{{ formatIDR(projectValue(p)) }}</div>
           <div v-if="p.contract" class="h-1 rounded-full bg-ink-100 overflow-hidden">
             <div class="h-full bg-teal-600" :style="{ width: `${Math.min(p.contract.paidPercent, 100)}%` }" />
           </div>
@@ -238,11 +254,18 @@ async function save() {
               <div class="font-medium">{{ p.name }}</div>
               <div class="text-xs text-ink-500">{{ p.customerName }}</div>
             </div>
-            <span class="badge shrink-0" :class="systemStageBadge(p.stage)">{{ systemStageLabel(p.stage) }}</span>
+            <span class="badge shrink-0" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span>
           </div>
-          <div class="flex items-center justify-between gap-2 text-xs">
+          <div v-if="p.investment" class="flex items-center justify-between gap-2 text-xs">
+            <span><span class="badge bg-violet-50 text-violet-700">Investasi</span> <span class="font-mono tabular-nums">modal {{ formatIDR(p.investment.cashInvested) }}</span></span>
+            <span class="text-ink-500">kembali {{ p.investment.paybackPercent }}%</span>
+          </div>
+          <div v-else class="flex items-center justify-between gap-2 text-xs">
             <span class="font-mono tabular-nums">{{ formatIDR(projectValue(p)) }}</span>
             <span v-if="p.contract" class="text-ink-500">terbayar {{ p.contract.paidPercent }}%</span>
+          </div>
+          <div v-if="p.investment" class="h-1 rounded-full bg-ink-100 overflow-hidden">
+            <div class="h-full bg-violet-500" :style="{ width: `${Math.min(p.investment.paybackPercent, 100)}%` }" />
           </div>
           <div v-if="p.contract" class="h-1 rounded-full bg-ink-100 overflow-hidden">
             <div class="h-full bg-teal-600" :style="{ width: `${Math.min(p.contract.paidPercent, 100)}%` }" />
@@ -262,8 +285,8 @@ async function save() {
               <tr>
                 <th>Proyek / klien</th>
                 <th>Tahap</th>
-                <th class="text-right">Nilai kontrak</th>
-                <th class="w-40">Terbayar</th>
+                <th class="text-right">Nilai kontrak / modal</th>
+                <th class="w-40">Terbayar / kembali</th>
                 <th>Berikutnya</th>
                 <th class="text-right">Berulang/bln</th>
               </tr>
@@ -272,11 +295,18 @@ async function save() {
               <tr v-for="p in paged" :key="p.id" class="cursor-pointer hover:bg-ink-50" @click="navigateTo(`/system-projects/${p.id}`)">
                 <td>
                   <NuxtLink :to="`/system-projects/${p.id}`" class="font-medium hover:underline" @click.stop>{{ p.name }}</NuxtLink>
-                  <div class="text-xs text-ink-500">{{ p.customerName }}<span v-if="p.kind"> · {{ p.kind }}</span></div>
+                  <div class="text-xs text-ink-500"><template v-if="p.investment">Partner </template>{{ p.customerName }}<span v-if="p.kind"> · {{ p.kind }}</span></div>
                 </td>
-                <td><span class="badge" :class="systemStageBadge(p.stage)">{{ systemStageLabel(p.stage) }}</span></td>
+                <td>
+                  <span class="badge" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span>
+                  <span v-if="p.investment" class="badge bg-violet-50 text-violet-700 ml-1">Investasi</span>
+                </td>
                 <td class="num">
-                  <template v-if="p.contract">
+                  <template v-if="p.investment">
+                    {{ formatIDR(p.investment.cashInvested) }}
+                    <div class="text-[11px] text-ink-500">modal kas</div>
+                  </template>
+                  <template v-else-if="p.contract">
                     {{ formatIDR(p.contract.value) }}
                     <div v-if="p.contract.crTotal" class="text-[11px] text-ink-500">incl. CR {{ compactIDR(p.contract.crTotal) }}</div>
                   </template>
@@ -291,7 +321,16 @@ async function save() {
                   <span v-else class="text-ink-400">—</span>
                 </td>
                 <td>
-                  <template v-if="p.contract">
+                  <template v-if="p.investment">
+                    <div class="text-xs font-mono tabular-nums">
+                      <template v-if="p.investment.paidBack">Balik modal</template>
+                      <template v-else>{{ compactIDR(p.investment.returned) }} · {{ p.investment.paybackPercent }}%</template>
+                    </div>
+                    <div class="mt-1 h-1 rounded-full bg-ink-100 overflow-hidden">
+                      <div class="h-full" :class="p.investment.paidBack ? 'bg-emerald-700' : 'bg-violet-500'" :style="{ width: `${Math.min(p.investment.paybackPercent, 100)}%` }" />
+                    </div>
+                  </template>
+                  <template v-else-if="p.contract">
                     <div class="text-xs font-mono tabular-nums">
                       <template v-if="p.contract.paidPercent >= 100">Lunas</template>
                       <template v-else>{{ compactIDR(p.contract.paid) }} · {{ p.contract.paidPercent }}%</template>
@@ -338,16 +377,33 @@ async function save() {
     <AppModal v-if="showForm" title="Proyek sistem baru" @close="showForm = false">
       <form class="space-y-3" @submit.prevent="save">
         <div>
+          <label class="label">Jenis proyek</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              v-for="m in BUSINESS_MODELS"
+              :key="m.value"
+              type="button"
+              class="rounded-panel border p-3 text-left transition-colors"
+              :class="form.businessModel === m.value ? 'border-accent-500 bg-accent-50 ring-1 ring-accent-500' : 'border-ink-200 hover:border-ink-300'"
+              :aria-pressed="form.businessModel === m.value"
+              @click="form.businessModel = m.value"
+            >
+              <div class="text-sm font-medium">{{ m.label }}</div>
+              <div class="text-xs text-ink-500">{{ m.hint }}</div>
+            </button>
+          </div>
+        </div>
+        <div>
           <label class="label">Nama proyek</label>
-          <input v-model="form.name" class="input" required placeholder="Sistem kasir & stok Toko Maju" />
+          <input v-model="form.name" class="input" required :placeholder="form.businessModel === 'investment' ? 'Aplikasi reservasi untuk Partner X' : 'Sistem kasir & stok Toko Maju'" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="label">Klien</label>
-            <input v-model="form.customerName" class="input" required placeholder="CV Maju Jaya" />
+            <label class="label">{{ form.businessModel === 'investment' ? 'Partner' : 'Klien' }}</label>
+            <input v-model="form.customerName" class="input" required :placeholder="form.businessModel === 'investment' ? 'Nama partner / usaha' : 'CV Maju Jaya'" />
           </div>
           <div>
-            <label class="label">Kontak klien</label>
+            <label class="label">{{ form.businessModel === 'investment' ? 'Kontak partner' : 'Kontak klien' }}</label>
             <input v-model="form.customerContact" class="input" placeholder="Nama / no. HP" />
           </div>
           <div>
@@ -358,7 +414,7 @@ async function save() {
             <label class="label">PIC internal</label>
             <input v-model="form.picName" class="input" />
           </div>
-          <div>
+          <div v-if="form.businessModel !== 'investment'">
             <label class="label">Perkiraan nilai (opsional)</label>
             <IdrInput :model-value="form.estimatedValue ?? 0" @update:model-value="(v) => (form.estimatedValue = v || null)" />
           </div>
