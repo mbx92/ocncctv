@@ -3,6 +3,7 @@ import { useDb, schema } from '../../db/index.js'
 import { loadSalesWithHpp, marginPercent } from '../../utils/salesAggregate.js'
 import { isOperatingExpenseCategory } from '../../utils/expensePl.js'
 import { toDateStr } from '../../utils/dates.js'
+import { loadServiceRevenueSummary } from '../../utils/serviceRevenue.js'
 
 // Ringkasan laba rugi.
 // Laba kotor = revenue bersih − biaya material (HPP penjualan).
@@ -22,8 +23,11 @@ export default defineEventHandler(async (event) => {
     .from(schema.expenses)
     .where(conds.length ? and(...conds) : undefined)
 
-  const grossRevenue = sales.reduce((a, s) => a + s.grossRevenue, 0)
-  const netRevenue = sales.reduce((a, s) => a + s.netRevenue, 0)
+  // Termin Proyek Sistem & Langganan yang dibayar dalam periode (tanpa HPP).
+  const service = await loadServiceRevenueSummary(db, { dateFrom, dateTo })
+  const salesGrossRevenue = sales.reduce((a, s) => a + s.grossRevenue, 0)
+  const grossRevenue = salesGrossRevenue + service.total
+  const netRevenue = sales.reduce((a, s) => a + s.netRevenue, 0) + service.total
   const discounts = sales.reduce((a, s) => a + (s.discountAmount || 0), 0)
   const cogs = sales.reduce((a, s) => a + s.totalHpp, 0)
   const grossProfit = netRevenue - cogs
@@ -40,6 +44,10 @@ export default defineEventHandler(async (event) => {
   return {
     unitsSold: sales.reduce((a, s) => a + s.quantity, 0),
     orderCount: sales.length,
+    salesGrossRevenue,
+    systemRevenue: service.system,
+    subscriptionRevenue: service.subscription,
+    servicePaymentCount: service.count,
     grossRevenue,
     discounts,
     netRevenue,

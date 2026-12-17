@@ -1,4 +1,5 @@
 <script setup>
+import { PURCHASE_TABS } from '~/utils/navigation.js'
 import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, XMarkIcon, ClipboardDocumentIcon } from '@heroicons/vue/24/outline'
 import { sanitizeText } from '~/utils/sanitizeText.js'
 import { purchasePriceOf, purchaseUnitOf, purchaseStockMultiplier } from '~/utils/cableRoll.js'
@@ -286,6 +287,7 @@ async function remove(p) {
 
 <template>
   <div class="space-y-4">
+    <SectionTabs :tabs="PURCHASE_TABS" />
     <div class="flex items-center justify-between gap-2">
       <h1 class="text-xl font-bold">Pembelian Supplier</h1>
       <button class="btn-primary" @click="openAdd">

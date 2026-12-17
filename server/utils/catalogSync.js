@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { createError } from 'h3'
 import { useDb, schema } from '../db/index.js'
 import { getSettings } from './settings.js'
@@ -53,7 +53,11 @@ export async function getCatalogSyncNotice(db = useDb()) {
 }
 
 export async function saveCatalogSyncNotice(db, { source, summary, message, lastSyncedAt }) {
-  const rows = await db.select({ id: schema.appSettings.id }).from(schema.appSettings).limit(1)
+  const rows = await db
+    .select({ id: schema.appSettings.id })
+    .from(schema.appSettings)
+    .orderBy(asc(schema.appSettings.id))
+    .limit(1)
   const settings = rows[0]
   if (!settings) return
   await db

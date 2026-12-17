@@ -1,6 +1,6 @@
 <script setup>
 import { ChevronDownIcon } from '@heroicons/vue/24/outline'
-import { navigationForRole } from '~/utils/navigation.js'
+import { navigationForRole, navItemActive } from '~/utils/navigation.js'
 
 const props = defineProps({ query: { type: String, default: '' } })
 defineEmits(['navigate'])
@@ -14,20 +14,17 @@ const visibleGroups = computed(() => {
     .map((group) => ({
       ...group,
       items: group.items.filter(
-        (item) => !query || `${group.label} ${item.label}`.toLocaleLowerCase('id').includes(query)
+        (item) => !query || `${group.label} ${item.label} ${item.keywords || ''}`.toLocaleLowerCase('id').includes(query)
       )
     }))
     .filter((group) => group.items.length)
 })
 
-function isActive(to) {
-  if (to === '/') return route.path === '/'
-  return route.path === to || route.path.startsWith(`${to}/`)
+function groupHasActive(group) {
+  return group.items.some((item) => navItemActive(item, route.path))
 }
 
-function groupHasActive(group) {
-  return group.items.some((item) => isActive(item.to))
-}
+defineExpose({ firstMatch: () => visibleGroups.value[0]?.items[0] || null })
 
 const expanded = ref({})
 
@@ -57,10 +54,10 @@ function toggle(id) {
   expanded.value[id] = !expanded.value[id]
 }
 
-function linkClass(to) {
+function linkClass(item) {
   return [
     'app-nav-link flex items-center gap-2.5 pl-4 pr-3 py-2 text-sm border-l-2 transition-colors',
-    isActive(to)
+    navItemActive(item, route.path)
       ? 'app-nav-link--active !border-accent-500 !text-white bg-ink-800'
       : 'border-transparent text-ink-300 hover:text-white hover:bg-ink-800'
   ]
@@ -83,14 +80,14 @@ function linkClass(to) {
         />
       </button>
       <div v-show="query.trim() || expanded[group.id]" class="flex flex-col pb-1">
-        <NuxtLink v-for="item in group.items" :key="item.to" :to="item.to" :class="linkClass(item.to)" @click="$emit('navigate')">
+        <NuxtLink v-for="item in group.items" :key="item.to" :to="item.to" :class="linkClass(item)" @click="$emit('navigate')">
           <span class="relative shrink-0">
             <component :is="item.icon" class="w-5 h-5" />
             <span
-              v-if="item.to === '/catalog'"
+              v-if="item.syncDot"
               class="app-nav-sync-dot"
               :class="catalogSynced ? 'app-nav-sync-dot--ok' : 'app-nav-sync-dot--pending'"
-              :title="catalogSynced ? 'Katalog sudah di-sync' : 'Katalog belum di-sync'"
+              :title="catalogSynced ? 'Katalog supplier sudah di-sync' : 'Katalog supplier belum di-sync'"
             />
           </span>
           <span class="truncate flex-1">{{ item.label }}</span>

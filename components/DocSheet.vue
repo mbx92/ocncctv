@@ -10,7 +10,7 @@ const props = defineProps({
 const resmi = computed(() => props.mode === 'resmi')
 const contact = computed(() => [props.doc.business.address, props.doc.business.phone].filter(Boolean).join(' · '))
 const tableSections = computed(() =>
-  resmi.value && props.doc.kind !== 'invoice' ? [{ title: null, items: props.doc.rows }] : props.doc.sections
+  resmi.value && props.doc.kind !== 'invoice' && props.doc.kind !== 'notice' ? [{ title: null, items: props.doc.rows }] : props.doc.sections
 )
 const resmiTotals = computed(() => [...props.doc.totals, { ...props.doc.grand, strong: true }])
 </script>

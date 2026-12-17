@@ -150,7 +150,7 @@ const expenseCategoryBars = computed(() =>
         <div class="panel p-3">
           <div class="text-xs text-ink-500 uppercase font-semibold">Revenue bersih</div>
           <div class="font-mono text-lg sm:text-xl font-semibold text-teal-600">{{ formatIDR(summary?.netRevenue) }}</div>
-          <div class="text-xs text-ink-400">{{ formatNumber(summary?.unitsSold) }} unit · {{ summary?.orderCount }} transaksi</div>
+          <div class="text-xs text-ink-400">{{ formatNumber(summary?.unitsSold) }} unit · {{ summary?.orderCount }} transaksi<span v-if="summary?.servicePaymentCount"> · {{ summary.servicePaymentCount }} pembayaran sistem/langganan</span></div>
         </div>
         <div class="panel p-3">
           <div class="text-xs text-ink-500 uppercase font-semibold">Laba kotor</div>
@@ -190,6 +190,7 @@ const expenseCategoryBars = computed(() =>
                 tidak dikurangkan dari laba (belanja aset). Tetap memotong estimasi kas.
               </p>
               <p>Pengeluaran pribadi dari upah Pande juga tidak masuk biaya operasional, tapi tetap memotong kas.</p>
+              <p>Termin Proyek Sistem dan invoice Langganan diakui sebagai revenue pada tanggal dibayar, tanpa biaya material. Biaya proyek sistem dicatat lewat Pengeluaran.</p>
               <p>
                 Total kas keluar periode ini (perlengkapan + operasional + aset):
                 <span class="font-mono font-semibold text-ink-700">{{ formatIDR(summary?.totalCashOut) }}</span>
@@ -199,6 +200,20 @@ const expenseCategoryBars = computed(() =>
         </div>
         <table class="table-std">
           <tbody>
+            <template v-if="summary?.systemRevenue || summary?.subscriptionRevenue">
+              <tr>
+                <td class="pl-6 text-ink-500">Penjualan &amp; proyek CCTV</td>
+                <td class="num">{{ formatIDR(summary?.salesGrossRevenue) }}</td>
+              </tr>
+              <tr v-if="summary?.systemRevenue">
+                <td class="pl-6 text-ink-500">Termin Proyek Sistem</td>
+                <td class="num">{{ formatIDR(summary.systemRevenue) }}</td>
+              </tr>
+              <tr v-if="summary?.subscriptionRevenue">
+                <td class="pl-6 text-ink-500">Langganan</td>
+                <td class="num">{{ formatIDR(summary.subscriptionRevenue) }}</td>
+              </tr>
+            </template>
             <tr>
               <td>Revenue kotor</td>
               <td class="num">{{ formatIDR(summary?.grossRevenue) }}</td>

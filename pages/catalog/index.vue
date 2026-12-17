@@ -1,4 +1,5 @@
 <script setup>
+import { PURCHASE_TABS } from '~/utils/navigation.js'
 import { MagnifyingGlassIcon, ArrowPathIcon, ArrowDownTrayIcon } from '@heroicons/vue/24/outline'
 
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
@@ -137,6 +138,7 @@ watch(
 
 <template>
   <div class="space-y-3 sm:space-y-4">
+    <SectionTabs :tabs="PURCHASE_TABS" />
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
         <h1 class="text-xl font-bold">Katalog Supplier</h1>

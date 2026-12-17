@@ -1,4 +1,5 @@
 <script setup>
+import { STOCK_TABS } from '~/utils/navigation.js'
 import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, XMarkIcon, MagnifyingGlassIcon, PhotoIcon } from '@heroicons/vue/24/outline'
 
 const { data: items, refresh } = await useFetch('/api/packaging')
@@ -83,6 +84,7 @@ async function remove(p) {
 
 <template>
   <div class="space-y-4">
+    <SectionTabs :tabs="STOCK_TABS" />
     <div class="flex items-center justify-between gap-2">
       <div>
         <h1 class="text-xl font-bold">Produk</h1>

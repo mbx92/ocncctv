@@ -82,21 +82,24 @@ export function equipmentAssetTotal(machineRows) {
   }, 0)
 }
 
-export function capitalPosition({ capitalRows, salesRows, expenseRows, machineRows = [], unsoldDownPayments = 0 }) {
+export function capitalPosition({ capitalRows, salesRows, expenseRows, machineRows = [], unsoldDownPayments = 0, serviceRevenue = 0 }) {
   const owner = ownerCapital(capitalRows)
   const salesRevenue = salesInflow(salesRows, unsoldDownPayments)
   const receivable = salesReceivable(salesRows)
   const totalExpenses = totalCashOut(expenseRows)
   const equipmentAssets = equipmentAssetTotal(machineRows)
+  // Termin Proyek Sistem & Langganan yang sudah dibayar.
+  const serviceInflow = Math.max(Math.round(Number(serviceRevenue) || 0), 0)
   return {
     ...owner,
     salesRevenue,
     salesReceivable: receivable,
+    serviceRevenue: serviceInflow,
     totalExpenses,
     expensesByCategory: expensesByCategory(expenseRows),
     equipmentAssets,
     // Penarikan dari selisih pengeluaran pribadi sudah masuk pengeluaran,
     // jadi tidak dikurangi lagi dari estimasi kas.
-    estimatedCash: owner.netCapital + salesRevenue - totalExpenses + personalDrawWithdrawals(capitalRows)
+    estimatedCash: owner.netCapital + salesRevenue + serviceInflow - totalExpenses + personalDrawWithdrawals(capitalRows)
   }
 }

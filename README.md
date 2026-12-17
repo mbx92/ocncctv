@@ -4,7 +4,7 @@ Aplikasi internal untuk UMKM 3D printing: catat pengeluaran, hitung HPP produk o
 
 ## Stack
 
-- Nuxt 3 (JavaScript, tanpa TypeScript) — frontend + server routes (`server/api/`)
+- Nuxt 4 (JavaScript, tanpa TypeScript) — frontend + server routes (`server/api/`). Struktur folder lama di root (`pages/`, `components/`, …) tetap dipakai; Nuxt 4 mendeteksinya otomatis karena tidak ada folder `app/`. Butuh Node ≥ 22.22
 - PostgreSQL + Drizzle ORM (migrasi via `drizzle-kit`, bukan `db push`)
 - Tailwind CSS (tema "3D Factory": netral industrial + aksen safety-orange)
 - MinIO — penyimpanan file 3D produk; Three.js — preview model di browser

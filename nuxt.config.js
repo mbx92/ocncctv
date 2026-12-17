@@ -1,10 +1,18 @@
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
   devtools: { enabled: false },
+  experimental: {
+    // Nuxt 4 membuat data useFetch/useAsyncData shallowRef secara default.
+    // Banyak halaman mengubah isi data hasil fetch langsung, jadi pertahankan
+    // reaktivitas dalam (deep) seperti di Nuxt 3.
+    defaults: {
+      useAsyncData: { deep: true }
+    }
+  },
   // Proyek Flutter tablet tinggal di repo yang sama — jangan di-scan/watch Nuxt.
   ignore: ['tablet/**'],
   modules: ['@nuxtjs/tailwindcss', '@vite-pwa/nuxt'],
-  css: ['~/assets/css/main.css', '~/assets/css/networking.css'],
+  css: ['~/assets/css/main.css'],
   devServer: {
     host: '0.0.0.0',
     port: 3000
@@ -67,18 +75,19 @@ export default defineNuxtConfig({
   nitro: {
     experimental: {
       tasks: true
-    },
-    scheduledTasks: {
-      '0 0,7,13 * * *': ['reminders:dispatch']
     }
+    // Jadwal push pengingat diatur oleh server/plugins/reminders-schedule.js
+    // (07:00 WIB + berkala tiap 30 menit), bukan lewat nitro.scheduledTasks.
   },
   pwa: {
-    strategies: 'injectManifest',
-    srcDir: 'service-worker',
+    // @vite-pwa/nuxt v2: service worker sendiri yang meng-import workbox
+    // harus di-bundle lewat strategi buildSW (dulu injectManifest + srcDir).
+    strategies: 'buildSW',
     filename: 'sw.js',
     registerType: 'autoUpdate',
     injectRegister: 'auto',
-    injectManifest: {
+    buildSW: {
+      swSrc: 'service-worker/sw.js',
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
     },
     manifest: {

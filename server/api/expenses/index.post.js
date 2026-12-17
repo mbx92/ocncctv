@@ -26,7 +26,8 @@ export default defineEventHandler(async (event) => {
       description,
       amount: Math.round(Number(body.amount) || 0),
       relatedProductId,
-      technicianId: tech?.id || null
+      technicianId: tech?.id || null,
+      systemProjectId: Number(body.systemProjectId) > 0 ? Number(body.systemProjectId) : null
     })
     .returning()
   await setExpenseProducts(db, schema, rows[0].id, relatedProductId ? [relatedProductId] : [])

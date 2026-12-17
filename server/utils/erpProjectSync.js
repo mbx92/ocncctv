@@ -1,4 +1,4 @@
-import { eq, inArray } from 'drizzle-orm'
+import { asc, eq, inArray } from 'drizzle-orm'
 import { useDb, schema } from '../db/index.js'
 import { replaceProjectExtraLines } from './projectLines.js'
 import { replaceProjectTechnicianWages } from './projectWages.js'
@@ -248,7 +248,11 @@ export async function syncCompletedErpProjects({ baseUrl, apiKey, projectIds }) 
     wageRows += mapped.wages.length
   }
 
-  const settings = await db.select({ id: schema.appSettings.id }).from(schema.appSettings).limit(1)
+  const settings = await db
+    .select({ id: schema.appSettings.id })
+    .from(schema.appSettings)
+    .orderBy(asc(schema.appSettings.id))
+    .limit(1)
   if (settings[0]) {
     await db
       .update(schema.appSettings)

@@ -2,13 +2,22 @@
 import { UserIcon, Bars3Icon, XMarkIcon, ArrowRightStartOnRectangleIcon } from '@heroicons/vue/24/outline'
 import { roleLabel } from '~/utils/roles.js'
 
-const { theme } = useTheme()
 const authUser = useState('authUser')
 const isAdmin = computed(() => authUser.value?.role === 'admin')
 
 const drawerOpen = ref(false)
 const route = useRoute()
-watch(() => route.fullPath, () => (drawerOpen.value = false))
+const navQuery = ref('')
+const desktopNav = ref(null)
+const mobileNav = ref(null)
+watch(() => route.fullPath, () => {
+  drawerOpen.value = false
+  navQuery.value = ''
+})
+function openFirstMatch(nav) {
+  const item = nav?.firstMatch()
+  if (item) navigateTo(item.to)
+}
 watch(drawerOpen, (open) => {
   if (import.meta.client) document.body.style.overflow = open ? 'hidden' : ''
 })
@@ -24,8 +33,7 @@ async function logout() {
 </script>
 
 <template>
-  <NetworkingWorkspace v-if="theme === 'professional'"><slot /></NetworkingWorkspace>
-  <div v-else class="app-shell min-h-screen md:flex max-w-full">
+  <div class="app-shell min-h-screen md:flex max-w-full">
     <header
       class="app-topbar md:hidden sticky top-0 z-40 flex items-center gap-2 px-3 pt-safe min-h-topbar-safe bg-ink-900 text-ink-100 border-b border-ink-700"
     >
@@ -34,7 +42,11 @@ async function logout() {
       </button>
       <img src="/logo-mark.png" alt="" class="w-6 h-6 object-contain" />
       <span class="font-bold tracking-wide">OCN</span>
-      <span v-if="authUser" class="ml-auto text-xs text-ink-400 truncate max-w-[8rem]">{{ authUser.username }}</span>
+      <div v-if="authUser && authUser.role !== 'technician'" class="ml-auto flex items-center gap-1.5 app-topbar-actions">
+        <CatalogSyncBanner />
+        <RemindersBanner />
+      </div>
+      <span v-else-if="authUser" class="ml-auto text-xs text-ink-400 truncate max-w-[8rem]">{{ authUser.username }}</span>
     </header>
 
     <Teleport to="body">
@@ -48,8 +60,9 @@ async function logout() {
               <XMarkIcon class="w-5 h-5" />
             </button>
           </div>
+          <AppNavSearch v-model="navQuery" @enter="openFirstMatch(mobileNav)" />
           <div class="flex-1 overflow-y-auto scrollbar-sidebar">
-            <AppSidebarNav />
+            <AppSidebarNav ref="mobileNav" :query="navQuery" />
           </div>
           <div class="app-account border-t border-ink-700">
             <div v-if="authUser" class="flex items-center gap-3 px-4 py-3">
@@ -87,8 +100,9 @@ async function logout() {
         <span class="font-bold tracking-wide">OCN</span>
         <span class="text-[10px] uppercase tracking-widest text-ink-400 ml-auto">Workshop</span>
       </div>
+      <AppNavSearch v-model="navQuery" hotkey @enter="openFirstMatch(desktopNav)" />
       <div class="flex-1 overflow-y-auto min-h-0 scrollbar-sidebar">
-        <AppSidebarNav />
+        <AppSidebarNav ref="desktopNav" :query="navQuery" />
       </div>
       <div class="app-account shrink-0 bg-ink-900 border-t border-ink-700">
         <div v-if="authUser" class="flex items-center gap-2 px-3 py-3">

@@ -38,7 +38,11 @@ export default defineEventHandler(async (event) => {
       description,
       amount: Math.round(Number(body.amount) || 0),
       relatedProductId,
-      technicianId: tech?.id || null
+      technicianId: tech?.id || null,
+      // Klien lama tidak mengirim field ini — jangan dilepas tautannya.
+      systemProjectId: Object.prototype.hasOwnProperty.call(body, 'systemProjectId')
+        ? Number(body.systemProjectId) > 0 ? Number(body.systemProjectId) : null
+        : prev.systemProjectId
     })
     .where(eq(schema.expenses.id, id))
     .returning()

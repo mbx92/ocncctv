@@ -4,6 +4,7 @@ import { getSettings, presentSettings } from '../utils/settings.js'
 import { requireAdmin } from '../utils/rbac.js'
 import { logAudit } from '../utils/audit.js'
 import { clampShareTtlDays } from '../utils/invoice.js'
+import { SUBTOTAL_ROUNDING_OPTIONS } from '../../utils/systemQuote.js'
 
 export default defineEventHandler(async (event) => {
   requireAdmin(event)
@@ -35,6 +36,16 @@ export default defineEventHandler(async (event) => {
   // Tablet lama mengirim seluruh pengaturan tanpa receiptCity — jangan dikosongkan.
   if (Object.prototype.hasOwnProperty.call(body, 'receiptCity')) {
     patch.receiptCity = String(body.receiptCity || '').trim().slice(0, 80) || null
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'systemSubtotalRounding')) {
+    const r = Math.round(Number(body.systemSubtotalRounding))
+    patch.systemSubtotalRounding = SUBTOTAL_ROUNDING_OPTIONS.includes(r) ? r : 0
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'systemHoursPerDay')) {
+    patch.systemHoursPerDay = Math.min(Math.max(Math.round(Number(body.systemHoursPerDay)) || 8, 1), 24)
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'systemDefaultRoleId')) {
+    patch.systemDefaultRoleId = Number(body.systemDefaultRoleId) > 0 ? Math.round(Number(body.systemDefaultRoleId)) : null
   }
   if (Object.prototype.hasOwnProperty.call(body, 'erpSyncBaseUrl')) {
     patch.erpSyncBaseUrl = String(body.erpSyncBaseUrl || '').trim() || null

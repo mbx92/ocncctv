@@ -9,20 +9,30 @@ import {
   timestamp,
   uniqueIndex,
   index as pgIndex,
-  boolean
+  foreignKey,
+  boolean,
+  jsonb
 } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+
+// Catatan sinkron skema ↔ database:
+// Sebagian migrasi ditulis manual, jadi beberapa nama foreign key mengikuti nama
+// bawaan Postgres (`<tabel>_<kolom>_fkey`) atau terpotong 63 karakter. FK seperti
+// itu ditulis eksplisit dengan foreignKey({ name }) agar drizzle-kit tidak
+// menganggapnya berubah. Urutan nilai enum mengikuti urutan di database
+// (ALTER TYPE ... ADD VALUE selalu menambah di belakang).
 
 export const userRoleEnum = pgEnum('user_role', ['admin', 'staff', 'technician'])
 export const materialTypeEnum = pgEnum('material_type', ['filament', 'resin', 'part', 'consumable'])
 export const productStatusEnum = pgEnum('product_status', [
-  'draft',
   'rnd',
   'active',
   'discontinued',
+  'draft',
   'waiting',
-  'pending',
   'in_progress',
-  'done'
+  'done',
+  'pending'
 ])
 export const salesChannelEnum = pgEnum('sales_channel', [
   'tokopedia',
@@ -42,14 +52,14 @@ export const productionStatusEnum = pgEnum('production_status', [
   'cancelled'
 ])
 export const customOrderStatusEnum = pgEnum('custom_order_status', [
-  'draft',
-  'sent',
-  'deal',
-  'lost',
   'open',
   'ready',
   'delivered',
-  'cancelled'
+  'cancelled',
+  'draft',
+  'sent',
+  'deal',
+  'lost'
 ])
 export const customOrderLineTypeEnum = pgEnum('custom_order_line_type', [
   'catalog',
@@ -266,23 +276,34 @@ export const expenseCategories = pgTable('expense_categories', {
   createdAt: timestamp('created_at').notNull().defaultNow()
 })
 
-export const expenses = pgTable('expenses', {
-  id: serial('id').primaryKey(),
-  date: date('date').notNull(),
-  category: text('category')
-    .notNull()
-    .default('other')
-    .references(() => expenseCategories.key),
-  description: text('description').notNull(),
-  amount: integer('amount').notNull().default(0),
-  relatedProductId: integer('related_product_id').references(() => products.id, {
-    onDelete: 'set null'
-  }),
-  technicianId: integer('technician_id').references(() => technicians.id, {
-    onDelete: 'set null'
-  }),
-  createdAt: timestamp('created_at').notNull().defaultNow()
-})
+export const expenses = pgTable(
+  'expenses',
+  {
+    id: serial('id').primaryKey(),
+    date: date('date').notNull(),
+    category: text('category')
+      .notNull()
+      .default('other')
+      .references(() => expenseCategories.key),
+    description: text('description').notNull(),
+    amount: integer('amount').notNull().default(0),
+    relatedProductId: integer('related_product_id').references(() => products.id, {
+      onDelete: 'set null'
+    }),
+    technicianId: integer('technician_id').references(() => technicians.id, {
+      onDelete: 'set null'
+    }),
+    // Biaya Proyek Sistem (mis. server, lisensi, freelancer).
+    systemProjectId: integer('system_project_id').references(() => systemProjects.id, {
+      onDelete: 'set null'
+    }),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    technicianIdx: pgIndex('expenses_technician_id_idx').on(t.technicianId),
+    systemProjectIdx: pgIndex('expenses_system_project_id_idx').on(t.systemProjectId)
+  })
+)
 
 // Satu pengeluaran bisa terkait banyak produk (mis. beli PLA yang dipakai
 // beberapa recipe). related_product_id tetap diisi produk pertama agar
@@ -394,18 +415,38 @@ export const paymentReceipts = pgTable(
     id: serial('id').primaryKey(),
     number: text('number').notNull(),
     kind: text('kind').notNull(), // dp | settlement
-    productId: integer('product_id')
-      .notNull()
-      .references(() => products.id, { onDelete: 'cascade' }),
-    downPaymentId: integer('down_payment_id').references(() => projectDownPayments.id, { onDelete: 'set null' }),
-    saleId: integer('sale_id').references(() => sales.id, { onDelete: 'set null' }),
+    productId: integer('product_id').notNull(),
+    downPaymentId: integer('down_payment_id'),
+    saleId: integer('sale_id'),
     issuedAt: date('issued_at').notNull(),
     voidedAt: timestamp('voided_at'),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
     numberUniq: uniqueIndex('payment_receipts_number_uidx').on(t.number),
-    productIdx: pgIndex('payment_receipts_product_id_idx').on(t.productId)
+    productIdx: pgIndex('payment_receipts_product_id_idx').on(t.productId),
+    // Satu kwitansi aktif (belum dibatalkan) per DP dan per penjualan.
+    dpActiveUniq: uniqueIndex('payment_receipts_dp_active_uidx')
+      .on(t.downPaymentId)
+      .where(sql`${t.voidedAt} IS NULL AND ${t.downPaymentId} IS NOT NULL`),
+    saleActiveUniq: uniqueIndex('payment_receipts_sale_active_uidx')
+      .on(t.saleId)
+      .where(sql`${t.voidedAt} IS NULL AND ${t.saleId} IS NOT NULL`),
+    productFk: foreignKey({
+      name: 'payment_receipts_product_id_fkey',
+      columns: [t.productId],
+      foreignColumns: [products.id]
+    }).onDelete('cascade'),
+    downPaymentFk: foreignKey({
+      name: 'payment_receipts_down_payment_id_fkey',
+      columns: [t.downPaymentId],
+      foreignColumns: [projectDownPayments.id]
+    }).onDelete('set null'),
+    saleFk: foreignKey({
+      name: 'payment_receipts_sale_id_fkey',
+      columns: [t.saleId],
+      foreignColumns: [sales.id]
+    }).onDelete('set null')
   })
 )
 
@@ -413,16 +454,19 @@ export const receiptShareLinks = pgTable(
   'receipt_share_links',
   {
     id: serial('id').primaryKey(),
-    receiptId: integer('receipt_id')
-      .notNull()
-      .references(() => paymentReceipts.id, { onDelete: 'cascade' }),
+    receiptId: integer('receipt_id').notNull(),
     token: text('token').notNull(),
     expiresAt: timestamp('expires_at').notNull(),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
     tokenUniq: uniqueIndex('receipt_share_links_token_uidx').on(t.token),
-    receiptIdx: pgIndex('receipt_share_links_receipt_id_idx').on(t.receiptId)
+    receiptIdx: pgIndex('receipt_share_links_receipt_id_idx').on(t.receiptId),
+    receiptFk: foreignKey({
+      name: 'receipt_share_links_receipt_id_fkey',
+      columns: [t.receiptId],
+      foreignColumns: [paymentReceipts.id]
+    }).onDelete('cascade')
   })
 )
 
@@ -435,9 +479,7 @@ export const projectExtraLines = pgTable(
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
     lineType: customOrderLineTypeEnum('line_type').notNull().default('catalog'),
-    catalogItemId: integer('catalog_item_id').references(() => supplierCatalogItems.id, {
-      onDelete: 'set null'
-    }),
+    catalogItemId: integer('catalog_item_id'),
     serviceId: integer('service_id').references(() => services.id, { onDelete: 'set null' }),
     packagingId: integer('packaging_id').references(() => packaging.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
@@ -449,7 +491,13 @@ export const projectExtraLines = pgTable(
     sortOrder: integer('sort_order').notNull().default(0)
   },
   (t) => ({
-    productIdx: pgIndex('project_extra_lines_product_id_idx').on(t.productId)
+    productIdx: pgIndex('project_extra_lines_product_id_idx').on(t.productId),
+    // Nama terpotong 63 karakter oleh Postgres.
+    catalogItemFk: foreignKey({
+      name: 'project_extra_lines_catalog_item_id_supplier_catalog_items_id_f',
+      columns: [t.catalogItemId],
+      foreignColumns: [supplierCatalogItems.id]
+    }).onDelete('set null')
   })
 )
 
@@ -537,16 +585,20 @@ export const projectRabAdjustments = pgTable(
     productId: integer('product_id')
       .notNull()
       .references(() => products.id, { onDelete: 'cascade' }),
-    customOrderLineId: integer('custom_order_line_id')
-      .notNull()
-      .references(() => customOrderLines.id, { onDelete: 'cascade' }),
+    customOrderLineId: integer('custom_order_line_id').notNull(),
     quantity: real('quantity').notNull().default(0)
   },
   (t) => ({
     productLineUniq: uniqueIndex('project_rab_adjustments_product_line_uidx').on(
       t.productId,
       t.customOrderLineId
-    )
+    ),
+    // Nama terpotong 63 karakter oleh Postgres.
+    customOrderLineFk: foreignKey({
+      name: 'project_rab_adjustments_custom_order_line_id_custom_order_lines',
+      columns: [t.customOrderLineId],
+      foreignColumns: [customOrderLines.id]
+    }).onDelete('cascade')
   })
 )
 
@@ -667,7 +719,11 @@ export const appSettings = pgTable('app_settings', {
   vapidPublicKey: text('vapid_public_key'),
   vapidPrivateKey: text('vapid_private_key'),
   // Kota pada tanda tangan kwitansi (bawaan "Denpasar").
-  receiptCity: text('receipt_city')
+  receiptCity: text('receipt_city'),
+  // Proyek Sistem: peran bawaan untuk modul baru & pembulatan subtotal modul.
+  systemDefaultRoleId: integer('system_default_role_id'),
+  systemSubtotalRounding: integer('system_subtotal_rounding').notNull().default(0),
+  systemHoursPerDay: integer('system_hours_per_day').notNull().default(8)
 })
 
 export const pushSubscriptions = pgTable(
@@ -923,10 +979,461 @@ export const appReleases = pgTable(
     filename: text('filename').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
     sha256: text('sha256').notNull(),
-    uploadedBy: integer('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+    uploadedBy: integer('uploaded_by'),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
-    platformCodeIdx: pgIndex('app_releases_platform_code_idx').on(t.platform, t.versionCode)
+    platformCodeIdx: pgIndex('app_releases_platform_code_idx').on(t.platform, t.versionCode),
+    uploadedByFk: foreignKey({
+      name: 'app_releases_uploaded_by_fkey',
+      columns: [t.uploadedBy],
+      foreignColumns: [users.id]
+    }).onDelete('set null')
+  })
+)
+
+// ── Proyek Sistem (penjualan & pengembangan sistem/aplikasi) ───────────────
+// Tarif peran = harga jual per hari kerja; biaya internal opsional untuk
+// perkiraan margin (tidak pernah tampil di dokumen klien).
+export const systemProjectStageEnum = pgEnum('system_project_stage', [
+  'prospect',
+  'quote',
+  'deal',
+  'development',
+  'uat',
+  'handover',
+  'maintenance',
+  'lost',
+  'cancelled'
+])
+export const systemQuoteStatusEnum = pgEnum('system_quote_status', [
+  'draft',
+  'sent',
+  'approved',
+  'replaced',
+  'rejected'
+])
+export const recurringCycleEnum = pgEnum('recurring_cycle', ['monthly', 'yearly'])
+
+export const systemRoles = pgTable('system_roles', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description'),
+  dayRate: integer('day_rate').notNull().default(0),
+  dayCost: integer('day_cost'),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at').notNull().defaultNow()
+})
+
+export const systemModuleTemplates = pgTable('system_module_templates', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  category: text('category'),
+  description: text('description'),
+  createdAt: timestamp('created_at').notNull().defaultNow()
+})
+
+export const systemModuleTemplateRoles = pgTable(
+  'system_module_template_roles',
+  {
+    id: serial('id').primaryKey(),
+    templateId: integer('template_id')
+      .notNull()
+      .references(() => systemModuleTemplates.id, { onDelete: 'cascade' }),
+    roleId: integer('role_id')
+      .notNull()
+      .references(() => systemRoles.id, { onDelete: 'restrict' }),
+    days: real('days').notNull().default(1),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    templateIdx: pgIndex('system_module_template_roles_template_id_idx').on(t.templateId)
+  })
+)
+
+export const systemProjects = pgTable(
+  'system_projects',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    customerName: text('customer_name').notNull(),
+    customerContact: text('customer_contact'),
+    customerAddress: text('customer_address'),
+    picName: text('pic_name'),
+    kind: text('kind'),
+    description: text('description'),
+    stage: systemProjectStageEnum('stage').notNull().default('prospect'),
+    estimatedValue: integer('estimated_value'),
+    nextAction: text('next_action'),
+    nextActionDate: date('next_action_date'),
+    contractNumber: text('contract_number'),
+    startedAt: date('started_at'),
+    targetHandoverAt: date('target_handover_at'),
+    handoverAt: date('handover_at'),
+    team: text('team'),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (t) => ({
+    stageIdx: pgIndex('system_projects_stage_idx').on(t.stage)
+  })
+)
+
+export const systemQuotes = pgTable(
+  'system_quotes',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    number: text('number').notNull(),
+    version: integer('version').notNull().default(1),
+    status: systemQuoteStatusEnum('status').notNull().default('draft'),
+    validUntil: date('valid_until'),
+    recurringCycle: recurringCycleEnum('recurring_cycle').notNull().default('monthly'),
+    discount: integer('discount').notNull().default(0),
+    changeNote: text('change_note'),
+    terms: text('terms'),
+    sentAt: timestamp('sent_at'),
+    approvedAt: timestamp('approved_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_quotes_project_id_idx').on(t.projectId),
+    numberVersionUniq: uniqueIndex('system_quotes_number_version_uidx').on(t.number, t.version)
+  })
+)
+
+export const systemQuoteModules = pgTable(
+  'system_quote_modules',
+  {
+    id: serial('id').primaryKey(),
+    quoteId: integer('quote_id')
+      .notNull()
+      .references(() => systemQuotes.id, { onDelete: 'cascade' }),
+    templateId: integer('template_id').references(() => systemModuleTemplates.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    quoteIdx: pgIndex('system_quote_modules_quote_id_idx').on(t.quoteId)
+  })
+)
+
+// Tarif & biaya disalin dari peran saat ditambahkan: penawaran menyimpan
+// angkanya sendiri, perubahan di Pengaturan tidak mengubah penawaran lama.
+export const systemQuoteModuleRoles = pgTable(
+  'system_quote_module_roles',
+  {
+    id: serial('id').primaryKey(),
+    moduleId: integer('module_id')
+      .notNull()
+      .references(() => systemQuoteModules.id, { onDelete: 'cascade' }),
+    roleId: integer('role_id').references(() => systemRoles.id, { onDelete: 'set null' }),
+    roleName: text('role_name').notNull(),
+    days: real('days').notNull().default(1),
+    dayRate: integer('day_rate').notNull().default(0),
+    dayCost: integer('day_cost'),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    moduleIdx: pgIndex('system_quote_module_roles_module_id_idx').on(t.moduleId)
+  })
+)
+
+export const systemQuoteFixedItems = pgTable(
+  'system_quote_fixed_items',
+  {
+    id: serial('id').primaryKey(),
+    quoteId: integer('quote_id')
+      .notNull()
+      .references(() => systemQuotes.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    amount: integer('amount').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    quoteIdx: pgIndex('system_quote_fixed_items_quote_id_idx').on(t.quoteId)
+  })
+)
+
+export const systemQuoteRecurringItems = pgTable(
+  'system_quote_recurring_items',
+  {
+    id: serial('id').primaryKey(),
+    quoteId: integer('quote_id')
+      .notNull()
+      .references(() => systemQuotes.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    amount: integer('amount').notNull().default(0),
+    costAmount: integer('cost_amount'),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    quoteIdx: pgIndex('system_quote_recurring_items_quote_id_idx').on(t.quoteId)
+  })
+)
+
+export const systemQuoteTerms = pgTable(
+  'system_quote_terms',
+  {
+    id: serial('id').primaryKey(),
+    quoteId: integer('quote_id')
+      .notNull()
+      .references(() => systemQuotes.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    trigger: text('trigger'),
+    percent: real('percent').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    quoteIdx: pgIndex('system_quote_terms_quote_id_idx').on(t.quoteId)
+  })
+)
+
+// ---------- Proyek Sistem: pelaksanaan (tahap 2) ----------
+
+// Termin pembayaran proyek. Dibuat dari usulan termin penawaran yang disetujui
+// saat kontrak dibuat, atau dari change request yang disetujui.
+// Alur: planned → invoiced (nomor invoice) → paid (nomor kwitansi, urutan KWT bersama).
+export const systemProjectPayments = pgTable(
+  'system_project_payments',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    quoteId: integer('quote_id').references(() => systemQuotes.id, { onDelete: 'set null' }),
+    changeRequestId: integer('change_request_id'),
+    label: text('label').notNull(),
+    trigger: text('trigger'),
+    percent: real('percent'),
+    amount: integer('amount').notNull().default(0),
+    status: text('status').notNull().default('planned'),
+    dueDate: date('due_date'),
+    invoiceNumber: text('invoice_number'),
+    invoicedAt: date('invoiced_at'),
+    paidAt: date('paid_at'),
+    paidMethod: text('paid_method'),
+    receiptNumber: text('receipt_number'),
+    notes: text('notes'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_project_payments_project_id_idx').on(t.projectId),
+    invoiceUniq: uniqueIndex('system_project_payments_invoice_uidx').on(t.invoiceNumber),
+    receiptUniq: uniqueIndex('system_project_payments_receipt_uidx').on(t.receiptNumber)
+  })
+)
+
+// Perubahan lingkup setelah kontrak. Disetujui → tambah modul & termin.
+export const systemChangeRequests = pgTable(
+  'system_change_requests',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull().default(1),
+    title: text('title').notNull(),
+    description: text('description'),
+    days: real('days'),
+    amount: integer('amount').notNull().default(0),
+    status: text('status').notNull().default('proposed'),
+    requestedBy: text('requested_by'),
+    decidedAt: date('decided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_change_requests_project_id_idx').on(t.projectId)
+  })
+)
+
+// Modul yang dikerjakan (salinan dari penawaran disetujui + CR) dengan progres.
+export const systemProjectModules = pgTable(
+  'system_project_modules',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    changeRequestId: integer('change_request_id').references(() => systemChangeRequests.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    price: integer('price').notNull().default(0),
+    days: real('days').notNull().default(0),
+    progress: integer('progress').notNull().default(0),
+    assignee: text('assignee'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_project_modules_project_id_idx').on(t.projectId)
+  })
+)
+
+// Dokumen proyek: file (MinIO) atau tautan (Drive, Figma, repo…).
+export const systemProjectDocuments = pgTable(
+  'system_project_documents',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    kind: text('kind').notNull().default('other'),
+    url: text('url'),
+    filename: text('filename'),
+    objectKey: text('object_key'),
+    sizeBytes: integer('size_bytes'),
+    contentType: text('content_type'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_project_documents_project_id_idx').on(t.projectId)
+  })
+)
+
+// Tautan publik dokumen klien Proyek Sistem. kind: quote | invoice | receipt;
+// refId = id penawaran (quote) atau id termin (invoice/receipt).
+export const systemShareLinks = pgTable(
+  'system_share_links',
+  {
+    id: serial('id').primaryKey(),
+    kind: text('kind').notNull(),
+    refId: integer('ref_id').notNull(),
+    token: text('token').notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    tokenUniq: uniqueIndex('system_share_links_token_uidx').on(t.token),
+    refIdx: pgIndex('system_share_links_kind_ref_idx').on(t.kind, t.refId)
+  })
+)
+
+// ---------- Langganan (tahap 3) ----------
+
+// Biaya berulang setelah serah terima. Jatuh tempo = tanggal jangkar (BAST) tiap bulan/tahun.
+// periodsBilled = jumlah periode yang sudah dibuatkan invoice; periode berikutnya
+// jatuh tempo pada jangkar + periodsBilled × siklus.
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id').references(() => systemProjects.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    customerName: text('customer_name').notNull(),
+    customerContact: text('customer_contact'),
+    cycle: recurringCycleEnum('cycle').notNull().default('monthly'),
+    anchorDate: date('anchor_date').notNull(),
+    periodsBilled: integer('periods_billed').notNull().default(0),
+    status: text('status').notNull().default('active'),
+    endDate: date('end_date'),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('subscriptions_project_id_idx').on(t.projectId),
+    statusIdx: pgIndex('subscriptions_status_idx').on(t.status)
+  })
+)
+
+// Tarif saat ini (dipakai untuk periode berikutnya yang belum ditagih).
+export const subscriptionItems = pgTable(
+  'subscription_items',
+  {
+    id: serial('id').primaryKey(),
+    subscriptionId: integer('subscription_id')
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    amount: integer('amount').notNull().default(0),
+    costAmount: integer('cost_amount').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    subIdx: pgIndex('subscription_items_subscription_id_idx').on(t.subscriptionId)
+  })
+)
+
+// Riwayat & jadwal perubahan tarif (manual). scheduled → applied saat periode
+// effectiveFrom ditagih; invoice yang sudah terbit tidak berubah.
+export const subscriptionRateChanges = pgTable(
+  'subscription_rate_changes',
+  {
+    id: serial('id').primaryKey(),
+    subscriptionId: integer('subscription_id')
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: 'cascade' }),
+    effectiveFrom: date('effective_from').notNull(),
+    noticeDate: date('notice_date').notNull(),
+    oldAmount: integer('old_amount').notNull().default(0),
+    newAmount: integer('new_amount').notNull().default(0),
+    oldItems: jsonb('old_items').notNull(),
+    newItems: jsonb('new_items').notNull(),
+    reason: text('reason'),
+    status: text('status').notNull().default('scheduled'),
+    appliedAt: timestamp('applied_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    subIdx: pgIndex('subscription_rate_changes_subscription_id_idx').on(t.subscriptionId)
+  })
+)
+
+// Invoice langganan: satu per klien per tanggal jatuh tempo (gabungan beberapa langganan).
+export const subscriptionInvoices = pgTable(
+  'subscription_invoices',
+  {
+    id: serial('id').primaryKey(),
+    number: text('number').notNull(),
+    customerKey: text('customer_key').notNull(),
+    customerName: text('customer_name').notNull(),
+    issueDate: date('issue_date').notNull(),
+    dueDate: date('due_date').notNull(),
+    total: integer('total').notNull().default(0),
+    status: text('status').notNull().default('unpaid'),
+    paidAt: date('paid_at'),
+    paidMethod: text('paid_method'),
+    receiptNumber: text('receipt_number'),
+    voidedAt: timestamp('voided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    numberUniq: uniqueIndex('subscription_invoices_number_uidx').on(t.number),
+    receiptUniq: uniqueIndex('subscription_invoices_receipt_uidx').on(t.receiptNumber),
+    dueIdx: pgIndex('subscription_invoices_due_idx').on(t.dueDate),
+    customerDueIdx: pgIndex('subscription_invoices_customer_due_idx').on(t.customerKey, t.dueDate)
+  })
+)
+
+export const subscriptionInvoiceLines = pgTable(
+  'subscription_invoice_lines',
+  {
+    id: serial('id').primaryKey(),
+    invoiceId: integer('invoice_id')
+      .notNull()
+      .references(() => subscriptionInvoices.id, { onDelete: 'cascade' }),
+    subscriptionId: integer('subscription_id').references(() => subscriptions.id, { onDelete: 'set null' }),
+    periodIndex: integer('period_index').notNull(),
+    periodStart: date('period_start').notNull(),
+    periodEnd: date('period_end').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    amount: integer('amount').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    invoiceIdx: pgIndex('subscription_invoice_lines_invoice_id_idx').on(t.invoiceId),
+    subPeriodIdx: pgIndex('subscription_invoice_lines_sub_period_idx').on(t.subscriptionId, t.periodIndex)
   })
 )

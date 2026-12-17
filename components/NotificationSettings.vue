@@ -1,6 +1,7 @@
 <script setup>
 const {
   supported,
+  checked,
   granted,
   blocked,
   active,
@@ -97,7 +98,17 @@ const toggleDisabled = computed(() => busy.value || !supported.value || blocked.
         class="badge"
         :class="active ? 'bg-green-100 text-green-800' : blocked ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'"
       >
-        {{ active ? 'Izin aktif' : blocked ? 'Izin ditolak' : supported ? 'Belum diizinkan' : 'Tidak didukung' }}
+        {{
+          !checked
+            ? 'Memeriksa…'
+            : active
+              ? 'Izin aktif'
+              : blocked
+                ? 'Izin ditolak'
+                : supported
+                  ? 'Belum diizinkan'
+                  : 'Tidak didukung'
+        }}
       </span>
       <span v-if="items.length" class="text-xs text-ink-500 ml-2">{{ items.length }} pengingat hari ini</span>
     </div>

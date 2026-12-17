@@ -3,6 +3,8 @@ import { useDb, schema } from '../../db/index.js'
 import { loadSalesWithHpp, marginPercent } from '../../utils/salesAggregate.js'
 import { isOperatingExpenseCategory } from '../../utils/expensePl.js'
 import { monthKey } from '../../utils/dates.js'
+import { loadServiceRevenue } from '../../utils/serviceRevenue.js'
+import { serviceRevenueByMonth } from '../../../utils/serviceRevenue.js'
 
 // Tren N bulan terakhir (default 12): revenue bersih, biaya material (HPP),
 // biaya operasional (tanpa pembelian material/packaging), dan laba bersih per bulan.
@@ -32,7 +34,8 @@ export default defineEventHandler(async (event) => {
       netRevenue: 0,
       cogs: 0,
       operatingExpenses: 0,
-      materialPurchases: 0
+      materialPurchases: 0,
+      serviceRevenue: 0
     })
   }
 
@@ -44,6 +47,14 @@ export default defineEventHandler(async (event) => {
     b.grossRevenue += s.grossRevenue
     b.netRevenue += s.netRevenue
     b.cogs += s.totalHpp
+  }
+  // Termin Proyek Sistem & Langganan per bulan bayar (tanpa HPP).
+  for (const [key, sum] of serviceRevenueByMonth(await loadServiceRevenue(db, { dateFrom: startStr }))) {
+    const b = buckets.get(key)
+    if (!b) continue
+    b.serviceRevenue += sum.total
+    b.grossRevenue += sum.total
+    b.netRevenue += sum.total
   }
   for (const e of expenses) {
     const b = buckets.get(monthKey(e.date) || String(e.date).slice(0, 7))

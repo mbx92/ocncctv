@@ -11,12 +11,17 @@ const db = drizzle(pool, { schema })
 async function main() {
   console.log('Seeding database...')
 
-  await db.insert(schema.appSettings).values({
+  // Baris settings tunggal (id 1) — upsert supaya seed ulang tidak membuat baris ganda.
+  const settingsSeed = {
     electricityRatePerKwh: 1445,
     machineUsageHoursPerMonth: 100,
     defaultMarginPercent: 40,
     salePriceRounding: 500
-  })
+  }
+  await db
+    .insert(schema.appSettings)
+    .values({ id: 1, ...settingsSeed })
+    .onConflictDoUpdate({ target: schema.appSettings.id, set: settingsSeed })
 
   const [pla, plaPutih, petg, resin] = await db
     .insert(schema.materials)
