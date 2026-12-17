@@ -14,7 +14,8 @@ import {
   TruckIcon,
   ChartBarIcon,
   WalletIcon,
-  Cog6ToothIcon
+  Cog6ToothIcon,
+  CodeBracketSquareIcon
 } from '@heroicons/vue/24/outline'
 import { OPS_ROLES, USER_ROLES } from '~/utils/roles.js'
 
@@ -34,6 +35,7 @@ export const navigationGroups = [
       { to: '/rab', label: 'RAB', icon: ClipboardDocumentListIcon, roles: OPS_ROLES },
       { to: '/packages', label: 'Paket', icon: RectangleStackIcon, roles: OPS_ROLES },
       { to: '/projects', label: 'Proyek', technicianLabel: 'Proyek saya', icon: FolderIcon, roles: USER_ROLES },
+      { to: '/system-projects', label: 'Proyek Sistem', icon: CodeBracketSquareIcon, roles: OPS_ROLES },
       { to: '/wages', label: 'Upah', icon: BanknotesIcon, roles: ['technician'] },
       { to: '/sales', label: 'Penjualan', icon: ShoppingCartIcon, roles: OPS_ROLES }
     ]

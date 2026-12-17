@@ -713,7 +713,11 @@ export const appSettings = pgTable('app_settings', {
   vapidPublicKey: text('vapid_public_key'),
   vapidPrivateKey: text('vapid_private_key'),
   // Kota pada tanda tangan kwitansi (bawaan "Denpasar").
-  receiptCity: text('receipt_city')
+  receiptCity: text('receipt_city'),
+  // Proyek Sistem: peran bawaan untuk modul baru & pembulatan subtotal modul.
+  systemDefaultRoleId: integer('system_default_role_id'),
+  systemSubtotalRounding: integer('system_subtotal_rounding').notNull().default(0),
+  systemHoursPerDay: integer('system_hours_per_day').notNull().default(8)
 })
 
 export const pushSubscriptions = pgTable(
@@ -979,5 +983,209 @@ export const appReleases = pgTable(
       columns: [t.uploadedBy],
       foreignColumns: [users.id]
     }).onDelete('set null')
+  })
+)
+
+// ── Proyek Sistem (penjualan & pengembangan sistem/aplikasi) ───────────────
+// Tarif peran = harga jual per hari kerja; biaya internal opsional untuk
+// perkiraan margin (tidak pernah tampil di dokumen klien).
+export const systemProjectStageEnum = pgEnum('system_project_stage', [
+  'prospect',
+  'quote',
+  'deal',
+  'development',
+  'uat',
+  'handover',
+  'maintenance',
+  'lost',
+  'cancelled'
+])
+export const systemQuoteStatusEnum = pgEnum('system_quote_status', [
+  'draft',
+  'sent',
+  'approved',
+  'replaced',
+  'rejected'
+])
+export const recurringCycleEnum = pgEnum('recurring_cycle', ['monthly', 'yearly'])
+
+export const systemRoles = pgTable('system_roles', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  description: text('description'),
+  dayRate: integer('day_rate').notNull().default(0),
+  dayCost: integer('day_cost'),
+  active: boolean('active').notNull().default(true),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: timestamp('created_at').notNull().defaultNow()
+})
+
+export const systemModuleTemplates = pgTable('system_module_templates', {
+  id: serial('id').primaryKey(),
+  name: text('name').notNull(),
+  category: text('category'),
+  description: text('description'),
+  createdAt: timestamp('created_at').notNull().defaultNow()
+})
+
+export const systemModuleTemplateRoles = pgTable(
+  'system_module_template_roles',
+  {
+    id: serial('id').primaryKey(),
+    templateId: integer('template_id')
+      .notNull()
+      .references(() => systemModuleTemplates.id, { onDelete: 'cascade' }),
+    roleId: integer('role_id')
+      .notNull()
+      .references(() => systemRoles.id, { onDelete: 'restrict' }),
+    days: real('days').notNull().default(1),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    templateIdx: pgIndex('system_module_template_roles_template_id_idx').on(t.templateId)
+  })
+)
+
+export const systemProjects = pgTable(
+  'system_projects',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    customerName: text('customer_name').notNull(),
+    customerContact: text('customer_contact'),
+    customerAddress: text('customer_address'),
+    picName: text('pic_name'),
+    kind: text('kind'),
+    description: text('description'),
+    stage: systemProjectStageEnum('stage').notNull().default('prospect'),
+    estimatedValue: integer('estimated_value'),
+    nextAction: text('next_action'),
+    nextActionDate: date('next_action_date'),
+    contractNumber: text('contract_number'),
+    startedAt: date('started_at'),
+    targetHandoverAt: date('target_handover_at'),
+    handoverAt: date('handover_at'),
+    team: text('team'),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (t) => ({
+    stageIdx: pgIndex('system_projects_stage_idx').on(t.stage)
+  })
+)
+
+export const systemQuotes = pgTable(
+  'system_quotes',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    number: text('number').notNull(),
+    version: integer('version').notNull().default(1),
+    status: systemQuoteStatusEnum('status').notNull().default('draft'),
+    validUntil: date('valid_until'),
+    recurringCycle: recurringCycleEnum('recurring_cycle').notNull().default('monthly'),
+    discount: integer('discount').notNull().default(0),
+    changeNote: text('change_note'),
+    terms: text('terms'),
+    sentAt: timestamp('sent_at'),
+    approvedAt: timestamp('approved_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_quotes_project_id_idx').on(t.projectId),
+    numberVersionUniq: uniqueIndex('system_quotes_number_version_uidx').on(t.number, t.version)
+  })
+)
+
+export const systemQuoteModules = pgTable(
+  'system_quote_modules',
+  {
+    id: serial('id').primaryKey(),
+    quoteId: integer('quote_id')
+      .notNull()
+      .references(() => systemQuotes.id, { onDelete: 'cascade' }),
+    templateId: integer('template_id').references(() => systemModuleTemplates.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    quoteIdx: pgIndex('system_quote_modules_quote_id_idx').on(t.quoteId)
+  })
+)
+
+// Tarif & biaya disalin dari peran saat ditambahkan: penawaran menyimpan
+// angkanya sendiri, perubahan di Pengaturan tidak mengubah penawaran lama.
+export const systemQuoteModuleRoles = pgTable(
+  'system_quote_module_roles',
+  {
+    id: serial('id').primaryKey(),
+    moduleId: integer('module_id')
+      .notNull()
+      .references(() => systemQuoteModules.id, { onDelete: 'cascade' }),
+    roleId: integer('role_id').references(() => systemRoles.id, { onDelete: 'set null' }),
+    roleName: text('role_name').notNull(),
+    days: real('days').notNull().default(1),
+    dayRate: integer('day_rate').notNull().default(0),
+    dayCost: integer('day_cost'),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    moduleIdx: pgIndex('system_quote_module_roles_module_id_idx').on(t.moduleId)
+  })
+)
+
+export const systemQuoteFixedItems = pgTable(
+  'system_quote_fixed_items',
+  {
+    id: serial('id').primaryKey(),
+    quoteId: integer('quote_id')
+      .notNull()
+      .references(() => systemQuotes.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    amount: integer('amount').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    quoteIdx: pgIndex('system_quote_fixed_items_quote_id_idx').on(t.quoteId)
+  })
+)
+
+export const systemQuoteRecurringItems = pgTable(
+  'system_quote_recurring_items',
+  {
+    id: serial('id').primaryKey(),
+    quoteId: integer('quote_id')
+      .notNull()
+      .references(() => systemQuotes.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    amount: integer('amount').notNull().default(0),
+    costAmount: integer('cost_amount'),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    quoteIdx: pgIndex('system_quote_recurring_items_quote_id_idx').on(t.quoteId)
+  })
+)
+
+export const systemQuoteTerms = pgTable(
+  'system_quote_terms',
+  {
+    id: serial('id').primaryKey(),
+    quoteId: integer('quote_id')
+      .notNull()
+      .references(() => systemQuotes.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    trigger: text('trigger'),
+    percent: real('percent').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    quoteIdx: pgIndex('system_quote_terms_quote_id_idx').on(t.quoteId)
   })
 )

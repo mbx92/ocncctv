@@ -2,6 +2,7 @@
 import { CheckIcon, ArrowDownTrayIcon, ArrowPathIcon } from '@heroicons/vue/24/outline'
 import { suggestedSalePrice } from '~/utils/rab.js'
 import { QUOTE_OFFICIAL_DEFAULTS } from '~/utils/quoteOfficial.js'
+import { SUBTOTAL_ROUNDING_OPTIONS } from '~/utils/systemQuote.js'
 
 const quotePlaceholders = ['{{pekerjaan}}', '{{pelanggan}}', '{{perusahaan}}', '{{tipe}}', '{{nomor}}']
 
@@ -29,6 +30,8 @@ const form = ref({
   invoiceShareTtlDays: 7,
   defaultMarginPercent: 40,
   salePriceRounding: 500,
+  systemSubtotalRounding: 0,
+  systemHoursPerDay: 8,
   ...settings.value,
   ...officialFormFields(settings.value)
 })
@@ -459,6 +462,22 @@ async function confirmErpSync(projectIds) {
             <span class="font-mono font-semibold">{{ formatIDR(previewSale) }}</span>
           </div>
         </div>
+        <div class="border-t border-ink-100 pt-4 space-y-3">
+          <div class="text-sm font-semibold text-ink-800">Proyek Sistem</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="label">Pembulatan harga modul</label>
+              <select v-model.number="form.systemSubtotalRounding" class="input" :disabled="!isAdmin">
+                <option v-for="opt in SUBTOTAL_ROUNDING_OPTIONS" :key="opt" :value="opt">{{ opt ? `Ke atas ${formatIDR(opt)}` : 'Tidak dibulatkan' }}</option>
+              </select>
+            </div>
+            <div>
+              <label class="label">Jam kerja per hari</label>
+              <input v-model.number="form.systemHoursPerDay" type="number" min="1" max="24" class="input-num" :disabled="!isAdmin" />
+              <p class="text-xs text-ink-500 mt-1">Hanya informasi estimasi; harga dihitung per hari.</p>
+            </div>
+          </div>
+        </div>
       </template>
 
       <div v-if="isAdmin" class="flex items-center gap-3 pt-1">
@@ -466,6 +485,8 @@ async function confirmErpSync(projectIds) {
         <span v-if="savedMsg" class="text-sm text-green-600">{{ savedMsg }}</span>
       </div>
     </form>
+
+    <SystemRoleRates v-if="tab === 'hpp'" :editable="isAdmin" />
 
     <div v-if="tab === 'umum' && isAdmin" class="panel">
       <div class="panel-header">
