@@ -54,3 +54,27 @@ test('systemInvoiceDoc: termin lunas', () => {
   assert.equal(doc.rows[0].amount, '2.850.000')
   assert.match(doc.left.lines[0], /KWT\/2612\/0001 · DP ·/)
 })
+
+test('systemNextStep: termin ditagih yang telat paling atas', async () => {
+  const { systemNextStep } = await import('../../utils/systemExecution.js')
+  const payments = [
+    { label: 'DP', status: 'paid', amount: 10 },
+    { label: 'Termin 2', status: 'invoiced', amount: 40, dueDate: '2026-12-14' },
+    { label: 'Pelunasan', status: 'planned', amount: 30 }
+  ]
+  const s = systemNextStep({ stage: 'development', nextAction: 'Rapat', payments }, '2026-12-17')
+  assert.equal(s.title, 'Termin 2')
+  assert.equal(s.tone, 'red')
+  assert.equal(s.sub, 'Telat 3 hari')
+  const soon = systemNextStep({ stage: 'development', payments: [{ ...payments[1], dueDate: '2026-12-19' }] }, '2026-12-17')
+  assert.equal(soon.tone, 'amber')
+})
+
+test('systemNextStep: langkah manual, langganan, termin rencana, tutup', async () => {
+  const { systemNextStep } = await import('../../utils/systemExecution.js')
+  assert.equal(systemNextStep({ stage: 'quote', nextAction: 'Follow up', nextActionDate: '2026-12-10' }, '2026-12-17').tone, 'red')
+  assert.equal(systemNextStep({ stage: 'maintenance', subscription: { nextDueDate: '2027-01-20' } }, '2026-12-17').title, 'Tagihan langganan')
+  assert.equal(systemNextStep({ stage: 'deal', payments: [{ label: 'DP', status: 'planned', trigger: 'Tanda tangan kontrak' }] }, '2026-12-17').title, 'DP')
+  assert.equal(systemNextStep({ stage: 'lost', nextAction: 'x' }, '2026-12-17'), null)
+  assert.equal(systemNextStep({ stage: 'prospect' }, '2026-12-17'), null)
+})

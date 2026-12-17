@@ -67,3 +67,39 @@ export function systemPaymentSummary(payments, contractValue = 0) {
     paidPercent: contractValue > 0 ? Math.round((paid / contractValue) * 100) : 0
   }
 }
+
+function dayDiff(from, to) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
+}
+
+// "Langkah berikutnya" di daftar Proyek Sistem: tagihan termin yang belum
+// dibayar paling penting, lalu tagihan langganan (maintenance), lalu langkah
+// manual, lalu termin rencana berikutnya. tone: red | amber | ink.
+export function systemNextStep({ stage, nextAction, nextActionDate, payments = [], subscription = null }, today) {
+  if (['lost', 'cancelled'].includes(stage)) return null
+  const invoiced = payments
+    .filter((p) => p.status === 'invoiced')
+    .sort((a, b) => String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')))[0]
+  if (invoiced) {
+    const late = invoiced.dueDate ? dayDiff(invoiced.dueDate, today) : null
+    if (late != null && late > 0) {
+      return { title: invoiced.label, sub: `Telat ${late} hari`, amount: invoiced.amount, tone: 'red' }
+    }
+    return {
+      title: invoiced.label,
+      sub: invoiced.dueDate ? (late === 0 ? 'Ditagih · jatuh tempo hari ini' : `Ditagih · jatuh tempo ${invoiced.dueDate}`) : 'Ditagih',
+      dueDate: invoiced.dueDate || null,
+      tone: late != null && late >= -3 ? 'amber' : 'ink'
+    }
+  }
+  if (nextAction || nextActionDate) {
+    const late = nextActionDate ? dayDiff(nextActionDate, today) : null
+    return { title: nextAction || 'Tindak lanjut', dueDate: nextActionDate || null, tone: late != null && late > 0 ? 'red' : 'ink' }
+  }
+  if (subscription?.nextDueDate) {
+    return { title: 'Tagihan langganan', dueDate: subscription.nextDueDate, sub: 'invoice terbit H-7', tone: 'ink' }
+  }
+  const planned = payments.find((p) => p.status === 'planned')
+  if (planned) return { title: planned.label, sub: planned.trigger || 'Rencana', tone: 'ink' }
+  return null
+}

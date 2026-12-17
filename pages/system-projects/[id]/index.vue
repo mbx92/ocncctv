@@ -1,12 +1,9 @@
 <script setup>
 import {
-  ArrowLeftIcon, PencilSquareIcon, TrashIcon, PlusIcon, DocumentDuplicateIcon,
-  ChevronRightIcon, CheckIcon, XMarkIcon, ArrowRightIcon, ShareIcon, DocumentCheckIcon, ArrowPathRoundedSquareIcon
+  PencilSquareIcon, TrashIcon, CheckIcon, XMarkIcon, ArrowRightIcon, DocumentCheckIcon,
+  EllipsisHorizontalIcon, ShareIcon, DocumentTextIcon, ArrowUturnLeftIcon, PlusIcon
 } from '@heroicons/vue/24/outline'
-import {
-  SYSTEM_PROJECT_STAGES, systemStageLabel, systemStageBadge,
-  systemQuoteStatusLabel, systemQuoteStatusBadge
-} from '~/utils/systemQuote.js'
+import { SYSTEM_PROJECT_STAGES, systemStageLabel, systemStageBadge, systemQuoteStatusLabel, systemQuoteStatusBadge } from '~/utils/systemQuote.js'
 
 const route = useRoute()
 const id = computed(() => route.params.id)
@@ -19,11 +16,6 @@ const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const stageIndex = computed(() => SYSTEM_PROJECT_STAGES.findIndex((s) => s.value === project.value?.stage))
 const isClosed = computed(() => ['lost', 'cancelled'].includes(project.value?.stage))
 const nextStage = computed(() => (stageIndex.value >= 0 ? SYSTEM_PROJECT_STAGES[stageIndex.value + 1] : null))
-
-const activeQuote = computed(() => {
-  const qs = project.value?.quotes || []
-  return qs.find((q) => q.status === 'approved') || qs.find((q) => q.status !== 'replaced') || null
-})
 
 async function setStage(stage, message) {
   if (message && !(await useConfirm().confirm(message))) return
@@ -91,17 +83,34 @@ const tabs = computed(() => {
   return [
     { id: 'ringkasan', label: 'Ringkasan' },
     { id: 'penawaran', label: 'Penawaran', count: project.value?.quotes?.length },
-    { id: 'modul', label: 'Modul & progres', count: ex?.modules.length },
-    { id: 'termin', label: 'Termin & tagihan', count: ex?.payments.length },
-    { id: 'cr', label: 'Change request', count: ex?.changeRequests.length },
+    { id: 'lingkup', label: 'Ruang lingkup', count: (ex?.modules.length || 0) + (ex?.changeRequests.length || 0) },
+    { id: 'termin', label: 'Termin & invoice', count: ex?.payments.length },
+    { id: 'langganan', label: 'Langganan', count: project.value?.subscriptions?.length },
     { id: 'biaya', label: 'Biaya', count: ex?.expenses.length },
     { id: 'dokumen', label: 'Dokumen', count: ex?.documents.length }
   ]
 })
+const LEGACY_TABS = { modul: 'lingkup', cr: 'lingkup' }
 const tab = computed({
-  get: () => (tabs.value.some((t) => t.id === route.query.tab) ? route.query.tab : 'ringkasan'),
-  set: (v) => router.replace({ query: { ...route.query, tab: v } })
+  get: () => {
+    const q = LEGACY_TABS[route.query.tab] || route.query.tab
+    return tabs.value.some((t) => t.id === q) ? q : 'ringkasan'
+  },
+  set: (v) => router.replace({ query: { ...route.query, tab: v, aksi: undefined } })
 })
+// Pindah tab, opsional dengan aksi (mis. pay-12) yang dibuka komponen tab.
+function go(id, aksi) {
+  router.replace({ query: { ...route.query, tab: id, aksi: aksi || undefined } })
+  if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+const showAside = computed(() => tab.value !== 'dokumen')
+
+// ---------- Menu lainnya ----------
+const { open: moreOpen, trigger: moreTrigger, panel: morePanel, panelStyle: morePanelStyle, toggle: toggleMore, close: closeMore } = useAnchoredPanel()
+function moreAction(fn) {
+  closeMore()
+  fn()
+}
 
 // ---------- Kontrak ----------
 const exec = computed(() => project.value?.execution)
@@ -163,142 +172,156 @@ function shareQuote(q, mode = 'share') {
   return share(`/api/system-quotes/${q.id}/share`, { title: `Penawaran ${q.number}`, mode })
 }
 
-const info = computed(() => {
+// Aksi utama di header, sesuai tahap & status kontrak.
+const primary = computed(() => {
+  const p = project.value
+  if (!p) return null
+  if (isClosed.value) return { label: 'Buka kembali', icon: ArrowUturnLeftIcon, run: () => setStage('prospect', 'Buka kembali proyek sebagai prospek?') }
+  if (needsContract.value) return { label: 'Buat kontrak', icon: DocumentCheckIcon, run: openContract }
+  if (!p.quotes.length) return { label: 'Penawaran baru', icon: PlusIcon, run: () => createQuote() }
+  if (needsHandover.value && ['uat', 'handover'].includes(p.stage)) return { label: 'Catat BAST', icon: DocumentCheckIcon, run: openHandover }
+  if (nextStage.value && !(p.stage === 'handover' && !p.handoverAt)) {
+    return { label: `Lanjut ke ${nextStage.value.label}`, icon: ArrowRightIcon, run: () => setStage(nextStage.value.value) }
+  }
+  return null
+})
+
+const metaLine = computed(() => {
   const p = project.value || {}
   return [
-    ['Klien', p.customerName],
-    ['Kontak', p.customerContact],
-    ['Alamat', p.customerAddress],
-    ['Jenis sistem', p.kind],
-    ['PIC internal', p.picName],
-    ['Tim', p.team],
-    ['No. kontrak', p.contractNumber],
-    ['Mulai', p.startedAt && formatDate(p.startedAt)],
-    ['Target serah terima', p.targetHandoverAt && formatDate(p.targetHandoverAt)],
-    ['Serah terima (BAST)', p.handoverAt && formatDate(p.handoverAt)]
-  ].filter(([, v]) => v)
+    p.customerName,
+    p.picName && `PIC ${p.picName}`,
+    p.contractNumber && `Kontrak ${p.contractNumber}`,
+    p.startedAt && `Mulai ${formatDate(p.startedAt)}`,
+    p.handoverAt ? `BAST ${formatDate(p.handoverAt)}` : p.targetHandoverAt && `Target serah terima ${formatDate(p.targetHandoverAt)}`
+  ].filter(Boolean)
 })
+
+const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) => q.status === 'approved') || null)
 </script>
 
 <template>
   <div v-if="project" class="space-y-4">
-    <NuxtLink to="/system-projects" class="text-sm text-ink-500 hover:text-ink-800 inline-flex items-center gap-1">
-      <ArrowLeftIcon class="w-4 h-4" />Proyek Sistem
-    </NuxtLink>
+    <nav class="text-xs text-ink-500 flex items-center gap-1.5 min-w-0">
+      <NuxtLink to="/system-projects" class="hover:text-ink-800">Proyek Sistem</NuxtLink>
+      <span>/</span>
+      <span class="truncate text-ink-700">{{ project.name }}</span>
+    </nav>
 
-    <div class="flex items-start justify-between gap-3 flex-wrap">
-      <div class="min-w-0">
+    <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+      <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-xl font-bold">{{ project.name }}</h1>
+          <h1 class="text-xl sm:text-2xl font-bold">{{ project.name }}</h1>
           <span class="badge" :class="systemStageBadge(project.stage)">{{ systemStageLabel(project.stage) }}</span>
         </div>
-        <p class="text-sm text-ink-500">{{ project.customerName }}<span v-if="project.kind"> · {{ project.kind }}</span></p>
+        <p class="text-sm text-ink-500 mt-0.5">
+          <template v-for="(m, i) in metaLine" :key="i"><span v-if="i" class="mx-1.5 text-ink-300">·</span>{{ m }}</template>
+          <span v-if="project.kind" class="mx-1.5 text-ink-300">·</span>{{ project.kind }}
+        </p>
       </div>
-      <div class="flex gap-2 flex-wrap">
-        <button type="button" class="btn-secondary" @click="openEdit"><PencilSquareIcon class="w-4 h-4" />Ubah</button>
-        <button v-if="isAdmin" type="button" class="btn-secondary text-red-600" @click="removeProject"><TrashIcon class="w-4 h-4" /></button>
+      <div class="flex gap-2 flex-wrap lg:flex-nowrap lg:shrink-0">
+        <button v-if="approvedQuoteRow" type="button" class="btn-secondary" :disabled="shareBusy" title="Bagikan penawaran disetujui ke klien" @click="shareQuote(approvedQuoteRow)">
+          <ShareIcon class="w-4 h-4" /><span class="hidden sm:inline">Bagikan</span>
+        </button>
+        <button type="button" class="btn-secondary" @click="openEdit"><PencilSquareIcon class="w-4 h-4" /><span class="hidden sm:inline">Ubah</span></button>
+        <div ref="moreTrigger" class="relative">
+          <button type="button" class="btn-secondary !px-2.5" aria-label="Lainnya" :aria-expanded="moreOpen" @click.stop="toggleMore">
+            <EllipsisHorizontalIcon class="w-4 h-4" />
+          </button>
+          <Teleport to="body">
+            <div v-if="moreOpen" ref="morePanel" class="panel p-1 shadow-lg w-52" :style="morePanelStyle" @click.stop>
+              <template v-if="!isClosed">
+                <button v-if="['prospect', 'quote'].includes(project.stage)" type="button" class="w-full text-left px-3 py-2 text-sm rounded hover:bg-ink-50" @click="moreAction(() => setStage('lost', 'Tandai proyek kalah / tidak jadi?'))">Tandai kalah</button>
+                <button type="button" class="w-full text-left px-3 py-2 text-sm rounded hover:bg-ink-50" @click="moreAction(() => setStage('cancelled', 'Batalkan proyek ini?'))">Batalkan proyek</button>
+              </template>
+              <button v-if="isAdmin" type="button" class="w-full text-left px-3 py-2 text-sm rounded text-red-600 hover:bg-red-50 inline-flex items-center gap-2" @click="moreAction(removeProject)">
+                <TrashIcon class="w-4 h-4" />Hapus proyek
+              </button>
+              <p v-if="isClosed && !isAdmin" class="px-3 py-2 text-xs text-ink-500">Tidak ada aksi lain.</p>
+            </div>
+          </Teleport>
+        </div>
+        <button v-if="primary" type="button" class="btn-primary" @click="primary.run()">
+          <component :is="primary.icon" class="w-4 h-4" />{{ primary.label }}
+        </button>
       </div>
     </div>
 
-    <!-- Stepper tahap dengan panah -->
-    <div class="panel p-3 overflow-x-auto">
-      <div class="flex items-center min-w-max">
+    <!-- Tahap bernomor dengan panah (HP: ringkas) -->
+    <div class="panel p-3 sm:hidden">
+      <div class="flex gap-1">
+        <span
+          v-for="(s, i) in SYSTEM_PROJECT_STAGES"
+          :key="s.value"
+          class="h-1.5 flex-1 rounded-full"
+          :class="isClosed ? 'bg-red-200' : i < stageIndex ? 'bg-teal-600' : i === stageIndex ? 'bg-accent-600' : 'bg-ink-200'"
+        />
+      </div>
+      <div class="mt-2 flex items-center justify-between gap-2 text-sm">
+        <span v-if="isClosed" class="text-red-700">Proyek {{ systemStageLabel(project.stage).toLowerCase() }}</span>
+        <span v-else>Tahap {{ stageIndex + 1 }}/{{ SYSTEM_PROJECT_STAGES.length }} · <b>{{ systemStageLabel(project.stage) }}</b></span>
+        <span v-if="nextStage && !isClosed" class="text-xs text-ink-500">berikutnya {{ nextStage.label }}</span>
+      </div>
+    </div>
+    <div class="panel px-3 py-3 overflow-x-auto hidden sm:block">
+      <div v-if="isClosed" class="mb-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+        Proyek ditandai <b>{{ systemStageLabel(project.stage) }}</b>. Buka kembali kalau klien melanjutkan.
+      </div>
+      <ol class="grid items-center min-w-[720px]" style="grid-template-columns: repeat(6, minmax(0, 1fr) auto) minmax(0, 1fr)" :class="isClosed ? 'opacity-60' : ''">
         <template v-for="(s, i) in SYSTEM_PROJECT_STAGES" :key="s.value">
-          <button
-            type="button"
-            class="flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition"
-            :class="[
-              i < stageIndex ? 'bg-teal-50 border-teal-200 text-teal-700' : '',
-              i === stageIndex ? 'bg-ink-900 border-ink-900 text-white' : '',
-              i > stageIndex || isClosed ? 'bg-white border-ink-200 text-ink-500 hover:border-ink-400' : ''
-            ]"
-            :title="`Pindah ke ${s.label}`"
-            @click="i !== stageIndex && setStage(s.value, `Pindahkan proyek ke tahap ${s.label}?`)"
-          >
-            <span
-              class="w-5 h-5 rounded-full grid place-items-center text-[10px]"
-              :class="i < stageIndex && !isClosed ? 'bg-teal-600 text-white' : i === stageIndex ? 'bg-white text-ink-900' : 'bg-ink-100'"
+          <li>
+            <button
+              type="button"
+              class="w-full flex flex-col items-center gap-1 px-1 py-1 rounded-md hover:bg-ink-50 disabled:hover:bg-transparent"
+              :disabled="i === stageIndex || isClosed"
+              :title="i === stageIndex ? s.label : `Pindah ke ${s.label}`"
+              @click="setStage(s.value, `Pindahkan proyek ke tahap ${s.label}?`)"
             >
-              <CheckIcon v-if="i < stageIndex && !isClosed" class="w-3 h-3" />
-              <template v-else>{{ i + 1 }}</template>
-            </span>
-            {{ s.label }}
-          </button>
-          <ChevronRightIcon v-if="i < SYSTEM_PROJECT_STAGES.length - 1" class="w-4 h-4 mx-1 shrink-0" :class="i < stageIndex ? 'text-teal-500' : 'text-ink-300'" />
+              <span
+                class="w-7 h-7 rounded-full grid place-items-center text-xs font-semibold border-2"
+                :class="i < stageIndex ? 'bg-teal-600 border-teal-600 text-white' : i === stageIndex ? 'bg-accent-600 border-accent-600 text-white' : 'bg-white border-ink-300 text-ink-500'"
+              >
+                <CheckIcon v-if="i < stageIndex" class="w-3.5 h-3.5" />
+                <template v-else>{{ i + 1 }}</template>
+              </span>
+              <span class="text-xs sm:text-sm whitespace-nowrap" :class="i === stageIndex ? 'font-semibold text-ink-900' : i < stageIndex ? 'text-ink-800' : 'text-ink-500'">{{ s.label }}</span>
+            </button>
+          </li>
+          <li v-if="i < SYSTEM_PROJECT_STAGES.length - 1" aria-hidden="true" class="flex justify-center px-1">
+            <ArrowRightIcon class="w-4 h-4" :class="i < stageIndex ? 'text-teal-600' : 'text-ink-300'" />
+          </li>
         </template>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-ink-100">
-        <template v-if="!isClosed">
-          <button v-if="nextStage" type="button" class="btn-primary" @click="setStage(nextStage.value)">
-            Lanjut ke {{ nextStage.label }}<ArrowRightIcon class="w-4 h-4" />
-          </button>
-          <button v-if="['prospect', 'quote'].includes(project.stage)" type="button" class="btn-secondary" @click="setStage('lost', 'Tandai proyek kalah / tidak jadi?')">Kalah</button>
-          <button type="button" class="btn-secondary" @click="setStage('cancelled', 'Batalkan proyek ini?')">Batal</button>
-        </template>
-        <button v-else type="button" class="btn-secondary" @click="setStage('prospect', 'Buka kembali proyek sebagai prospek?')">Buka kembali</button>
-        <span v-if="project.nextAction" class="text-sm text-ink-600 ml-auto">
-          Berikutnya: <b>{{ project.nextAction }}</b><span v-if="project.nextActionDate"> · {{ formatDate(project.nextActionDate) }}</span>
-        </span>
-      </div>
+      </ol>
     </div>
 
-    <div v-if="needsContract" class="panel p-3 flex flex-wrap items-center justify-between gap-3 bg-teal-50 border-teal-200">
-      <div class="text-sm text-teal-800">
-        <b>{{ exec.approvedQuote.number }} v{{ exec.approvedQuote.version }}</b> sudah disetujui. Buat kontrak untuk menyalin termin pembayaran & modul pengerjaan.
-      </div>
-      <button type="button" class="btn-primary" @click="openContract"><DocumentCheckIcon class="w-4 h-4" />Buat kontrak</button>
-    </div>
-
-    <div v-if="needsHandover" class="panel p-3 flex flex-wrap items-center justify-between gap-3 bg-emerald-50 border-emerald-200">
-      <div class="text-sm text-emerald-800">
-        Sudah siap diserahkan? Catat <b>BAST</b> — proyek pindah ke Pemeliharaan<span v-if="recurringTotal"> dan langganan {{ formatIDR(recurringTotal) }}/{{ recurringCycleWord }} mulai ditagih mengikuti tanggal BAST</span>.
-      </div>
-      <button type="button" class="btn-primary" @click="openHandover"><DocumentCheckIcon class="w-4 h-4" />Catat BAST</button>
-    </div>
-    <div v-if="project.subscriptions?.length" class="panel p-3 flex flex-wrap items-center gap-2 text-sm">
-      <ArrowPathRoundedSquareIcon class="w-4 h-4 text-teal-600" />
-      <span class="text-ink-600">Langganan:</span>
-      <NuxtLink v-for="s in project.subscriptions" :key="s.id" :to="`/subscriptions/${s.id}`" class="text-accent-700 hover:underline font-medium">
-        {{ s.name }}
-      </NuxtLink>
-    </div>
-
-    <div class="flex gap-1 overflow-x-auto border-b border-ink-200 -mb-1">
+    <div class="flex gap-1 overflow-x-auto border-b border-ink-200">
       <button
         v-for="t in tabs"
         :key="t.id"
         type="button"
         class="px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px"
-        :class="tab === t.id ? 'border-accent-600 text-accent-700 font-medium' : 'border-transparent text-ink-500 hover:text-ink-800'"
+        :class="tab === t.id ? 'border-accent-600 text-accent-700 font-semibold' : 'border-transparent text-ink-500 hover:text-ink-800'"
         @click="tab = t.id"
       >
-        {{ t.label }}<span v-if="t.count" class="ml-1 text-xs text-ink-400">{{ t.count }}</span>
+        {{ t.label }}<span v-if="t.count" class="ml-1 text-xs text-ink-400">({{ t.count }})</span>
       </button>
     </div>
 
-    <SystemProjectModules v-if="tab === 'modul'" :project="project" @changed="refresh" />
-    <SystemProjectPayments v-else-if="tab === 'termin'" :project="project" @changed="refresh" />
-    <SystemProjectChangeRequests v-else-if="tab === 'cr'" :project="project" @changed="refresh" />
-    <SystemProjectCosts v-else-if="tab === 'biaya'" :project="project" @changed="refresh" />
-    <SystemProjectDocuments v-else-if="tab === 'dokumen'" :project="project" @changed="refresh" />
+    <div class="grid grid-cols-1 gap-4 items-start" :class="showAside ? 'lg:grid-cols-[minmax(0,1fr)_340px]' : ''">
+      <div class="min-w-0 space-y-4">
+        <SystemProjectOverview
+          v-if="tab === 'ringkasan'"
+          :project="project"
+          :creating="creating"
+          @go="go"
+          @contract="openContract"
+          @handover="openHandover"
+          @edit="openEdit"
+          @create-quote="createQuote"
+          @share-quote="shareQuote"
+        />
 
-    <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-      <div class="lg:col-span-2 space-y-4">
-        <div v-if="tab === 'ringkasan' && exec?.contractCreated" class="grid grid-cols-2 gap-3">
-          <button type="button" class="panel p-3 text-left hover:border-ink-400" @click="tab = 'modul'">
-            <div class="text-xs text-ink-500">Progres pengerjaan</div>
-            <div class="text-lg font-bold font-mono tabular-nums">{{ exec.summary.progress }}%</div>
-            <div class="h-1.5 rounded-full bg-ink-100 mt-1 overflow-hidden"><div class="h-full bg-teal-500" :style="{ width: `${exec.summary.progress}%` }" /></div>
-          </button>
-          <button type="button" class="panel p-3 text-left hover:border-ink-400" @click="tab = 'termin'">
-            <div class="text-xs text-ink-500">Pembayaran</div>
-            <div class="text-lg font-bold font-mono tabular-nums">{{ formatIDR(exec.summary.paid) }}</div>
-            <div class="text-xs" :class="exec.summary.overdue ? 'text-red-600' : 'text-ink-400'">
-              {{ exec.summary.paidPercent }}% · sisa {{ formatIDR(exec.summary.remaining) }}<span v-if="exec.summary.overdue"> · ada yang lewat jatuh tempo</span>
-            </div>
-          </button>
-        </div>
-        <div v-if="tab === 'penawaran' || !exec?.contractCreated" class="panel">
+        <div v-else-if="tab === 'penawaran'" class="panel">
           <div class="panel-header">
             <span class="panel-title">Penawaran</span>
             <button type="button" class="btn-secondary" :disabled="creating" @click="createQuote()">
@@ -334,7 +357,7 @@ const info = computed(() => {
                         <ShareIcon class="w-3.5 h-3.5" />
                       </button>
                       <button v-if="q.status !== 'replaced'" type="button" class="btn-action" :disabled="creating" title="Buat versi baru dari penawaran ini" @click="createQuote(q.id)">
-                        <DocumentDuplicateIcon class="w-3.5 h-3.5" />Versi baru
+                        <DocumentTextIcon class="w-3.5 h-3.5" />Versi baru
                       </button>
                     </div>
                   </td>
@@ -347,40 +370,19 @@ const info = computed(() => {
           </div>
         </div>
 
-        <div v-if="tab === 'ringkasan' && (project.description || project.notes)" class="panel p-4 space-y-3 text-sm">
-          <div v-if="project.description">
-            <div class="text-xs font-semibold text-ink-500 uppercase tracking-wide mb-1">Kebutuhan</div>
-            <p class="whitespace-pre-line">{{ project.description }}</p>
-          </div>
-          <div v-if="project.notes">
-            <div class="text-xs font-semibold text-ink-500 uppercase tracking-wide mb-1">Catatan internal</div>
-            <p class="whitespace-pre-line text-ink-600">{{ project.notes }}</p>
-          </div>
-        </div>
+        <template v-else-if="tab === 'lingkup'">
+          <SystemProjectModules :project="project" @changed="refresh" />
+          <SystemProjectChangeRequests :project="project" @changed="refresh" />
+        </template>
+        <SystemProjectPayments v-else-if="tab === 'termin'" :project="project" @changed="refresh" />
+        <SystemProjectSubscription v-else-if="tab === 'langganan'" :project="project" @handover="openHandover" />
+        <SystemProjectCosts v-else-if="tab === 'biaya'" :project="project" @changed="refresh" />
+        <SystemProjectDocuments v-else-if="tab === 'dokumen'" :project="project" @changed="refresh" />
       </div>
 
-      <div class="space-y-4">
-        <div class="panel p-4 space-y-1">
-          <div class="text-xs text-ink-500">{{ exec?.contractCreated ? 'Nilai kontrak' : 'Nilai proyek' }}</div>
-          <div class="text-2xl font-bold font-mono tabular-nums">{{ formatIDR(exec?.contractCreated ? exec.summary.contractValue : activeQuote?.total ?? project.estimatedValue ?? 0) }}</div>
-          <div v-if="activeQuote" class="text-xs text-ink-500">
-            {{ activeQuote.number }} v{{ activeQuote.version }} · {{ systemQuoteStatusLabel(activeQuote.status) }}
-          </div>
-          <div v-else-if="project.estimatedValue" class="text-xs text-ink-500">Perkiraan awal</div>
-          <div v-if="activeQuote?.recurringTotal" class="text-sm pt-2">
-            + <span class="num">{{ formatIDR(activeQuote.recurringTotal) }}</span> / {{ activeQuote.recurringCycle === 'yearly' ? 'tahun' : 'bulan' }} pemeliharaan
-          </div>
-        </div>
-        <div class="panel">
-          <div class="panel-header"><span class="panel-title">Info proyek</span></div>
-          <dl class="p-4 space-y-2 text-sm">
-            <div v-for="[label, value] in info" :key="label" class="flex justify-between gap-3">
-              <dt class="text-ink-500 shrink-0">{{ label }}</dt>
-              <dd class="text-right">{{ value }}</dd>
-            </div>
-          </dl>
-        </div>
-      </div>
+      <aside v-if="showAside" class="lg:sticky lg:top-4">
+        <SystemProjectAside :project="project" @go="go" @handover="openHandover" />
+      </aside>
     </div>
 
     <AppModal v-if="contractForm" title="Buat kontrak" @close="contractForm = null">

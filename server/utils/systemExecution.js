@@ -130,16 +130,18 @@ export async function loadExecution(db, projectId, rounding = 0) {
     approvedQuoteFor(db, projectId)
   ])
   let quoteTotals = null
+  let recurringItems = []
   if (approved) {
     const children = (await loadQuoteChildren(db, [approved.id])).get(approved.id)
     quoteTotals = systemQuoteTotals({ ...approved, ...children }, { rounding })
+    recurringItems = children.recurringItems.map((r) => ({ name: r.name, description: r.description, amount: r.amount, costAmount: r.costAmount || 0 }))
   }
   const approvedCrTotal = changeRequests.filter((c) => ['approved', 'done'].includes(c.status)).reduce((s, c) => s + c.amount, 0)
   const contractValue = (quoteTotals?.total || 0) + approvedCrTotal
   const expenseTotal = expenses.reduce((s, e) => s + (e.amount || 0), 0)
   return {
     approvedQuote: approved
-      ? { id: approved.id, number: approved.number, version: approved.version, recurringCycle: approved.recurringCycle }
+      ? { id: approved.id, number: approved.number, version: approved.version, recurringCycle: approved.recurringCycle, recurringItems }
       : null,
     contractCreated: payments.some((p) => p.quoteId),
     payments,
@@ -156,6 +158,7 @@ export async function loadExecution(db, projectId, rounding = 0) {
       expenseTotal,
       grossProfit: contractValue - expenseTotal,
       recurringTotal: quoteTotals?.recurringTotal || 0,
+      recurringCost: quoteTotals?.recurringCost || 0,
       progress: systemProgress(modules)
     }
   }
