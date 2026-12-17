@@ -100,17 +100,17 @@ function isOverdue(date) {
     <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Pipeline (prospek & penawaran)</div>
-        <div class="text-lg font-bold num">{{ formatIDR(kpis.pipelineValue) }}</div>
+        <div class="text-lg font-bold font-mono tabular-nums">{{ formatIDR(kpis.pipelineValue) }}</div>
         <div class="text-xs text-ink-400">{{ kpis.pipelineCount }} proyek</div>
       </div>
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Sedang dikerjakan</div>
-        <div class="text-lg font-bold num">{{ formatIDR(kpis.runningValue) }}</div>
+        <div class="text-lg font-bold font-mono tabular-nums">{{ formatIDR(kpis.runningValue) }}</div>
         <div class="text-xs text-ink-400">{{ kpis.runningCount }} proyek (deal, pengembangan, UAT)</div>
       </div>
       <div class="panel p-3 col-span-2 lg:col-span-1">
         <div class="text-xs text-ink-500">Pendapatan berulang / bulan</div>
-        <div class="text-lg font-bold num">{{ formatIDR(kpis.monthlyRecurring) }}</div>
+        <div class="text-lg font-bold font-mono tabular-nums">{{ formatIDR(kpis.monthlyRecurring) }}</div>
         <div class="text-xs text-ink-400">{{ kpis.maintCount }} sistem dalam pemeliharaan</div>
       </div>
     </div>

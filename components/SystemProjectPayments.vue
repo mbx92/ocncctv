@@ -87,22 +87,22 @@ function shareDoc(p, kind, mode = 'share') {
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Nilai kontrak</div>
-        <div class="font-bold num">{{ formatIDR(exec.summary.contractValue) }}</div>
+        <div class="font-bold font-mono tabular-nums">{{ formatIDR(exec.summary.contractValue) }}</div>
         <div v-if="exec.summary.approvedCrTotal" class="text-xs text-ink-400">termasuk CR {{ formatIDR(exec.summary.approvedCrTotal) }}</div>
       </div>
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Sudah dibayar</div>
-        <div class="font-bold num text-emerald-700">{{ formatIDR(exec.summary.paid) }}</div>
+        <div class="font-bold font-mono tabular-nums text-emerald-700">{{ formatIDR(exec.summary.paid) }}</div>
         <div class="text-xs text-ink-400">{{ exec.summary.paidPercent }}% dari kontrak</div>
       </div>
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Ditagihkan, belum dibayar</div>
-        <div class="font-bold num" :class="exec.summary.overdue ? 'text-red-600' : 'text-amber-700'">{{ formatIDR(exec.summary.invoicedOutstanding) }}</div>
+        <div class="font-bold font-mono tabular-nums" :class="exec.summary.overdue ? 'text-red-600' : 'text-amber-700'">{{ formatIDR(exec.summary.invoicedOutstanding) }}</div>
         <div v-if="exec.summary.overdue" class="text-xs text-red-600">{{ formatIDR(exec.summary.overdue) }} lewat jatuh tempo</div>
       </div>
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Sisa kontrak</div>
-        <div class="font-bold num">{{ formatIDR(exec.summary.remaining) }}</div>
+        <div class="font-bold font-mono tabular-nums">{{ formatIDR(exec.summary.remaining) }}</div>
         <div v-if="exec.summary.unscheduled" class="text-xs text-amber-700">{{ formatIDR(exec.summary.unscheduled) }} belum masuk termin</div>
       </div>
     </div>

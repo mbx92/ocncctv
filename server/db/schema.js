@@ -10,7 +10,8 @@ import {
   uniqueIndex,
   index as pgIndex,
   foreignKey,
-  boolean
+  boolean,
+  jsonb
 } from 'drizzle-orm/pg-core'
 import { sql } from 'drizzle-orm'
 
@@ -1314,5 +1315,125 @@ export const systemShareLinks = pgTable(
   (t) => ({
     tokenUniq: uniqueIndex('system_share_links_token_uidx').on(t.token),
     refIdx: pgIndex('system_share_links_kind_ref_idx').on(t.kind, t.refId)
+  })
+)
+
+// ---------- Langganan (tahap 3) ----------
+
+// Biaya berulang setelah serah terima. Jatuh tempo = tanggal jangkar (BAST) tiap bulan/tahun.
+// periodsBilled = jumlah periode yang sudah dibuatkan invoice; periode berikutnya
+// jatuh tempo pada jangkar + periodsBilled × siklus.
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id').references(() => systemProjects.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    customerName: text('customer_name').notNull(),
+    customerContact: text('customer_contact'),
+    cycle: recurringCycleEnum('cycle').notNull().default('monthly'),
+    anchorDate: date('anchor_date').notNull(),
+    periodsBilled: integer('periods_billed').notNull().default(0),
+    status: text('status').notNull().default('active'),
+    endDate: date('end_date'),
+    notes: text('notes'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('subscriptions_project_id_idx').on(t.projectId),
+    statusIdx: pgIndex('subscriptions_status_idx').on(t.status)
+  })
+)
+
+// Tarif saat ini (dipakai untuk periode berikutnya yang belum ditagih).
+export const subscriptionItems = pgTable(
+  'subscription_items',
+  {
+    id: serial('id').primaryKey(),
+    subscriptionId: integer('subscription_id')
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    amount: integer('amount').notNull().default(0),
+    costAmount: integer('cost_amount').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    subIdx: pgIndex('subscription_items_subscription_id_idx').on(t.subscriptionId)
+  })
+)
+
+// Riwayat & jadwal perubahan tarif (manual). scheduled → applied saat periode
+// effectiveFrom ditagih; invoice yang sudah terbit tidak berubah.
+export const subscriptionRateChanges = pgTable(
+  'subscription_rate_changes',
+  {
+    id: serial('id').primaryKey(),
+    subscriptionId: integer('subscription_id')
+      .notNull()
+      .references(() => subscriptions.id, { onDelete: 'cascade' }),
+    effectiveFrom: date('effective_from').notNull(),
+    noticeDate: date('notice_date').notNull(),
+    oldAmount: integer('old_amount').notNull().default(0),
+    newAmount: integer('new_amount').notNull().default(0),
+    oldItems: jsonb('old_items').notNull(),
+    newItems: jsonb('new_items').notNull(),
+    reason: text('reason'),
+    status: text('status').notNull().default('scheduled'),
+    appliedAt: timestamp('applied_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    subIdx: pgIndex('subscription_rate_changes_subscription_id_idx').on(t.subscriptionId)
+  })
+)
+
+// Invoice langganan: satu per klien per tanggal jatuh tempo (gabungan beberapa langganan).
+export const subscriptionInvoices = pgTable(
+  'subscription_invoices',
+  {
+    id: serial('id').primaryKey(),
+    number: text('number').notNull(),
+    customerKey: text('customer_key').notNull(),
+    customerName: text('customer_name').notNull(),
+    issueDate: date('issue_date').notNull(),
+    dueDate: date('due_date').notNull(),
+    total: integer('total').notNull().default(0),
+    status: text('status').notNull().default('unpaid'),
+    paidAt: date('paid_at'),
+    paidMethod: text('paid_method'),
+    receiptNumber: text('receipt_number'),
+    voidedAt: timestamp('voided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    numberUniq: uniqueIndex('subscription_invoices_number_uidx').on(t.number),
+    receiptUniq: uniqueIndex('subscription_invoices_receipt_uidx').on(t.receiptNumber),
+    dueIdx: pgIndex('subscription_invoices_due_idx').on(t.dueDate),
+    customerDueIdx: pgIndex('subscription_invoices_customer_due_idx').on(t.customerKey, t.dueDate)
+  })
+)
+
+export const subscriptionInvoiceLines = pgTable(
+  'subscription_invoice_lines',
+  {
+    id: serial('id').primaryKey(),
+    invoiceId: integer('invoice_id')
+      .notNull()
+      .references(() => subscriptionInvoices.id, { onDelete: 'cascade' }),
+    subscriptionId: integer('subscription_id').references(() => subscriptions.id, { onDelete: 'set null' }),
+    periodIndex: integer('period_index').notNull(),
+    periodStart: date('period_start').notNull(),
+    periodEnd: date('period_end').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    amount: integer('amount').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (t) => ({
+    invoiceIdx: pgIndex('subscription_invoice_lines_invoice_id_idx').on(t.invoiceId),
+    subPeriodIdx: pgIndex('subscription_invoice_lines_sub_period_idx').on(t.subscriptionId, t.periodIndex)
   })
 )

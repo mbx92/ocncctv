@@ -429,7 +429,7 @@ export async function renderResmiPdf(doc) {
   newPage(true)
   y = resmiTableHead(p, f, y)
 
-  const sections = doc.kind === 'invoice' ? doc.sections : [{ title: null, items: doc.rows }]
+  const sections = doc.kind === 'invoice' || doc.kind === 'notice' ? doc.sections : [{ title: null, items: doc.rows }]
   for (const section of sections) {
     if (section.title) {
       if (y + 22 + 32 > BOTTOM) {

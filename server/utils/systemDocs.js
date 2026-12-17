@@ -119,3 +119,100 @@ export function systemInvoiceDoc(p) {
   }
   return doc
 }
+
+// ---------- Langganan ----------
+
+const cycleWord = (c) => (c === 'yearly' ? 'tahun' : 'bulan')
+
+// payload: subInvoicePayload — sections per langganan & periode.
+export function subscriptionInvoiceDoc(p) {
+  const sections = (p.sections || []).map((s) => ({
+    title: `${s.subscription || 'Langganan'} · ${formatDocDate(s.periodStart, true)} – ${formatDocDate(s.periodEnd, true)}`,
+    items: s.items.map((it) => ({ name: it.name, lineType: 'service', quantity: 1, unit: 'periode', unitPrice: it.amount, amount: it.amount }))
+  }))
+  const names = [...new Set((p.sections || []).map((s) => s.subscription).filter(Boolean))]
+  const doc = invoiceDoc({
+    invoiceNumber: p.invoiceNumber,
+    date: p.date,
+    dueDate: p.dueDate,
+    paidAt: p.paidAt,
+    paymentStatus: p.paid ? 'paid' : 'unpaid',
+    paymentMethodLabel: p.paid ? p.methodLabel : null,
+    customerName: p.customerName,
+    title: names.join(', ') || 'Layanan berlangganan',
+    sections,
+    subtotal: p.total,
+    total: p.total,
+    receipts: p.paid && p.receiptNumber ? [{ number: p.receiptNumber, kind: 'settlement', date: p.paidAt, amount: p.total }] : [],
+    official: p.official,
+    city: p.city,
+    business: p.business
+  })
+  doc.project = { label: 'LAYANAN', value: names.join(', ') || 'Layanan berlangganan' }
+  if (p.paid && p.receiptNumber) {
+    doc.left = { title: 'KWITANSI TERKAIT', lines: [`${p.receiptNumber} · ${formatDocDate(p.paidAt, true)} · ${rp(p.total)}`] }
+  } else if (!p.paid) {
+    doc.left = { title: 'PEMBAYARAN', lines: [`Mohon dibayar paling lambat ${formatDocDate(p.dueDate)}.`, 'Tagihan dibayar di muka untuk periode yang tercantum.'] }
+  }
+  return doc
+}
+
+// payload: noticePayload — surat pemberitahuan perubahan tarif.
+export function rateNoticeDoc(n) {
+  const per = cycleWord(n.cycle)
+  let no = 0
+  const base = quoteDoc({
+    quoteNumber: n.number,
+    date: n.date,
+    customerName: n.customerName,
+    title: n.subscriptionName,
+    items: [],
+    total: n.newAmount,
+    official: n.official,
+    city: n.city,
+    business: n.business
+  })
+  const oldRows = (n.oldItems || []).map((it) => docLine(it.name, it.amount, per, null, ++no))
+  const newRows = (n.newItems || []).map((it) => docLine(it.name, it.amount, per, null, ++no))
+  const sections = [
+    { title: `Tarif saat ini (sampai sebelum ${formatDocDate(n.effectiveFrom, true)})`, items: oldRows },
+    { title: `Tarif baru (mulai ${formatDocDate(n.effectiveFrom, true)})`, items: newRows }
+  ]
+  const diff = n.newAmount - n.oldAmount
+  const lines = [
+    `Tarif baru berlaku mulai tagihan periode ${formatDocDate(n.effectiveFrom)}.`,
+    'Tagihan yang sudah terbit sebelum tanggal tersebut tidak berubah.',
+    ...(n.reason ? [`Alasan: ${n.reason}`] : [])
+  ]
+  return {
+    ...base,
+    kind: 'notice',
+    signInRingkas: true,
+    grand: { label: `Tarif baru / ${per}`, value: rp(n.newAmount) },
+    bandWord: 'PEMBERITAHUAN',
+    kindLabel: 'PERUBAHAN TARIF',
+    sections,
+    rows: [...oldRows, ...newRows],
+    totals: [
+      { label: `Tarif saat ini / ${per}`, value: formatDocIDR(n.oldAmount) },
+      { label: 'Perubahan', value: `${diff >= 0 ? '+' : '−'} ${formatDocIDR(Math.abs(diff))}` }
+    ],
+    box: { ...base.box, label: `TARIF BARU / ${per.toUpperCase()}` },
+    project: { label: 'LAYANAN', value: n.subscriptionName },
+    right: { label: 'BERLAKU MULAI', value: formatDocDate(n.effectiveFrom, true) },
+    badge: null,
+    left: { title: 'KETERANGAN', lines },
+    official: {
+      ...base.official,
+      title: 'PEMBERITAHUAN PERUBAHAN TARIF',
+      subtitle: n.subscriptionName,
+      intro: `Bersama ini kami sampaikan penyesuaian tarif layanan berlangganan per ${per} dengan rincian sebagai berikut:`,
+      terms: lines
+    },
+    meta: [
+      { label: 'Nomor', value: n.number },
+      { label: 'Tanggal', value: formatDocDate(n.date) },
+      { label: 'Berlaku', value: formatDocDate(n.effectiveFrom) }
+    ]
+  }
+}

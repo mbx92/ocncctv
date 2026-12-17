@@ -15,7 +15,8 @@ import {
   ChartBarIcon,
   WalletIcon,
   Cog6ToothIcon,
-  CodeBracketSquareIcon
+  CodeBracketSquareIcon,
+  ArrowPathRoundedSquareIcon
 } from '@heroicons/vue/24/outline'
 import { OPS_ROLES, USER_ROLES } from '~/utils/roles.js'
 
@@ -56,6 +57,7 @@ export const navigationGroups = [
     id: 'keuangan',
     label: 'Keuangan',
     items: [
+      { to: '/subscriptions', label: 'Langganan', icon: ArrowPathRoundedSquareIcon, roles: OPS_ROLES },
       { to: '/expenses', label: 'Pengeluaran', icon: BanknotesIcon, roles: OPS_ROLES },
       { to: '/capital', label: 'Modal Usaha', icon: WalletIcon, roles: OPS_ROLES },
       { to: '/reports', label: 'Laporan', icon: ChartBarIcon, roles: OPS_ROLES }

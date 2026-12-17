@@ -1,7 +1,7 @@
 <script setup>
 import {
   ArrowLeftIcon, PencilSquareIcon, TrashIcon, PlusIcon, DocumentDuplicateIcon,
-  ChevronRightIcon, CheckIcon, XMarkIcon, ArrowRightIcon, ShareIcon, DocumentCheckIcon
+  ChevronRightIcon, CheckIcon, XMarkIcon, ArrowRightIcon, ShareIcon, DocumentCheckIcon, ArrowPathRoundedSquareIcon
 } from '@heroicons/vue/24/outline'
 import {
   SYSTEM_PROJECT_STAGES, systemStageLabel, systemStageBadge,
@@ -130,6 +130,33 @@ async function saveContract() {
   }
 }
 
+// ---------- Serah terima (BAST) → Langganan ----------
+const needsHandover = computed(() => exec.value?.contractCreated && !project.value?.handoverAt && !isClosed.value)
+const recurringTotal = computed(() => exec.value?.summary?.recurringTotal || 0)
+const recurringCycleWord = computed(() => (exec.value?.approvedQuote?.recurringCycle === 'yearly' ? 'tahun' : 'bulan'))
+const handoverForm = ref(null)
+function openHandover() {
+  const today = new Date().toISOString().slice(0, 10)
+  handoverForm.value = { handoverAt: today, anchorDate: today, createSubscription: recurringTotal.value > 0, anchorTouched: false }
+}
+watch(() => handoverForm.value?.handoverAt, (v) => {
+  if (handoverForm.value && !handoverForm.value.anchorTouched) handoverForm.value.anchorDate = v
+})
+async function saveHandover() {
+  saving.value = true
+  try {
+    const { anchorTouched: _a, ...body } = handoverForm.value
+    const r = await $fetch(`/api/system-projects/${id.value}/handover`, { method: 'POST', body })
+    handoverForm.value = null
+    await refresh()
+    useToast().success(r.subscription ? 'BAST dicatat. Langganan pemeliharaan dibuat.' : 'BAST dicatat.')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal mencatat BAST')
+  } finally {
+    saving.value = false
+  }
+}
+
 // ---------- Bagikan penawaran ----------
 const { busy: shareBusy, share } = useSystemShare()
 function shareQuote(q, mode = 'share') {
@@ -222,6 +249,20 @@ const info = computed(() => {
       <button type="button" class="btn-primary" @click="openContract"><DocumentCheckIcon class="w-4 h-4" />Buat kontrak</button>
     </div>
 
+    <div v-if="needsHandover" class="panel p-3 flex flex-wrap items-center justify-between gap-3 bg-emerald-50 border-emerald-200">
+      <div class="text-sm text-emerald-800">
+        Sudah siap diserahkan? Catat <b>BAST</b> — proyek pindah ke Pemeliharaan<span v-if="recurringTotal"> dan langganan {{ formatIDR(recurringTotal) }}/{{ recurringCycleWord }} mulai ditagih mengikuti tanggal BAST</span>.
+      </div>
+      <button type="button" class="btn-primary" @click="openHandover"><DocumentCheckIcon class="w-4 h-4" />Catat BAST</button>
+    </div>
+    <div v-if="project.subscriptions?.length" class="panel p-3 flex flex-wrap items-center gap-2 text-sm">
+      <ArrowPathRoundedSquareIcon class="w-4 h-4 text-teal-600" />
+      <span class="text-ink-600">Langganan:</span>
+      <NuxtLink v-for="s in project.subscriptions" :key="s.id" :to="`/subscriptions/${s.id}`" class="text-accent-700 hover:underline font-medium">
+        {{ s.name }}
+      </NuxtLink>
+    </div>
+
     <div class="flex gap-1 overflow-x-auto border-b border-ink-200 -mb-1">
       <button
         v-for="t in tabs"
@@ -246,12 +287,12 @@ const info = computed(() => {
         <div v-if="tab === 'ringkasan' && exec?.contractCreated" class="grid grid-cols-2 gap-3">
           <button type="button" class="panel p-3 text-left hover:border-ink-400" @click="tab = 'modul'">
             <div class="text-xs text-ink-500">Progres pengerjaan</div>
-            <div class="text-lg font-bold num">{{ exec.summary.progress }}%</div>
+            <div class="text-lg font-bold font-mono tabular-nums">{{ exec.summary.progress }}%</div>
             <div class="h-1.5 rounded-full bg-ink-100 mt-1 overflow-hidden"><div class="h-full bg-teal-500" :style="{ width: `${exec.summary.progress}%` }" /></div>
           </button>
           <button type="button" class="panel p-3 text-left hover:border-ink-400" @click="tab = 'termin'">
             <div class="text-xs text-ink-500">Pembayaran</div>
-            <div class="text-lg font-bold num">{{ formatIDR(exec.summary.paid) }}</div>
+            <div class="text-lg font-bold font-mono tabular-nums">{{ formatIDR(exec.summary.paid) }}</div>
             <div class="text-xs" :class="exec.summary.overdue ? 'text-red-600' : 'text-ink-400'">
               {{ exec.summary.paidPercent }}% · sisa {{ formatIDR(exec.summary.remaining) }}<span v-if="exec.summary.overdue"> · ada yang lewat jatuh tempo</span>
             </div>
@@ -321,7 +362,7 @@ const info = computed(() => {
       <div class="space-y-4">
         <div class="panel p-4 space-y-1">
           <div class="text-xs text-ink-500">{{ exec?.contractCreated ? 'Nilai kontrak' : 'Nilai proyek' }}</div>
-          <div class="text-2xl font-bold num">{{ formatIDR(exec?.contractCreated ? exec.summary.contractValue : activeQuote?.total ?? project.estimatedValue ?? 0) }}</div>
+          <div class="text-2xl font-bold font-mono tabular-nums">{{ formatIDR(exec?.contractCreated ? exec.summary.contractValue : activeQuote?.total ?? project.estimatedValue ?? 0) }}</div>
           <div v-if="activeQuote" class="text-xs text-ink-500">
             {{ activeQuote.number }} v{{ activeQuote.version }} · {{ systemQuoteStatusLabel(activeQuote.status) }}
           </div>
@@ -355,6 +396,26 @@ const info = computed(() => {
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="contractForm = null">Batal</button>
           <button type="submit" class="btn-primary" :disabled="saving"><DocumentCheckIcon class="w-4 h-4" />Buat kontrak</button>
+        </div>
+      </form>
+    </AppModal>
+
+    <AppModal v-if="handoverForm" title="Serah terima (BAST)" @close="handoverForm = null">
+      <form class="space-y-3" @submit.prevent="saveHandover">
+        <div><label class="label">Tanggal BAST</label><DateInput v-model="handoverForm.handoverAt" /></div>
+        <label v-if="recurringTotal" class="flex items-start gap-2 text-sm">
+          <input v-model="handoverForm.createSubscription" type="checkbox" class="mt-0.5" />
+          <span>Buat langganan pemeliharaan <b class="num">{{ formatIDR(recurringTotal) }}</b> / {{ recurringCycleWord }} dari biaya berulang di penawaran disetujui</span>
+        </label>
+        <p v-else class="text-sm text-ink-500">Penawaran disetujui tidak punya biaya berulang — tidak ada langganan yang dibuat.</p>
+        <div v-if="recurringTotal && handoverForm.createSubscription">
+          <label class="label">Jatuh tempo pertama</label>
+          <DateInput v-model="handoverForm.anchorDate" @update:model-value="handoverForm.anchorTouched = true" />
+          <p class="text-xs text-ink-500 mt-1">Default = tanggal BAST. Tagihan dibuat otomatis H-7 sebelum jatuh tempo, digabung per klien.</p>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="handoverForm = null">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="saving"><DocumentCheckIcon class="w-4 h-4" />Catat BAST</button>
         </div>
       </form>
     </AppModal>

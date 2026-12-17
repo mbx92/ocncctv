@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm'
 import { useDb, schema } from '../../../db/index.js'
 import { logAudit } from '../../../utils/audit.js'
+import { allocateReceiptNumber } from '../../../utils/receipts.js'
 import { idParam } from '../../../utils/systemProjects.js'
-import { allocateReceiptNumber, allocateSystemInvoiceNumber, getPaymentOr404, ymdOrToday, PAYMENT_METHOD_LABEL } from '../../../utils/systemExecution.js'
+import { allocateSystemInvoiceNumber, getPaymentOr404, ymdOrToday, PAYMENT_METHOD_LABEL } from '../../../utils/systemExecution.js'
 
 // Catat pembayaran termin → status lunas + nomor kwitansi (urutan KWT bersama).
 export default defineEventHandler(async (event) => {

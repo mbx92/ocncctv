@@ -1,9 +1,10 @@
 <script setup>
 import { PrinterIcon, ArrowDownTrayIcon } from '@heroicons/vue/24/outline'
 import { parseQuoteStyle } from '~/utils/quoteStyle.js'
-import { systemQuoteDoc, systemInvoiceDoc } from '~/utils/systemDocs.js'
+import { systemQuoteDoc, systemInvoiceDoc, subscriptionInvoiceDoc, rateNoticeDoc } from '~/utils/systemDocs.js'
 
-// Dokumen klien Proyek Sistem: penawaran (hanya per modul), invoice termin, atau kwitansi.
+// Dokumen klien Proyek Sistem & Langganan: penawaran (hanya per modul), invoice termin/langganan,
+// kwitansi, atau surat pemberitahuan perubahan tarif.
 definePageMeta({ layout: 'print' })
 
 const route = useRoute()
@@ -21,9 +22,15 @@ const style = computed({
   }
 })
 
+const isReceipt = computed(() => data.value?.kind === 'receipt' || data.value?.kind === 'sub_receipt')
+
 const doc = computed(() => {
-  if (!data.value || data.value.kind === 'receipt') return null
-  return data.value.kind === 'quote' ? systemQuoteDoc(data.value.payload) : systemInvoiceDoc(data.value.payload)
+  const d = data.value
+  if (!d || isReceipt.value) return null
+  if (d.kind === 'quote') return systemQuoteDoc(d.payload)
+  if (d.kind === 'sub_invoice') return subscriptionInvoiceDoc(d.payload)
+  if (d.kind === 'notice') return rateNoticeDoc(d.payload)
+  return systemInvoiceDoc(d.payload)
 })
 
 useHead({
@@ -31,7 +38,8 @@ useHead({
     const d = data.value
     if (!d) return 'Dokumen'
     if (d.kind === 'quote') return `Penawaran ${d.payload.number}`
-    if (d.kind === 'invoice') return `Invoice ${d.payload.invoiceNumber}`
+    if (d.kind === 'invoice' || d.kind === 'sub_invoice') return `Invoice ${d.payload.invoiceNumber}`
+    if (d.kind === 'notice') return `Pemberitahuan ${d.payload.number}`
     return `Kwitansi ${d.payload.number}`
   })
 })
@@ -64,7 +72,7 @@ async function downloadPdf() {
 
 <template>
   <ReceiptViewer
-    v-if="data?.kind === 'receipt'"
+    v-if="isReceipt"
     :receipt="data.payload"
     :error="error"
     :pdf-url="`/api/public/system/${token}/pdf`"

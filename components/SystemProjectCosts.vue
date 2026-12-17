@@ -48,19 +48,19 @@ const margin = computed(() => {
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Nilai kontrak</div>
-        <div class="font-bold num">{{ formatIDR(exec.summary.contractValue) }}</div>
+        <div class="font-bold font-mono tabular-nums">{{ formatIDR(exec.summary.contractValue) }}</div>
       </div>
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Biaya tercatat</div>
-        <div class="font-bold num">{{ formatIDR(exec.summary.expenseTotal) }}</div>
+        <div class="font-bold font-mono tabular-nums">{{ formatIDR(exec.summary.expenseTotal) }}</div>
       </div>
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Estimasi biaya tim (penawaran)</div>
-        <div class="font-bold num text-ink-600">{{ formatIDR(exec.summary.estimatedCost) }}</div>
+        <div class="font-bold font-mono tabular-nums text-ink-600">{{ formatIDR(exec.summary.estimatedCost) }}</div>
       </div>
       <div class="panel p-3">
         <div class="text-xs text-ink-500">Laba kotor</div>
-        <div class="font-bold num" :class="exec.summary.grossProfit < 0 ? 'text-red-600' : 'text-emerald-700'">{{ formatIDR(exec.summary.grossProfit) }}</div>
+        <div class="font-bold font-mono tabular-nums" :class="exec.summary.grossProfit < 0 ? 'text-red-600' : 'text-emerald-700'">{{ formatIDR(exec.summary.grossProfit) }}</div>
         <div class="text-xs text-ink-400">{{ margin }}% · kontrak − biaya tercatat</div>
       </div>
     </div>

@@ -124,10 +124,11 @@ export async function loadReminderItems(today = localDateStr()) {
       .leftJoin(schema.customOrders, eq(schema.sales.customOrderId, schema.customOrders.id))
       .where(eq(schema.sales.paymentStatus, 'unpaid'))
   ])
-  return {
-    today,
-    items: listReminderItems({ events, products, sales, today })
-  }
+  const { subscriptionReminderItems } = await import('./subscriptionBilling.js')
+  const subItems = await subscriptionReminderItems(db, today)
+  const items = [...listReminderItems({ events, products, sales, today }), ...subItems]
+  items.sort((a, b) => Number(b.urgent) - Number(a.urgent) || String(a.title).localeCompare(String(b.title), 'id'))
+  return { today, items }
 }
 
 async function claimDispatch(db, item, day) {
@@ -161,6 +162,9 @@ export function queueReminderDispatch(reason = 'mutation') {
 
 export async function dispatchPushReminders() {
   const { sendPushToSubscription, isGonePushError } = await import('./push.js')
+  // Buat invoice langganan H-7 dulu supaya pengingat "invoice dibuat" ikut terkirim.
+  const { runSubscriptionBillingQuietly } = await import('./subscriptionBilling.js')
+  await runSubscriptionBillingQuietly('jadwal pengingat')
   const { today, items } = await loadReminderItems()
   if (!items.length) return { today, sent: 0, skipped: 0, failed: 0 }
   const db = useDb()

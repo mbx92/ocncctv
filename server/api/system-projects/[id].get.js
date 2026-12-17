@@ -16,9 +16,12 @@ export default defineEventHandler(async (event) => {
   const children = await loadQuoteChildren(db, quotes.map((q) => q.id))
   const { systemSubtotalRounding: rounding } = await getSettings()
   const execution = await loadExecution(db, id, rounding)
+  const subscriptions = await db.select({ id: schema.subscriptions.id, name: schema.subscriptions.name, status: schema.subscriptions.status, anchorDate: schema.subscriptions.anchorDate, cycle: schema.subscriptions.cycle })
+    .from(schema.subscriptions).where(eq(schema.subscriptions.projectId, id))
   return {
     ...project,
     execution,
+    subscriptions,
     quotes: quotes.map((q) => {
       const c = children.get(q.id)
       const t = systemQuoteTotals({ ...q, ...c }, { rounding })

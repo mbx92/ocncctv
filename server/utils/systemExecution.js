@@ -41,8 +41,6 @@ export async function allocateSystemInvoiceNumber(tx, dateYmd) {
   return `${prefix}${String(max + 1).padStart(4, '0')}`
 }
 
-export { allocateReceiptNumber }
-
 // ---------- Kontrak ----------
 
 export async function approvedQuoteFor(db, projectId) {
@@ -324,6 +322,11 @@ export async function loadSystemShare(token) {
   if (link.kind === 'quote') payload = await systemQuotePayload(db, link.refId)
   else if (link.kind === 'invoice') payload = await systemInvoicePayload(db, link.refId)
   else if (link.kind === 'receipt') payload = await systemReceiptPayload(db, link.refId)
-  else throw createError({ statusCode: 404, statusMessage: 'Tautan tidak valid' })
+  else if (['sub_invoice', 'sub_receipt', 'notice'].includes(link.kind)) {
+    const sb = await import('./subscriptionBilling.js')
+    if (link.kind === 'sub_invoice') payload = await sb.subInvoicePayload(db, link.refId)
+    else if (link.kind === 'sub_receipt') payload = await sb.subReceiptPayload(db, link.refId)
+    else payload = await sb.noticePayload(db, link.refId)
+  } else throw createError({ statusCode: 404, statusMessage: 'Tautan tidak valid' })
   return { kind: link.kind, payload, expiresAt: link.expiresAt }
 }
