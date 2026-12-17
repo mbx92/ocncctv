@@ -91,9 +91,7 @@ function sizeLabel(bytes) {
         <div><label class="label">Judul</label><input v-model="form.title" class="input" :placeholder="form.mode === 'file' ? 'Kosongkan = nama file' : 'Desain Figma v2'" /></div>
         <div>
           <label class="label">Jenis</label>
-          <select v-model="form.kind" class="input">
-            <option v-for="k in DOCUMENT_KINDS" :key="k.value" :value="k.value">{{ k.label }}</option>
-          </select>
+          <AppSelect v-model="form.kind" :options="DOCUMENT_KINDS" />
         </div>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="form = null">Batal</button>

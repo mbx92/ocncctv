@@ -59,7 +59,7 @@ async function decide(cr, status, extra = {}) {
 }
 
 async function reject(cr) {
-  if (!(await useConfirm().confirm(`Tandai ${code(cr.seq)} ditolak klien?`))) return
+  if (!(await useConfirm().confirm(`Tandai ${code(cr.seq)} ditolak klien?`, { title: 'CR ditolak', confirmText: 'Ya, ditolak', variant: 'warning' }))) return
   decide(cr, 'rejected')
 }
 
@@ -126,9 +126,7 @@ async function remove(cr) {
           <div><label class="label">Hari</label><input v-model.number="editing.days" type="number" min="0" step="0.5" class="input-num" /></div>
           <div>
             <label class="label">× tarif peran</label>
-            <select v-model.number="editing.estRoleId" class="input">
-              <option v-for="r in activeRoles" :key="r.id" :value="r.id">{{ r.name }} · {{ formatIDR(r.dayRate) }}</option>
-            </select>
+            <AppSelect v-model="editing.estRoleId" :options="activeRoles.map((r) => ({ value: r.id, label: r.name, hint: `${formatIDR(r.dayRate)} / hari` }))" placeholder="Pilih peran" searchable search-placeholder="Cari peran…" />
           </div>
           <button type="button" class="btn-secondary" :disabled="!editing.days" @click="estimate">Hitung</button>
         </div>

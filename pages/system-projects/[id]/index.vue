@@ -17,8 +17,8 @@ const stageIndex = computed(() => SYSTEM_PROJECT_STAGES.findIndex((s) => s.value
 const isClosed = computed(() => ['lost', 'cancelled'].includes(project.value?.stage))
 const nextStage = computed(() => (stageIndex.value >= 0 ? SYSTEM_PROJECT_STAGES[stageIndex.value + 1] : null))
 
-async function setStage(stage, message) {
-  if (message && !(await useConfirm().confirm(message))) return
+async function setStage(stage, message, opts = { title: 'Ubah tahap', confirmText: 'Ya, ubah', variant: 'primary' }) {
+  if (message && !(await useConfirm().confirm(message, opts))) return
   try {
     await $fetch(`/api/system-projects/${id.value}`, { method: 'PUT', body: { stage } })
     await refresh()
@@ -176,7 +176,7 @@ function shareQuote(q, mode = 'share') {
 const primary = computed(() => {
   const p = project.value
   if (!p) return null
-  if (isClosed.value) return { label: 'Buka kembali', icon: ArrowUturnLeftIcon, run: () => setStage('prospect', 'Buka kembali proyek sebagai prospek?') }
+  if (isClosed.value) return { label: 'Buka kembali', icon: ArrowUturnLeftIcon, run: () => setStage('prospect', 'Buka kembali proyek sebagai prospek?', { title: 'Buka kembali', confirmText: 'Buka kembali', variant: 'primary' }) }
   if (needsContract.value) return { label: 'Buat kontrak', icon: DocumentCheckIcon, run: openContract }
   if (!p.quotes.length) return { label: 'Penawaran baru', icon: PlusIcon, run: () => createQuote() }
   if (needsHandover.value && ['uat', 'handover'].includes(p.stage)) return { label: 'Catat BAST', icon: DocumentCheckIcon, run: openHandover }
@@ -231,8 +231,8 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
           <Teleport to="body">
             <div v-if="moreOpen" ref="morePanel" class="panel p-1 shadow-lg w-52" :style="morePanelStyle" @click.stop>
               <template v-if="!isClosed">
-                <button v-if="['prospect', 'quote'].includes(project.stage)" type="button" class="w-full text-left px-3 py-2 text-sm rounded hover:bg-ink-50" @click="moreAction(() => setStage('lost', 'Tandai proyek kalah / tidak jadi?'))">Tandai kalah</button>
-                <button type="button" class="w-full text-left px-3 py-2 text-sm rounded hover:bg-ink-50" @click="moreAction(() => setStage('cancelled', 'Batalkan proyek ini?'))">Batalkan proyek</button>
+                <button v-if="['prospect', 'quote'].includes(project.stage)" type="button" class="w-full text-left px-3 py-2 text-sm rounded hover:bg-ink-50" @click="moreAction(() => setStage('lost', 'Tandai proyek kalah / tidak jadi?', { title: 'Tandai kalah', confirmText: 'Ya, kalah', variant: 'warning' }))">Tandai kalah</button>
+                <button type="button" class="w-full text-left px-3 py-2 text-sm rounded hover:bg-ink-50" @click="moreAction(() => setStage('cancelled', 'Batalkan proyek ini?', { title: 'Batalkan proyek', confirmText: 'Ya, batalkan', variant: 'warning' }))">Batalkan proyek</button>
               </template>
               <button v-if="isAdmin" type="button" class="w-full text-left px-3 py-2 text-sm rounded text-red-600 hover:bg-red-50 inline-flex items-center gap-2" @click="moreAction(removeProject)">
                 <TrashIcon class="w-4 h-4" />Hapus proyek
