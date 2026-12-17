@@ -164,13 +164,18 @@ async function remove(t) {
             <button type="button" class="btn-action" @click="addRoleLine"><PlusIcon class="w-3.5 h-3.5" />Peran</button>
           </div>
           <div class="space-y-2">
-            <div v-for="(line, i) in editing.roles" :key="i" class="grid grid-cols-[1fr_90px_120px_auto] gap-2 items-center">
-              <select v-model.number="line.roleId" class="input" required>
-                <option v-for="r in roles" :key="r.id" :value="r.id" :disabled="!r.active">{{ r.name }}{{ r.active ? '' : ' (nonaktif)' }}</option>
-              </select>
+            <div v-for="(line, i) in editing.roles" :key="i" class="grid grid-cols-[minmax(0,1fr)_90px_120px_36px] gap-2 items-center">
+              <AppSelect
+                v-model="line.roleId"
+                :options="(roles || []).map((r) => ({ value: r.id, label: r.name, hint: `${formatIDR(r.dayRate)} / hari${r.active ? '' : ' · nonaktif'}`, disabled: !r.active }))"
+                placeholder="Pilih peran"
+                searchable
+                search-placeholder="Cari peran…"
+                required
+              />
               <input v-model.number="line.days" type="number" min="0.5" step="0.5" class="input-num" required />
               <div class="text-right num text-sm text-ink-600">{{ formatIDR((Number(line.days) || 0) * (roleById.get(line.roleId)?.dayRate || 0)) }}</div>
-              <button type="button" class="btn-action-danger" @click="editing.roles.splice(i, 1)"><XMarkIcon class="w-3.5 h-3.5" /></button>
+              <button type="button" class="btn-icon-danger" title="Hapus peran" aria-label="Hapus peran" @click="editing.roles.splice(i, 1)"><XMarkIcon /></button>
             </div>
           </div>
         </div>

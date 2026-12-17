@@ -97,9 +97,7 @@ const margin = computed(() => {
           <div><label class="label">Tanggal</label><DateInput v-model="form.date" required /></div>
           <div>
             <label class="label">Kategori</label>
-            <select v-model="form.category" class="input">
-              <option v-for="c in usable" :key="c.key" :value="c.key">{{ c.name }}</option>
-            </select>
+            <AppSelect v-model="form.category" :options="usable.map((c) => ({ value: c.key, label: c.name }))" placeholder="Pilih kategori" search-placeholder="Cari kategori…" />
           </div>
         </div>
         <div><label class="label">Keterangan</label><input v-model="form.description" class="input" required placeholder="Sewa VPS 3 bulan" /></div>

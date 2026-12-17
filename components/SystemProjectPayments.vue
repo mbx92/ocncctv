@@ -1,6 +1,7 @@
 <script setup>
 import { PlusIcon, DocumentTextIcon, BanknotesIcon, ShareIcon, ArrowTopRightOnSquareIcon, PencilSquareIcon, TrashIcon, ArrowUturnLeftIcon } from '@heroicons/vue/24/outline'
 import { PAYMENT_STATUSES } from '~/utils/systemExecution.js'
+import { PAY_METHODS } from '~/utils/subscriptions.js'
 
 // Termin & tagihan proyek: rencana → invoice → lunas (kwitansi).
 const props = defineProps({ project: { type: Object, required: true } })
@@ -77,7 +78,7 @@ async function remove(p) {
 }
 
 async function unpay(p) {
-  if (!(await useConfirm().confirm(`Batalkan pembayaran "${p.label}"? Status kembali ke Ditagihkan; nomor kwitansi ${p.receiptNumber} dipakai lagi saat pembayaran dicatat ulang.`))) return
+  if (!(await useConfirm().confirm(`Batalkan pembayaran "${p.label}"? Status kembali ke Ditagihkan; nomor kwitansi ${p.receiptNumber} dipakai lagi saat pembayaran dicatat ulang.`, { title: 'Batalkan pembayaran', confirmText: 'Ya, batalkan', variant: 'warning' }))) return
   try {
     await $fetch(`/api/system-payments/${p.id}/unpay`, { method: 'POST' })
     emit('changed')
@@ -227,11 +228,7 @@ function shareDoc(p, kind, mode = 'share') {
             <div><label class="label">Tanggal bayar</label><DateInput v-model="action.form.date" required /></div>
             <div>
               <label class="label">Cara bayar</label>
-              <select v-model="action.form.method" class="input">
-                <option value="transfer">Transfer</option>
-                <option value="cash">Tunai</option>
-                <option value="other">Lainnya</option>
-              </select>
+              <AppSelect v-model="action.form.method" :options="PAY_METHODS" />
             </div>
           </div>
           <p class="text-xs text-ink-500">Kwitansi (nomor KWT/…) diterbitkan otomatis. Jika belum ditagihkan, invoice juga dibuat.</p>

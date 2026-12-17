@@ -1,6 +1,6 @@
 <script setup>
 import { BanknotesIcon, ShareIcon, ArrowTopRightOnSquareIcon, XMarkIcon, ArrowUturnLeftIcon, DocumentTextIcon } from '@heroicons/vue/24/outline'
-import { SUB_INVOICE_STATUSES } from '~/utils/subscriptions.js'
+import { SUB_INVOICE_STATUSES, PAY_METHODS } from '~/utils/subscriptions.js'
 
 // Tagihan langganan (gabungan per klien per jatuh tempo).
 const emit = defineEmits(['changed'])
@@ -33,7 +33,8 @@ async function savePay() {
   }
 }
 async function post(inv, path, message, done) {
-  if (!(await useConfirm().confirm(message))) return
+  const opts = { title: path === 'void' ? 'Batalkan invoice' : 'Batalkan pembayaran', confirmText: 'Ya, batalkan', variant: 'warning' }
+  if (!(await useConfirm().confirm(message, opts))) return
   try {
     await $fetch(`/api/subscription-invoices/${inv.id}/${path}`, { method: 'POST' })
     useToast().success(done)
@@ -145,11 +146,7 @@ function shareDoc(inv, kind, mode) {
           <div><label class="label">Tanggal bayar</label><DateInput v-model="payForm.date" /></div>
           <div>
             <label class="label">Metode</label>
-            <select v-model="payForm.method" class="input">
-              <option value="transfer">Transfer</option>
-              <option value="cash">Tunai</option>
-              <option value="other">Lainnya</option>
-            </select>
+            <AppSelect v-model="payForm.method" :options="PAY_METHODS" />
           </div>
         </div>
         <div class="flex justify-end gap-2">

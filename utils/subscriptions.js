@@ -153,3 +153,14 @@ export function itemsTotal(items) {
 export function monthlyEquivalent(amount, cycle) {
   return cycle === 'yearly' ? Math.round((Number(amount) || 0) / 12) : Math.round(Number(amount) || 0)
 }
+
+export const CYCLE_OPTIONS = [
+  { value: 'monthly', label: 'Bulanan' },
+  { value: 'yearly', label: 'Tahunan' }
+]
+
+export const PAY_METHODS = [
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'cash', label: 'Tunai' },
+  { value: 'other', label: 'Lainnya' }
+]

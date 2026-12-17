@@ -6,6 +6,7 @@ import {
 import {
   systemQuoteTotals, systemQuoteStatusLabel, systemQuoteStatusBadge, SYSTEM_TERM_TRIGGERS
 } from '~/utils/systemQuote.js'
+import { CYCLE_OPTIONS } from '~/utils/subscriptions.js'
 import { formatNumber } from '~/composables/useFormat.js'
 
 const route = useRoute()
@@ -105,6 +106,21 @@ function changeRole(line, roleId) {
   Object.assign(line, roleLine(roleId, line.days))
 }
 
+function roleOptions(line) {
+  return (roles.value || []).map((r) => ({
+    value: r.id,
+    label: r.name,
+    hint: `${formatIDR(r.dayRate)} / hari${r.active ? '' : ' · nonaktif'}`,
+    disabled: !r.active && r.id !== line.roleId
+  }))
+}
+
+async function removeModule(i) {
+  const name = form.value.modules[i]?.name?.trim()
+  if (name && !(await useConfirm().confirm(`Hapus modul "${name}" dari penawaran?`, { title: 'Hapus modul' }))) return
+  form.value.modules.splice(i, 1)
+}
+
 function moveModule(i, dir) {
   const list = form.value.modules
   const j = i + dir
@@ -136,8 +152,8 @@ async function save({ silent = false } = {}) {
   }
 }
 
-async function setStatus(status, message) {
-  if (message && !(await useConfirm().confirm(message))) return
+async function setStatus(status, message, opts) {
+  if (message && !(await useConfirm().confirm(message, opts))) return
   if (dirty.value && isDraft.value && !(await save({ silent: true }))) return
   busy.value = true
   try {
@@ -180,7 +196,7 @@ async function newVersion() {
 }
 
 async function removeDraft() {
-  if (!(await useConfirm().confirm('Hapus draf penawaran ini?'))) return
+  if (!(await useConfirm().confirm('Hapus draf penawaran ini?', { title: 'Hapus draf' }))) return
   try {
     await $fetch(`/api/system-quotes/${quoteId.value}`, { method: 'DELETE' })
     await navigateTo(`/system-projects/${quote.value.projectId}`)
@@ -195,7 +211,7 @@ function fmtDays(d) {
 
 onBeforeRouteLeave(async () => {
   if (dirty.value && isDraft.value) {
-    return await useConfirm().confirm('Perubahan belum disimpan. Tinggalkan halaman?')
+    return await useConfirm().confirm('Perubahan belum disimpan. Tinggalkan halaman?', { title: 'Tinggalkan halaman', confirmText: 'Tinggalkan', variant: 'warning' })
   }
   return true
 })
@@ -230,14 +246,14 @@ onBeforeRouteLeave(async () => {
         <template v-if="isDraft">
           <button type="button" class="btn-secondary text-red-600" :disabled="busy" @click="removeDraft"><TrashIcon class="w-4 h-4" /></button>
           <button type="button" class="btn-secondary" :disabled="busy || !dirty" @click="save()"><CheckIcon class="w-4 h-4" />Simpan</button>
-          <button type="button" class="btn-primary" :disabled="busy" @click="setStatus('sent', 'Tandai penawaran sudah dikirim ke klien? Setelah itu isi tidak bisa diubah (buat versi baru).')">
+          <button type="button" class="btn-primary" :disabled="busy" @click="setStatus('sent', 'Tandai penawaran sudah dikirim ke klien? Setelah itu isi tidak bisa diubah (buat versi baru).', { title: 'Tandai terkirim', confirmText: 'Ya, terkirim', variant: 'primary' })">
             <PaperAirplaneIcon class="w-4 h-4" />Tandai terkirim
           </button>
         </template>
         <template v-else-if="quote.status === 'sent'">
-          <button type="button" class="btn-secondary" :disabled="busy" @click="setStatus('draft', 'Kembalikan ke draf untuk diubah?')">Kembali ke draf</button>
-          <button type="button" class="btn-secondary" :disabled="busy" @click="setStatus('rejected', 'Tandai penawaran ditolak?')"><HandThumbDownIcon class="w-4 h-4" />Ditolak</button>
-          <button type="button" class="btn-primary" :disabled="busy" @click="setStatus('approved', 'Klien menyetujui penawaran ini? Proyek akan pindah ke tahap Deal.')"><HandThumbUpIcon class="w-4 h-4" />Disetujui</button>
+          <button type="button" class="btn-secondary" :disabled="busy" @click="setStatus('draft', 'Kembalikan ke draf untuk diubah?', { title: 'Kembali ke draf', confirmText: 'Ya, ke draf', variant: 'warning' })">Kembali ke draf</button>
+          <button type="button" class="btn-secondary" :disabled="busy" @click="setStatus('rejected', 'Tandai penawaran ditolak?', { title: 'Penawaran ditolak', confirmText: 'Ya, ditolak', variant: 'warning' })"><HandThumbDownIcon class="w-4 h-4" />Ditolak</button>
+          <button type="button" class="btn-primary" :disabled="busy" @click="setStatus('approved', 'Klien menyetujui penawaran ini? Proyek akan pindah ke tahap Deal.', { title: 'Penawaran disetujui', confirmText: 'Ya, disetujui', variant: 'primary' })"><HandThumbUpIcon class="w-4 h-4" />Disetujui</button>
         </template>
         <template v-if="quote.status !== 'replaced'">
           <button type="button" class="btn-secondary" :disabled="shareBusy" title="Lihat dokumen klien (hanya per modul)" @click="shareClient('open')"><EyeIcon class="w-4 h-4" /></button>
@@ -271,38 +287,41 @@ onBeforeRouteLeave(async () => {
           </div>
           <div class="divide-y divide-ink-100">
             <div v-for="(mod, i) in form.modules" :key="i" class="p-3 space-y-2">
-              <div class="flex items-start gap-2">
+              <div class="flex flex-wrap sm:flex-nowrap items-start gap-2">
                 <span class="text-xs text-ink-400 font-mono pt-2 w-5">{{ i + 1 }}</span>
-                <div class="flex-1 space-y-1.5 min-w-0">
+                <div class="flex-1 space-y-1.5 min-w-0 basis-[calc(100%-2rem)] sm:basis-auto">
                   <input v-model="mod.name" class="input font-medium" placeholder="Nama modul" :disabled="!isDraft" required />
                   <textarea v-model="mod.description" class="input text-sm" rows="1" placeholder="Deskripsi untuk klien (opsional)" :disabled="!isDraft" />
                 </div>
-                <div class="text-right shrink-0 pt-1 w-32">
-                  <div class="num font-semibold">{{ formatIDR(totals.modules[i]?.price) }}</div>
-                  <div class="text-xs text-ink-500">{{ fmtDays(totals.modules[i]?.days || 0) }} hari</div>
+                <div class="ml-7 sm:ml-0 w-full sm:w-40 sm:shrink-0 flex flex-row-reverse sm:flex-col items-center sm:items-end justify-between gap-2">
+                  <div class="text-right sm:pt-1">
+                    <div class="num font-semibold">{{ formatIDR(totals.modules[i]?.price) }}</div>
+                    <div class="text-xs text-ink-500">{{ fmtDays(totals.modules[i]?.days || 0) }} hari</div>
+                  </div>
+                  <div v-if="isDraft" class="flex items-center gap-1.5">
+                    <button type="button" class="btn-icon" title="Naikkan" aria-label="Naikkan modul" :disabled="i === 0" @click="moveModule(i, -1)"><ChevronUpIcon /></button>
+                    <button type="button" class="btn-icon" title="Turunkan" aria-label="Turunkan modul" :disabled="i === form.modules.length - 1" @click="moveModule(i, 1)"><ChevronDownIcon /></button>
+                    <span class="w-px h-6 bg-ink-200 mx-0.5" />
+                    <button type="button" class="btn-icon-danger" title="Hapus modul" aria-label="Hapus modul" @click="removeModule(i)"><TrashIcon /></button>
+                  </div>
                 </div>
-                <div v-if="isDraft" class="flex flex-col shrink-0">
-                  <button type="button" class="btn-action" :disabled="i === 0" @click="moveModule(i, -1)"><ChevronUpIcon class="w-3.5 h-3.5" /></button>
-                  <button type="button" class="btn-action" :disabled="i === form.modules.length - 1" @click="moveModule(i, 1)"><ChevronDownIcon class="w-3.5 h-3.5" /></button>
-                </div>
-                <button v-if="isDraft" type="button" class="btn-action-danger shrink-0" @click="form.modules.splice(i, 1)"><TrashIcon class="w-3.5 h-3.5" /></button>
               </div>
               <div class="ml-7 rounded-panel bg-ink-50 p-2 space-y-1.5">
-                <div v-for="(line, j) in mod.roles" :key="j" class="grid grid-cols-[1fr_70px_110px_110px_auto] gap-2 items-center text-sm">
-                  <select
+                <div v-for="(line, j) in mod.roles" :key="j" class="grid grid-cols-[minmax(0,1fr)_72px_36px] sm:grid-cols-[minmax(0,1fr)_80px_110px_110px_36px] gap-x-2 gap-y-1 items-center text-sm">
+                  <AppSelect
                     v-if="isDraft"
-                    :value="line.roleId"
-                    class="input py-1"
-                    @change="changeRole(line, Number($event.target.value))"
-                  >
-                    <option v-if="!line.roleId" :value="null">{{ line.roleName }}</option>
-                    <option v-for="r in roles" :key="r.id" :value="r.id" :disabled="!r.active && r.id !== line.roleId">{{ r.name }}</option>
-                  </select>
+                    :model-value="line.roleId"
+                    :options="roleOptions(line)"
+                    :placeholder="line.roleName || 'Pilih peran'"
+                    searchable
+                    search-placeholder="Cari peran…"
+                    @change="(v) => changeRole(line, v)"
+                  />
                   <span v-else>{{ line.roleName }}</span>
-                  <input v-model.number="line.days" type="number" min="0.5" step="0.5" class="input-num py-1" :disabled="!isDraft" />
-                  <span class="num text-xs text-ink-500 text-right">× {{ formatIDR(line.dayRate) }}</span>
-                  <span class="num text-right">{{ formatIDR((Number(line.days) || 0) * line.dayRate) }}</span>
-                  <button v-if="isDraft" type="button" class="btn-action-danger" @click="mod.roles.splice(j, 1)"><XMarkIcon class="w-3.5 h-3.5" /></button>
+                  <input v-model.number="line.days" type="number" min="0.5" step="0.5" class="input-num" :disabled="!isDraft" />
+                  <span class="num text-xs text-ink-500 sm:text-right order-last sm:order-none">× {{ formatIDR(line.dayRate) }}</span>
+                  <span class="num text-right whitespace-nowrap order-last col-span-2 sm:order-none sm:col-span-1">{{ formatIDR((Number(line.days) || 0) * line.dayRate) }}</span>
+                  <button v-if="isDraft" type="button" class="btn-icon-danger" title="Hapus peran" aria-label="Hapus peran" @click="mod.roles.splice(j, 1)"><XMarkIcon /></button>
                   <span v-else />
                 </div>
                 <button v-if="isDraft" type="button" class="btn-action" @click="addRole(mod)"><PlusIcon class="w-3.5 h-3.5" />Peran</button>
@@ -325,7 +344,7 @@ onBeforeRouteLeave(async () => {
             <div v-for="(f, i) in form.fixedItems" :key="i" class="grid grid-cols-[1fr_160px_auto] gap-2 items-center">
               <input v-model="f.name" class="input" placeholder="Setup server & deploy" :disabled="!isDraft" />
               <IdrInput v-model="f.amount" :disabled="!isDraft" />
-              <button v-if="isDraft" type="button" class="btn-action-danger" @click="form.fixedItems.splice(i, 1)"><XMarkIcon class="w-3.5 h-3.5" /></button>
+              <button v-if="isDraft" type="button" class="btn-icon-danger shrink-0" title="Hapus" aria-label="Hapus biaya" @click="form.fixedItems.splice(i, 1)"><XMarkIcon /></button>
               <span v-else />
             </div>
             <p v-if="!form.fixedItems.length" class="text-sm text-ink-400">Tidak ada.</p>
@@ -340,10 +359,7 @@ onBeforeRouteLeave(async () => {
               <p class="text-xs text-ink-500">Menjadi langganan saat BAST. Jatuh tempo mengikuti tanggal serah terima.</p>
             </div>
             <div class="flex gap-2 items-center">
-              <select v-model="form.recurringCycle" class="input py-1 w-28" :disabled="!isDraft">
-                <option value="monthly">Bulanan</option>
-                <option value="yearly">Tahunan</option>
-              </select>
+              <AppSelect v-model="form.recurringCycle" class="w-32" :options="CYCLE_OPTIONS" :disabled="!isDraft" />
               <button v-if="isDraft" type="button" class="btn-secondary" @click="form.recurringItems.push({ name: '', description: '', amount: 0, costAmount: 0 })"><PlusIcon class="w-4 h-4" /></button>
             </div>
           </div>
@@ -355,7 +371,7 @@ onBeforeRouteLeave(async () => {
               <input v-model="r.name" class="input" placeholder="Hosting & pemeliharaan" :disabled="!isDraft" />
               <IdrInput v-model="r.amount" :disabled="!isDraft" />
               <IdrInput v-model="r.costAmount" :disabled="!isDraft" />
-              <button v-if="isDraft" type="button" class="btn-action-danger" @click="form.recurringItems.splice(i, 1)"><XMarkIcon class="w-3.5 h-3.5" /></button>
+              <button v-if="isDraft" type="button" class="btn-icon-danger shrink-0" title="Hapus" aria-label="Hapus biaya" @click="form.recurringItems.splice(i, 1)"><XMarkIcon /></button>
               <span v-else />
             </div>
             <p v-if="!form.recurringItems.length" class="text-sm text-ink-400">Tidak ada.</p>
@@ -372,16 +388,17 @@ onBeforeRouteLeave(async () => {
             <button v-if="isDraft" type="button" class="btn-secondary" @click="form.terms.push({ label: `Termin ${form.terms.length + 1}`, trigger: '', percent: 0 })"><PlusIcon class="w-4 h-4" /></button>
           </div>
           <div class="p-3 space-y-2">
-            <div v-for="(t, i) in form.terms" :key="i" class="grid grid-cols-[1fr_1.4fr_80px_130px_auto] gap-2 items-center">
-              <input v-model="t.label" class="input" :disabled="!isDraft" />
-              <input v-model="t.trigger" class="input" list="term-triggers" placeholder="Pemicu" :disabled="!isDraft" />
-              <div class="relative">
+            <div v-for="(t, i) in form.terms" :key="i" class="grid grid-cols-[minmax(0,1fr)_88px_36px] sm:grid-cols-[1fr_1.4fr_80px_130px_36px] gap-2 items-center pb-2 border-b border-ink-100 last:border-0 sm:pb-0 sm:border-0">
+              <input v-model="t.label" class="input col-span-3 sm:col-span-1" placeholder="Nama termin" :disabled="!isDraft" />
+              <input v-model="t.trigger" class="input col-span-3 sm:col-span-1" list="term-triggers" placeholder="Pemicu" :disabled="!isDraft" />
+              <div class="relative order-1 sm:order-none">
                 <input v-model.number="t.percent" type="number" min="0" max="100" step="0.5" class="input-num pr-6" :disabled="!isDraft" />
                 <span class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-ink-400">%</span>
               </div>
-              <span class="num text-right text-sm">{{ formatIDR(totals.termAmounts[i]) }}</span>
-              <button v-if="isDraft" type="button" class="btn-action-danger" @click="form.terms.splice(i, 1)"><XMarkIcon class="w-3.5 h-3.5" /></button>
-              <span v-else />
+              <span class="num text-right text-sm hidden sm:block">{{ formatIDR(totals.termAmounts[i]) }}</span>
+              <span class="num text-sm sm:hidden">{{ formatIDR(totals.termAmounts[i]) }}</span>
+              <button v-if="isDraft" type="button" class="btn-icon-danger shrink-0 order-2 sm:order-none" title="Hapus" aria-label="Hapus termin" @click="form.terms.splice(i, 1)"><XMarkIcon /></button>
+              <span v-else class="order-2 sm:order-none" />
             </div>
             <datalist id="term-triggers"><option v-for="tr in SYSTEM_TERM_TRIGGERS" :key="tr" :value="tr" /></datalist>
           </div>

@@ -1,6 +1,6 @@
 <script setup>
 import { PlusIcon, BoltIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
-import { SUBSCRIPTION_STATUSES, cycleLabel, monthlyEquivalent } from '~/utils/subscriptions.js'
+import { SUBSCRIPTION_STATUSES, CYCLE_OPTIONS, cycleLabel, monthlyEquivalent } from '~/utils/subscriptions.js'
 
 useHead({ title: 'Langganan' })
 
@@ -301,10 +301,7 @@ async function save() {
           <div><label class="label">Kontak klien</label><input v-model="form.customerContact" class="input" /></div>
           <div>
             <label class="label">Siklus</label>
-            <select v-model="form.cycle" class="input">
-              <option value="monthly">Bulanan</option>
-              <option value="yearly">Tahunan</option>
-            </select>
+            <AppSelect v-model="form.cycle" :options="CYCLE_OPTIONS" />
           </div>
           <div><label class="label">Jatuh tempo pertama</label><DateInput v-model="form.anchorDate" /></div>
         </div>

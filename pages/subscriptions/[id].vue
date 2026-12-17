@@ -3,7 +3,7 @@ import {
   ArrowLeftIcon, PencilSquareIcon, TrashIcon, PauseIcon, PlayIcon, StopIcon,
   ArrowTrendingUpIcon, ShareIcon, ArrowTopRightOnSquareIcon, XMarkIcon, BoltIcon
 } from '@heroicons/vue/24/outline'
-import { SUBSCRIPTION_STATUSES, SUB_INVOICE_STATUSES, NOTICE_MIN_DAYS, cycleLabel } from '~/utils/subscriptions.js'
+import { SUBSCRIPTION_STATUSES, SUB_INVOICE_STATUSES, NOTICE_MIN_DAYS, CYCLE_OPTIONS, cycleLabel } from '~/utils/subscriptions.js'
 
 const route = useRoute()
 const id = computed(() => route.params.id)
@@ -36,7 +36,12 @@ async function put(body, done) {
 }
 
 async function setStatus(status, message, done) {
-  if (!(await useConfirm().confirm(message))) return
+  const opts = {
+    paused: { title: 'Jeda langganan', confirmText: 'Ya, jeda', variant: 'warning' },
+    active: { title: 'Lanjutkan langganan', confirmText: 'Ya, lanjutkan', variant: 'primary' },
+    ended: { title: 'Akhiri langganan', confirmText: 'Ya, akhiri', variant: 'warning' }
+  }[status]
+  if (!(await useConfirm().confirm(message, opts))) return
   await put(status === 'ended' ? { status, endDate: today } : { status }, done)
 }
 
@@ -95,7 +100,7 @@ async function saveRate() {
   }
 }
 async function cancelRate(ch) {
-  if (!(await useConfirm().confirm('Batalkan perubahan tarif terjadwal ini?'))) return
+  if (!(await useConfirm().confirm('Batalkan perubahan tarif terjadwal ini?', { title: 'Batalkan perubahan tarif', confirmText: 'Ya, batalkan', variant: 'warning' }))) return
   try {
     await $fetch(`/api/subscription-rate-changes/${ch.id}`, { method: 'DELETE' })
     await refresh()
@@ -300,9 +305,7 @@ const RATE_STATUS = {
           <div><label class="label">Tanggal pemberitahuan</label><DateInput v-model="rateForm.noticeDate" /></div>
           <div>
             <label class="label">Berlaku mulai</label>
-            <select v-model="rateForm.effectiveFrom" class="input" required>
-              <option v-for="d in sub.rateChangeOptions" :key="d" :value="d">{{ formatDate(d) }}</option>
-            </select>
+            <AppSelect v-model="rateForm.effectiveFrom" :options="(sub.rateChangeOptions || []).map((d) => ({ value: d, label: formatDate(d) }))" placeholder="Pilih tanggal" required />
           </div>
         </div>
         <SubscriptionItemsEditor v-model="rateForm.items" :cycle-word="per" />
@@ -327,10 +330,7 @@ const RATE_STATUS = {
           <template v-if="editing.items">
             <div>
               <label class="label">Siklus</label>
-              <select v-model="editing.cycle" class="input">
-                <option value="monthly">Bulanan</option>
-                <option value="yearly">Tahunan</option>
-              </select>
+              <AppSelect v-model="editing.cycle" :options="CYCLE_OPTIONS" />
             </div>
             <div><label class="label">Jatuh tempo pertama</label><DateInput v-model="editing.anchorDate" /></div>
           </template>
