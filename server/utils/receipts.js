@@ -13,8 +13,13 @@ export async function allocateReceiptNumber(tx, dateYmd) {
     .select({ number: schema.paymentReceipts.number })
     .from(schema.paymentReceipts)
     .where(like(schema.paymentReceipts.number, `${prefix}%`))
+  // Kwitansi termin Proyek Sistem memakai urutan KWT yang sama.
+  const systemRows = await tx
+    .select({ number: schema.systemProjectPayments.receiptNumber })
+    .from(schema.systemProjectPayments)
+    .where(like(schema.systemProjectPayments.receiptNumber, `${prefix}%`))
   return nextReceiptNumber(
-    rows.map((r) => r.number),
+    [...rows, ...systemRows].map((r) => r.number),
     dateYmd
   )
 }

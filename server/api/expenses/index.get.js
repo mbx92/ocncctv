@@ -2,7 +2,7 @@ import { and, eq, gte, lte, desc, or, exists, sql, inArray } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { purchaseItemLabelsByExpenseIds } from '../../utils/expenseProducts.js'
 
-// Filter query: category, productId, dateFrom, dateTo
+// Filter query: category, productId, systemProjectId, dateFrom, dateTo
 export default defineEventHandler(async (event) => {
   const q = getQuery(event)
   const db = useDb()
@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
       )
     )
   }
+  if (q.systemProjectId) conds.push(eq(schema.expenses.systemProjectId, Number(q.systemProjectId)))
   if (q.dateFrom) conds.push(gte(schema.expenses.date, q.dateFrom))
   if (q.dateTo) conds.push(lte(schema.expenses.date, q.dateTo))
 
@@ -38,6 +39,8 @@ export default defineEventHandler(async (event) => {
       amount: schema.expenses.amount,
       relatedProductId: schema.expenses.relatedProductId,
       technicianId: schema.expenses.technicianId,
+      systemProjectId: schema.expenses.systemProjectId,
+      systemProjectName: schema.systemProjects.name,
       technicianName: schema.technicians.name,
       productName: schema.products.name,
       fromMachine: schema.machines.id
@@ -47,6 +50,7 @@ export default defineEventHandler(async (event) => {
     .leftJoin(schema.technicians, eq(schema.expenses.technicianId, schema.technicians.id))
     .leftJoin(schema.expenseCategories, eq(schema.expenses.category, schema.expenseCategories.key))
     .leftJoin(schema.machines, eq(schema.machines.expenseId, schema.expenses.id))
+    .leftJoin(schema.systemProjects, eq(schema.expenses.systemProjectId, schema.systemProjects.id))
     .where(conds.length ? and(...conds) : undefined)
     .orderBy(desc(schema.expenses.date), desc(schema.expenses.id))
 

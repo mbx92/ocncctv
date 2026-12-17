@@ -1,7 +1,7 @@
 <script setup>
 import {
   ArrowLeftIcon, PlusIcon, TrashIcon, XMarkIcon, CheckIcon, PaperAirplaneIcon, ArrowPathIcon,
-  DocumentDuplicateIcon, ChevronUpIcon, ChevronDownIcon, Squares2X2Icon, HandThumbUpIcon, HandThumbDownIcon
+  DocumentDuplicateIcon, ShareIcon, EyeIcon, ChevronUpIcon, ChevronDownIcon, Squares2X2Icon, HandThumbUpIcon, HandThumbDownIcon
 } from '@heroicons/vue/24/outline'
 import {
   systemQuoteTotals, systemQuoteStatusLabel, systemQuoteStatusBadge, SYSTEM_TERM_TRIGGERS
@@ -114,6 +114,12 @@ function moveModule(i, dir) {
 
 // ---------- Aksi ----------
 const busy = ref(false)
+const { busy: shareBusy, share } = useSystemShare()
+
+async function shareClient(mode) {
+  if (dirty.value && isDraft.value && !(await save({ silent: true }))) return
+  await share(`/api/system-quotes/${quoteId.value}/share`, { title: `Penawaran ${quote.value.number}`, mode })
+}
 
 async function save({ silent = false } = {}) {
   busy.value = true
@@ -232,6 +238,10 @@ onBeforeRouteLeave(async () => {
           <button type="button" class="btn-secondary" :disabled="busy" @click="setStatus('draft', 'Kembalikan ke draf untuk diubah?')">Kembali ke draf</button>
           <button type="button" class="btn-secondary" :disabled="busy" @click="setStatus('rejected', 'Tandai penawaran ditolak?')"><HandThumbDownIcon class="w-4 h-4" />Ditolak</button>
           <button type="button" class="btn-primary" :disabled="busy" @click="setStatus('approved', 'Klien menyetujui penawaran ini? Proyek akan pindah ke tahap Deal.')"><HandThumbUpIcon class="w-4 h-4" />Disetujui</button>
+        </template>
+        <template v-if="quote.status !== 'replaced'">
+          <button type="button" class="btn-secondary" :disabled="shareBusy" title="Lihat dokumen klien (hanya per modul)" @click="shareClient('open')"><EyeIcon class="w-4 h-4" /></button>
+          <button type="button" class="btn-secondary" :disabled="shareBusy" title="Bagikan tautan ke klien" @click="shareClient('share')"><ShareIcon class="w-4 h-4" /></button>
         </template>
         <button v-if="quote.status !== 'replaced' && !isDraft" type="button" class="btn-secondary" :disabled="busy" @click="newVersion">
           <DocumentDuplicateIcon class="w-4 h-4" />Versi baru

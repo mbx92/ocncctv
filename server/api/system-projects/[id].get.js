@@ -2,6 +2,7 @@ import { desc, eq } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { getSettings } from '../../utils/settings.js'
 import { getProjectOr404, idParam, loadQuoteChildren, systemQuoteTotals } from '../../utils/systemProjects.js'
+import { loadExecution } from '../../utils/systemExecution.js'
 
 export default defineEventHandler(async (event) => {
   const id = idParam(event)
@@ -14,8 +15,10 @@ export default defineEventHandler(async (event) => {
     .orderBy(desc(schema.systemQuotes.version), desc(schema.systemQuotes.id))
   const children = await loadQuoteChildren(db, quotes.map((q) => q.id))
   const { systemSubtotalRounding: rounding } = await getSettings()
+  const execution = await loadExecution(db, id, rounding)
   return {
     ...project,
+    execution,
     quotes: quotes.map((q) => {
       const c = children.get(q.id)
       const t = systemQuoteTotals({ ...q, ...c }, { rounding })

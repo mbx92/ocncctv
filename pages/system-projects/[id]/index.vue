@@ -1,7 +1,7 @@
 <script setup>
 import {
   ArrowLeftIcon, PencilSquareIcon, TrashIcon, PlusIcon, DocumentDuplicateIcon,
-  ChevronRightIcon, CheckIcon, XMarkIcon, ArrowRightIcon
+  ChevronRightIcon, CheckIcon, XMarkIcon, ArrowRightIcon, ShareIcon, DocumentCheckIcon
 } from '@heroicons/vue/24/outline'
 import {
   SYSTEM_PROJECT_STAGES, systemStageLabel, systemStageBadge,
@@ -84,6 +84,58 @@ async function createQuote(fromQuoteId = null) {
   }
 }
 
+// ---------- Tab ----------
+const router = useRouter()
+const tabs = computed(() => {
+  const ex = project.value?.execution
+  return [
+    { id: 'ringkasan', label: 'Ringkasan' },
+    { id: 'penawaran', label: 'Penawaran', count: project.value?.quotes?.length },
+    { id: 'modul', label: 'Modul & progres', count: ex?.modules.length },
+    { id: 'termin', label: 'Termin & tagihan', count: ex?.payments.length },
+    { id: 'cr', label: 'Change request', count: ex?.changeRequests.length },
+    { id: 'biaya', label: 'Biaya', count: ex?.expenses.length },
+    { id: 'dokumen', label: 'Dokumen', count: ex?.documents.length }
+  ]
+})
+const tab = computed({
+  get: () => (tabs.value.some((t) => t.id === route.query.tab) ? route.query.tab : 'ringkasan'),
+  set: (v) => router.replace({ query: { ...route.query, tab: v } })
+})
+
+// ---------- Kontrak ----------
+const exec = computed(() => project.value?.execution)
+const needsContract = computed(() => exec.value?.approvedQuote && !exec.value.contractCreated && !isClosed.value)
+const contractForm = ref(null)
+function openContract() {
+  const p = project.value
+  contractForm.value = {
+    contractNumber: p.contractNumber || '',
+    startedAt: p.startedAt || new Date().toISOString().slice(0, 10),
+    targetHandoverAt: p.targetHandoverAt || ''
+  }
+}
+async function saveContract() {
+  saving.value = true
+  try {
+    await $fetch(`/api/system-projects/${id.value}/contract`, { method: 'POST', body: contractForm.value })
+    contractForm.value = null
+    await refresh()
+    tab.value = 'termin'
+    useToast().success('Kontrak dibuat. Termin & modul disalin dari penawaran.')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal membuat kontrak')
+  } finally {
+    saving.value = false
+  }
+}
+
+// ---------- Bagikan penawaran ----------
+const { busy: shareBusy, share } = useSystemShare()
+function shareQuote(q, mode = 'share') {
+  return share(`/api/system-quotes/${q.id}/share`, { title: `Penawaran ${q.number}`, mode })
+}
+
 const info = computed(() => {
   const p = project.value || {}
   return [
@@ -163,9 +215,49 @@ const info = computed(() => {
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div v-if="needsContract" class="panel p-3 flex flex-wrap items-center justify-between gap-3 bg-teal-50 border-teal-200">
+      <div class="text-sm text-teal-800">
+        <b>{{ exec.approvedQuote.number }} v{{ exec.approvedQuote.version }}</b> sudah disetujui. Buat kontrak untuk menyalin termin pembayaran & modul pengerjaan.
+      </div>
+      <button type="button" class="btn-primary" @click="openContract"><DocumentCheckIcon class="w-4 h-4" />Buat kontrak</button>
+    </div>
+
+    <div class="flex gap-1 overflow-x-auto border-b border-ink-200 -mb-1">
+      <button
+        v-for="t in tabs"
+        :key="t.id"
+        type="button"
+        class="px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px"
+        :class="tab === t.id ? 'border-accent-600 text-accent-700 font-medium' : 'border-transparent text-ink-500 hover:text-ink-800'"
+        @click="tab = t.id"
+      >
+        {{ t.label }}<span v-if="t.count" class="ml-1 text-xs text-ink-400">{{ t.count }}</span>
+      </button>
+    </div>
+
+    <SystemProjectModules v-if="tab === 'modul'" :project="project" @changed="refresh" />
+    <SystemProjectPayments v-else-if="tab === 'termin'" :project="project" @changed="refresh" />
+    <SystemProjectChangeRequests v-else-if="tab === 'cr'" :project="project" @changed="refresh" />
+    <SystemProjectCosts v-else-if="tab === 'biaya'" :project="project" @changed="refresh" />
+    <SystemProjectDocuments v-else-if="tab === 'dokumen'" :project="project" @changed="refresh" />
+
+    <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div class="lg:col-span-2 space-y-4">
-        <div class="panel">
+        <div v-if="tab === 'ringkasan' && exec?.contractCreated" class="grid grid-cols-2 gap-3">
+          <button type="button" class="panel p-3 text-left hover:border-ink-400" @click="tab = 'modul'">
+            <div class="text-xs text-ink-500">Progres pengerjaan</div>
+            <div class="text-lg font-bold num">{{ exec.summary.progress }}%</div>
+            <div class="h-1.5 rounded-full bg-ink-100 mt-1 overflow-hidden"><div class="h-full bg-teal-500" :style="{ width: `${exec.summary.progress}%` }" /></div>
+          </button>
+          <button type="button" class="panel p-3 text-left hover:border-ink-400" @click="tab = 'termin'">
+            <div class="text-xs text-ink-500">Pembayaran</div>
+            <div class="text-lg font-bold num">{{ formatIDR(exec.summary.paid) }}</div>
+            <div class="text-xs" :class="exec.summary.overdue ? 'text-red-600' : 'text-ink-400'">
+              {{ exec.summary.paidPercent }}% · sisa {{ formatIDR(exec.summary.remaining) }}<span v-if="exec.summary.overdue"> · ada yang lewat jatuh tempo</span>
+            </div>
+          </button>
+        </div>
+        <div v-if="tab === 'penawaran' || !exec?.contractCreated" class="panel">
           <div class="panel-header">
             <span class="panel-title">Penawaran</span>
             <button type="button" class="btn-secondary" :disabled="creating" @click="createQuote()">
@@ -196,9 +288,14 @@ const info = computed(() => {
                     <div v-if="q.recurringTotal" class="text-xs text-ink-500">+ {{ formatIDR(q.recurringTotal) }}/{{ q.recurringCycle === 'yearly' ? 'thn' : 'bln' }}</div>
                   </td>
                   <td class="text-right whitespace-nowrap">
-                    <button v-if="q.status !== 'replaced'" type="button" class="btn-action" :disabled="creating" title="Buat versi baru dari penawaran ini" @click="createQuote(q.id)">
-                      <DocumentDuplicateIcon class="w-3.5 h-3.5" />Versi baru
-                    </button>
+                    <div class="btn-actions justify-end">
+                      <button v-if="q.status !== 'replaced'" type="button" class="btn-action" :disabled="shareBusy" title="Bagikan ke klien (hanya per modul)" @click="shareQuote(q)">
+                        <ShareIcon class="w-3.5 h-3.5" />
+                      </button>
+                      <button v-if="q.status !== 'replaced'" type="button" class="btn-action" :disabled="creating" title="Buat versi baru dari penawaran ini" @click="createQuote(q.id)">
+                        <DocumentDuplicateIcon class="w-3.5 h-3.5" />Versi baru
+                      </button>
+                    </div>
                   </td>
                 </tr>
                 <tr v-if="!project.quotes.length">
@@ -209,7 +306,7 @@ const info = computed(() => {
           </div>
         </div>
 
-        <div v-if="project.description || project.notes" class="panel p-4 space-y-3 text-sm">
+        <div v-if="tab === 'ringkasan' && (project.description || project.notes)" class="panel p-4 space-y-3 text-sm">
           <div v-if="project.description">
             <div class="text-xs font-semibold text-ink-500 uppercase tracking-wide mb-1">Kebutuhan</div>
             <p class="whitespace-pre-line">{{ project.description }}</p>
@@ -223,8 +320,8 @@ const info = computed(() => {
 
       <div class="space-y-4">
         <div class="panel p-4 space-y-1">
-          <div class="text-xs text-ink-500">Nilai proyek</div>
-          <div class="text-2xl font-bold num">{{ formatIDR(activeQuote?.total ?? project.estimatedValue ?? 0) }}</div>
+          <div class="text-xs text-ink-500">{{ exec?.contractCreated ? 'Nilai kontrak' : 'Nilai proyek' }}</div>
+          <div class="text-2xl font-bold num">{{ formatIDR(exec?.contractCreated ? exec.summary.contractValue : activeQuote?.total ?? project.estimatedValue ?? 0) }}</div>
           <div v-if="activeQuote" class="text-xs text-ink-500">
             {{ activeQuote.number }} v{{ activeQuote.version }} · {{ systemQuoteStatusLabel(activeQuote.status) }}
           </div>
@@ -244,6 +341,23 @@ const info = computed(() => {
         </div>
       </div>
     </div>
+
+    <AppModal v-if="contractForm" title="Buat kontrak" @close="contractForm = null">
+      <form class="space-y-3" @submit.prevent="saveContract">
+        <p class="text-sm text-ink-600">
+          Dari {{ exec.approvedQuote.number }} v{{ exec.approvedQuote.version }}: termin pembayaran & modul disalin, proyek pindah ke tahap Pengembangan.
+        </p>
+        <div><label class="label">Nomor kontrak / SPK</label><input v-model="contractForm.contractNumber" class="input" :placeholder="`KTR/${exec.approvedQuote.number}`" /></div>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label">Mulai pengerjaan</label><DateInput v-model="contractForm.startedAt" /></div>
+          <div><label class="label">Target serah terima</label><DateInput v-model="contractForm.targetHandoverAt" /></div>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="contractForm = null">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="saving"><DocumentCheckIcon class="w-4 h-4" />Buat kontrak</button>
+        </div>
+      </form>
+    </AppModal>
 
     <AppModal v-if="editing" title="Ubah proyek" size="lg" @close="editing = null">
       <form class="space-y-3" @submit.prevent="saveInfo">

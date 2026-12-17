@@ -15,6 +15,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     to.path.startsWith('/q/') ||
     to.path.startsWith('/k/') ||
     to.path.startsWith('/p/') ||
+    to.path.startsWith('/s/') ||
     to.path.startsWith('/workbox-') ||
     to.path === '/sw-push.js'
   ) {

@@ -19,6 +19,7 @@ const query = computed(() => {
 })
 const { data: expenses, refresh } = await useFetch('/api/expenses', { query })
 const { data: products } = await useFetch('/api/products')
+const { data: systemProjects } = await useFetch('/api/system-projects', { default: () => [] })
 const { data: categories, refresh: refreshCategories } = await useFetch('/api/expense-categories')
 const { data: technicians, refresh: refreshTechnicians } = await useFetch('/api/technicians')
 
@@ -252,6 +253,7 @@ function openAdd() {
     description: '',
     amount: 0,
     relatedProductId: '',
+    systemProjectId: '',
     technicianId: ''
   }
   technicianWork.value = null
@@ -266,6 +268,7 @@ function openEdit(e) {
   form.value = {
     ...e,
     relatedProductId: e.relatedProductId || '',
+    systemProjectId: e.systemProjectId || '',
     technicianId: e.technicianId != null ? String(e.technicianId) : ''
   }
   technicianWork.value = null
@@ -473,6 +476,7 @@ async function remove(e) {
           <span class="font-mono text-xs text-ink-500">{{ formatDate(e.date) }}</span>
         </div>
         <div v-if="e.productName" class="text-xs text-ink-400">Item: {{ e.productName }}</div>
+        <div v-if="e.systemProjectName" class="text-xs text-ink-400">Proyek Sistem: {{ e.systemProjectName }}</div>
         <p v-if="e.fromMachine" class="text-xs text-ink-400">Dari halaman Peralatan — ubah di sana.</p>
         <div v-if="!e.fromMachine" class="btn-actions pt-1">
           <button class="btn-action" @click="openEdit(e)"><PencilSquareIcon class="w-3.5 h-3.5" />Edit</button>
@@ -512,7 +516,7 @@ async function remove(e) {
                 <span v-bind="catBadge(e.category, e.categoryColor)">{{ e.categoryName || catName(e.category) }}</span>
               </td>
               <td>{{ e.description }}</td>
-              <td class="text-ink-500">{{ e.productName || '-' }}</td>
+              <td class="text-ink-500">{{ e.productName || e.systemProjectName || '-' }}</td>
               <td class="num">{{ formatIDR(e.amount) }}</td>
               <td class="whitespace-nowrap text-right">
                 <template v-if="e.fromMachine">
@@ -822,6 +826,13 @@ async function remove(e) {
             <p v-if="formKind === 'rnd'" class="text-xs text-ink-400 mt-1">
               Kosongkan jika uji coba/sampel tidak terikat proyek.
             </p>
+          </div>
+          <div v-if="formKind !== 'personal' && systemProjects?.length">
+            <label class="label">Proyek Sistem (opsional)</label>
+            <select v-model="form.systemProjectId" class="input">
+              <option value="">—</option>
+              <option v-for="p in systemProjects" :key="p.id" :value="p.id">{{ p.name }} · {{ p.customerName }}</option>
+            </select>
           </div>
           <div>
             <label class="label">Jumlah</label>

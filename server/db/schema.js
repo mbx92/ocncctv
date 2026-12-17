@@ -292,10 +292,15 @@ export const expenses = pgTable(
     technicianId: integer('technician_id').references(() => technicians.id, {
       onDelete: 'set null'
     }),
+    // Biaya Proyek Sistem (mis. server, lisensi, freelancer).
+    systemProjectId: integer('system_project_id').references(() => systemProjects.id, {
+      onDelete: 'set null'
+    }),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
-    technicianIdx: pgIndex('expenses_technician_id_idx').on(t.technicianId)
+    technicianIdx: pgIndex('expenses_technician_id_idx').on(t.technicianId),
+    systemProjectIdx: pgIndex('expenses_system_project_id_idx').on(t.systemProjectId)
   })
 )
 
@@ -1187,5 +1192,127 @@ export const systemQuoteTerms = pgTable(
   },
   (t) => ({
     quoteIdx: pgIndex('system_quote_terms_quote_id_idx').on(t.quoteId)
+  })
+)
+
+// ---------- Proyek Sistem: pelaksanaan (tahap 2) ----------
+
+// Termin pembayaran proyek. Dibuat dari usulan termin penawaran yang disetujui
+// saat kontrak dibuat, atau dari change request yang disetujui.
+// Alur: planned → invoiced (nomor invoice) → paid (nomor kwitansi, urutan KWT bersama).
+export const systemProjectPayments = pgTable(
+  'system_project_payments',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    quoteId: integer('quote_id').references(() => systemQuotes.id, { onDelete: 'set null' }),
+    changeRequestId: integer('change_request_id'),
+    label: text('label').notNull(),
+    trigger: text('trigger'),
+    percent: real('percent'),
+    amount: integer('amount').notNull().default(0),
+    status: text('status').notNull().default('planned'),
+    dueDate: date('due_date'),
+    invoiceNumber: text('invoice_number'),
+    invoicedAt: date('invoiced_at'),
+    paidAt: date('paid_at'),
+    paidMethod: text('paid_method'),
+    receiptNumber: text('receipt_number'),
+    notes: text('notes'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_project_payments_project_id_idx').on(t.projectId),
+    invoiceUniq: uniqueIndex('system_project_payments_invoice_uidx').on(t.invoiceNumber),
+    receiptUniq: uniqueIndex('system_project_payments_receipt_uidx').on(t.receiptNumber)
+  })
+)
+
+// Perubahan lingkup setelah kontrak. Disetujui → tambah modul & termin.
+export const systemChangeRequests = pgTable(
+  'system_change_requests',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    seq: integer('seq').notNull().default(1),
+    title: text('title').notNull(),
+    description: text('description'),
+    days: real('days'),
+    amount: integer('amount').notNull().default(0),
+    status: text('status').notNull().default('proposed'),
+    requestedBy: text('requested_by'),
+    decidedAt: date('decided_at'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_change_requests_project_id_idx').on(t.projectId)
+  })
+)
+
+// Modul yang dikerjakan (salinan dari penawaran disetujui + CR) dengan progres.
+export const systemProjectModules = pgTable(
+  'system_project_modules',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    changeRequestId: integer('change_request_id').references(() => systemChangeRequests.id, { onDelete: 'set null' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    price: integer('price').notNull().default(0),
+    days: real('days').notNull().default(0),
+    progress: integer('progress').notNull().default(0),
+    assignee: text('assignee'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    updatedAt: timestamp('updated_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_project_modules_project_id_idx').on(t.projectId)
+  })
+)
+
+// Dokumen proyek: file (MinIO) atau tautan (Drive, Figma, repo…).
+export const systemProjectDocuments = pgTable(
+  'system_project_documents',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id')
+      .notNull()
+      .references(() => systemProjects.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    kind: text('kind').notNull().default('other'),
+    url: text('url'),
+    filename: text('filename'),
+    objectKey: text('object_key'),
+    sizeBytes: integer('size_bytes'),
+    contentType: text('content_type'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    projectIdx: pgIndex('system_project_documents_project_id_idx').on(t.projectId)
+  })
+)
+
+// Tautan publik dokumen klien Proyek Sistem. kind: quote | invoice | receipt;
+// refId = id penawaran (quote) atau id termin (invoice/receipt).
+export const systemShareLinks = pgTable(
+  'system_share_links',
+  {
+    id: serial('id').primaryKey(),
+    kind: text('kind').notNull(),
+    refId: integer('ref_id').notNull(),
+    token: text('token').notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    tokenUniq: uniqueIndex('system_share_links_token_uidx').on(t.token),
+    refIdx: pgIndex('system_share_links_kind_ref_idx').on(t.kind, t.refId)
   })
 )
