@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
   devtools: { enabled: false },
@@ -75,6 +77,12 @@ export default defineNuxtConfig({
   nitro: {
     experimental: {
       tasks: true
+    },
+    // utils/ di root dipakai bersama client & server. Saat dev, Nitro kadang
+    // meng-eksternal-kan file ini dengan path relatif yang salah
+    // ("Cannot find module '/utils/…'"), jadi paksa selalu di-bundle.
+    externals: {
+      inline: [fileURLToPath(new URL('./utils', import.meta.url))]
     }
     // Jadwal push pengingat diatur oleh server/plugins/reminders-schedule.js
     // (07:00 WIB + berkala tiap 30 menit), bukan lewat nitro.scheduledTasks.

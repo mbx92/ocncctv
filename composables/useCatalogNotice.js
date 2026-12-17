@@ -10,18 +10,27 @@ export function useCatalogNotice() {
     immediate: !isTechnician.value
   })
 
-  const seenAt = useState('catalogNoticeSeenAt', () => {
-    if (!import.meta.client) return ''
-    try {
-      return localStorage.getItem(STORAGE_KEY) || ''
-    } catch {
-      return ''
-    }
-  })
+  // seenAt tersimpan di localStorage (hanya ada di browser). Agar HTML server dan
+  // render pertama client sama (tanpa hydration mismatch), status "belum dibaca"
+  // baru dihitung setelah app ter-mount; sebelum itu titik notifikasi disembunyikan.
+  const seenAt = useState('catalogNoticeSeenAt', () => '')
+  const ready = useState('catalogNoticeReady', () => false)
+  if (import.meta.client && !ready.value) {
+    onNuxtReady(() => {
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY) || ''
+        if (stored && (!seenAt.value || new Date(stored).getTime() > new Date(seenAt.value).getTime())) seenAt.value = stored
+      } catch {
+        /* ignore */
+      }
+      ready.value = true
+    })
+  }
 
   const synced = computed(() => Boolean(data.value?.lastSyncedAt))
 
   const unread = computed(() => {
+    if (!ready.value) return false
     const at = data.value?.lastSyncedAt
     if (!at) return false
     if (!seenAt.value) return true
