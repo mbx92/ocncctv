@@ -443,9 +443,7 @@ async function confirmErpSync(projectIds) {
         </div>
         <div>
           <label class="label">Pembulatan harga jual</label>
-          <select v-model.number="form.salePriceRounding" class="input" :disabled="!isAdmin">
-            <option v-for="opt in PRICE_ROUNDING_OPTIONS" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-          </select>
+          <AppSelect v-model="form.salePriceRounding" :options="PRICE_ROUNDING_OPTIONS" :disabled="!isAdmin" />
           <p class="text-xs text-ink-500 mt-1">Dibulatkan ke atas agar margin tidak turun di bawah target.</p>
         </div>
         <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm space-y-1">
@@ -464,9 +462,7 @@ async function confirmErpSync(projectIds) {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="label">Pembulatan harga modul</label>
-              <select v-model.number="form.systemSubtotalRounding" class="input" :disabled="!isAdmin">
-                <option v-for="opt in SUBTOTAL_ROUNDING_OPTIONS" :key="opt" :value="opt">{{ opt ? `Ke atas ${formatIDR(opt)}` : 'Tidak dibulatkan' }}</option>
-              </select>
+              <AppSelect v-model="form.systemSubtotalRounding" :options="SUBTOTAL_ROUNDING_OPTIONS.map((opt) => ({ value: opt, label: opt ? `Ke atas ${formatIDR(opt)}` : 'Tidak dibulatkan' }))" :disabled="!isAdmin" />
             </div>
             <div>
               <label class="label">Jam kerja per hari</label>

@@ -1183,9 +1183,7 @@ watch(
               </div>
               <div>
                 <label class="label">Metode</label>
-                <select v-model="row.method" class="input" :disabled="!isAdmin">
-                  <option v-for="m in DP_METHODS" :key="m.id" :value="m.id">{{ m.label }}</option>
-                </select>
+                <AppSelect v-model="row.method" :options="DP_METHODS.map((m) => ({ value: m.id, label: m.label }))" :disabled="!isAdmin" />
               </div>
             </div>
             <div class="flex items-end gap-2">
@@ -1842,21 +1840,18 @@ watch(
               <div>
                 <label class="label">Teknisi</label>
                 <div class="flex gap-2 min-w-0">
-                  <select
+                  <AppSelect
+                    class="flex-1"
                     v-model="row.technicianId"
-                    class="input min-w-0"
+                    :options="[
+                      ...(row.name && row.technicianId && !techniciansFor(i).some((t) => String(t.id) === String(row.technicianId)) ? [{ value: row.technicianId, label: row.name }] : []),
+                      ...techniciansFor(i).map((t) => ({ value: String(t.id), label: t.name }))
+                    ]"
+                    placeholder="Pilih teknisi..."
+                    search-placeholder="Cari teknisi…"
                     :disabled="!isAdmin"
                     @change="onWageTechnician(row)"
-                  >
-                    <option value="">Pilih teknisi...</option>
-                    <option
-                      v-if="row.name && row.technicianId && !techniciansFor(i).some((t) => String(t.id) === String(row.technicianId))"
-                      :value="row.technicianId"
-                    >
-                      {{ row.name }}
-                    </option>
-                    <option v-for="t in techniciansFor(i)" :key="t.id" :value="String(t.id)">{{ t.name }}</option>
-                  </select>
+                  />
                   <button
                     v-if="isAdmin"
                     type="button"
@@ -2192,10 +2187,7 @@ watch(
           <div class="min-w-0">
             <label class="label">Supplier</label>
             <div class="flex gap-2 min-w-0">
-              <select v-model="rabPurchaseForm.supplier" class="input min-w-0" required>
-                <option value="" disabled>Pilih supplier...</option>
-                <option v-for="s in suppliers" :key="s.id" :value="s.name">{{ s.name }}</option>
-              </select>
+              <AppSelect class="flex-1" v-model="rabPurchaseForm.supplier" :options="(suppliers || []).map((s) => ({ value: s.name, label: s.name }))" placeholder="Pilih supplier..." search-placeholder="Cari supplier…" required />
               <button type="button" class="btn-secondary shrink-0" title="Kelola supplier" @click="openRabSuppliers">
                 <PlusIcon class="w-4 h-4" />
               </button>

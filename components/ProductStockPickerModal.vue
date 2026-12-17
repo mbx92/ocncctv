@@ -103,10 +103,7 @@ function stockLabel(p) {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div>
             <label class="label">Supplier</label>
-            <select v-model="supplierFilter" class="input">
-              <option value="">Semua supplier</option>
-              <option v-for="s in suppliers" :key="s" :value="s">{{ s }}</option>
-            </select>
+            <AppSelect v-model="supplierFilter" :options="[{ value: '', label: 'Semua supplier' }, ...suppliers]" search-placeholder="Cari supplier…" />
           </div>
           <div class="sm:col-span-2">
             <label class="label">Cari</label>

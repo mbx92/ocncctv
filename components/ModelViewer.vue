@@ -694,15 +694,14 @@ onUnmounted(() => {
         >
           STL part
         </button>
-        <select
+        <AppSelect
           v-if="parts.length > 1"
-          class="tool-btn border bg-white/90 max-w-[9rem]"
-          :value="selectedId"
-          @change="select($event.target.value)"
-        >
-          <option value="all">Semua ({{ parts.length }})</option>
-          <option v-for="p in parts" :key="p.id" :value="p.id">{{ p.name }}</option>
-        </select>
+          class="w-36"
+          :model-value="selectedId"
+          :options="[{ value: 'all', label: `Semua (${parts.length})` }, ...parts.map((p) => ({ value: p.id, label: p.name }))]"
+          search-placeholder="Cari bagian…"
+          @change="(v) => select(v)"
+        />
         <button
           type="button"
           class="tool-btn border bg-white/90 ml-auto"

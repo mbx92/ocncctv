@@ -167,9 +167,7 @@ async function remove(s) {
         <div class="grid grid-cols-2 gap-3">
           <div>
             <label class="label">Unit</label>
-            <select v-model="form.unit" class="input">
-              <option v-for="u in SERVICE_UNITS" :key="u" :value="u">{{ u }}</option>
-            </select>
+            <AppSelect v-model="form.unit" :options="SERVICE_UNITS" search-placeholder="Cari satuan…" />
           </div>
           <div>
             <label class="label">Harga jual default</label>

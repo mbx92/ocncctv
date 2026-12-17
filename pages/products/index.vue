@@ -256,11 +256,7 @@ async function remove(p) {
         <div>
           <label class="label">Supplier</label>
           <div class="flex gap-2 min-w-0">
-            <select v-model="form.supplier" class="input min-w-0">
-              <option value="">Tanpa supplier</option>
-              <option v-if="orphanSupplier" :value="orphanSupplier">{{ orphanSupplier }}</option>
-              <option v-for="s in suppliers" :key="s.id" :value="s.name">{{ s.name }}</option>
-            </select>
+            <AppSelect class="flex-1" v-model="form.supplier" :options="[{ value: '', label: 'Tanpa supplier' }, ...(orphanSupplier ? [{ value: orphanSupplier, label: orphanSupplier }] : []), ...(suppliers || []).map((s) => ({ value: s.name, label: s.name }))]" search-placeholder="Cari supplier…" />
             <button type="button" class="btn-secondary shrink-0" title="Kelola supplier" @click="showSuppliers = true">
               <PlusIcon class="w-4 h-4" />
             </button>

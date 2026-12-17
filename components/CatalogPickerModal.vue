@@ -135,17 +135,11 @@ function confirmAdd() {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div class="sm:col-span-1">
             <label class="label">Brand / tab</label>
-            <select v-model="filters.sheetKey" class="input">
-              <option value="">Semua brand</option>
-              <option v-for="sheet in sheets" :key="sheet.key" :value="sheet.key">{{ sheet.label }}</option>
-            </select>
+            <AppSelect v-model="filters.sheetKey" :options="[{ value: '', label: 'Semua brand' }, ...sheets.map((s) => ({ value: s.key, label: s.label }))]" search-placeholder="Cari brand…" />
           </div>
           <div>
             <label class="label">Jenis</label>
-            <select v-model="filters.category" class="input" :disabled="!categories.length">
-              <option value="">Semua jenis</option>
-              <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
-            </select>
+            <AppSelect v-model="filters.category" :options="[{ value: '', label: 'Semua jenis' }, ...categories]" :disabled="!categories.length" search-placeholder="Cari jenis…" />
           </div>
           <div>
             <label class="label">Cari</label>

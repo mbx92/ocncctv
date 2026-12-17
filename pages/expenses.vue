@@ -434,17 +434,11 @@ async function remove(e) {
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
         <div class="min-w-0">
           <label class="label">Kategori</label>
-          <select v-model="filters.category" class="input w-full min-w-0">
-            <option value="">Semua</option>
-            <option v-for="c in categories" :key="c.key" :value="c.key">{{ c.name }}</option>
-          </select>
+          <AppSelect v-model="filters.category" class="w-full" :options="[{ value: '', label: 'Semua' }, ...(categories || []).map((c) => ({ value: c.key, label: c.name }))]" search-placeholder="Cari kategori…" />
         </div>
         <div class="min-w-0">
           <label class="label">Proyek</label>
-          <select v-model="filters.productId" class="input w-full min-w-0">
-            <option value="">Semua</option>
-            <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}</option>
-          </select>
+          <AppSelect v-model="filters.productId" class="w-full" :options="[{ value: '', label: 'Semua' }, ...(products || []).map((p) => ({ value: p.id, label: p.name }))]" search-placeholder="Cari proyek…" />
         </div>
       </div>
       <div class="date-range">
@@ -568,9 +562,7 @@ async function remove(e) {
           <div class="min-w-0">
             <label class="label">Kategori</label>
             <div class="flex gap-2 min-w-0">
-              <select v-model="form.category" class="input min-w-0" required @change="onExpenseCategoryChange">
-                <option v-for="c in categories" :key="c.key" :value="c.key">{{ c.name }}</option>
-              </select>
+              <AppSelect class="flex-1" v-model="form.category" :options="(categories || []).map((c) => ({ value: c.key, label: c.name }))" placeholder="Pilih kategori" search-placeholder="Cari kategori…" required @change="onExpenseCategoryChange" />
               <button type="button" class="btn-secondary shrink-0" title="Kelola kategori" @click="openCategories">
                 <PlusIcon class="w-4 h-4" />
               </button>
@@ -581,15 +573,7 @@ async function remove(e) {
         <div v-if="isTechnicianExpense()">
           <label class="label">Teknisi</label>
           <div class="flex gap-2 min-w-0">
-            <select
-              v-model="form.technicianId"
-              class="input min-w-0"
-              required
-              @change="onExpenseTechnician"
-            >
-              <option value="">Pilih teknisi</option>
-              <option v-for="t in technicians" :key="t.id" :value="String(t.id)">{{ t.name }}</option>
-            </select>
+            <AppSelect class="flex-1" v-model="form.technicianId" :options="(technicians || []).map((t) => ({ value: String(t.id), label: t.name }))" placeholder="Pilih teknisi" search-placeholder="Cari teknisi…" required @change="onExpenseTechnician" />
             <button type="button" class="btn-secondary shrink-0" title="Kelola teknisi" @click="openTechnicians">
               <PlusIcon class="w-4 h-4" />
             </button>
@@ -819,20 +803,14 @@ async function remove(e) {
           </div>
           <div v-if="showProjectField">
             <label class="label">Proyek terkait (opsional)</label>
-            <select v-model="form.relatedProductId" class="input">
-              <option value="">{{ formKind === 'rnd' ? 'Tanpa proyek' : '—' }}</option>
-              <option v-for="p in products" :key="p.id" :value="p.id">{{ p.name }}</option>
-            </select>
+            <AppSelect v-model="form.relatedProductId" :options="[{ value: '', label: formKind === 'rnd' ? 'Tanpa proyek' : '—' }, ...(products || []).map((p) => ({ value: p.id, label: p.name }))]" search-placeholder="Cari proyek…" />
             <p v-if="formKind === 'rnd'" class="text-xs text-ink-400 mt-1">
               Kosongkan jika uji coba/sampel tidak terikat proyek.
             </p>
           </div>
           <div v-if="formKind !== 'personal' && systemProjects?.length">
             <label class="label">Proyek Sistem (opsional)</label>
-            <select v-model="form.systemProjectId" class="input">
-              <option value="">—</option>
-              <option v-for="p in systemProjects" :key="p.id" :value="p.id">{{ p.name }} · {{ p.customerName }}</option>
-            </select>
+            <AppSelect v-model="form.systemProjectId" :options="[{ value: '', label: '—' }, ...systemProjects.map((p) => ({ value: p.id, label: p.name, hint: p.customerName }))]" search-placeholder="Cari proyek sistem…" />
           </div>
           <div>
             <label class="label">Jumlah</label>

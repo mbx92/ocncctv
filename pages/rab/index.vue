@@ -81,17 +81,11 @@ async function remove(row) {
     <div class="panel p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
       <div>
         <label class="label">Status</label>
-        <select v-model="filters.status" class="input">
-          <option value="">Semua</option>
-          <option v-for="s in RAB_STATUSES" :key="s" :value="s">{{ rabStatusLabel[s] }}</option>
-        </select>
+        <AppSelect v-model="filters.status" :options="[{ value: '', label: 'Semua' }, ...RAB_STATUSES.map((s) => ({ value: s, label: rabStatusLabel[s] }))]" />
       </div>
       <div>
         <label class="label">Tipe</label>
-        <select v-model="filters.jobType" class="input">
-          <option value="">Semua</option>
-          <option v-for="t in JOB_TYPES" :key="t" :value="t">{{ jobTypeLabel[t] }}</option>
-        </select>
+        <AppSelect v-model="filters.jobType" :options="[{ value: '', label: 'Semua' }, ...JOB_TYPES.map((t) => ({ value: t, label: jobTypeLabel[t] }))]" />
       </div>
       <div>
         <label class="label">Dari</label>

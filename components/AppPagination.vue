@@ -1,5 +1,5 @@
 <script setup>
-import { ChevronLeftIcon, ChevronRightIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
+import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 
 const props = defineProps({
   page: { type: Number, required: true },
@@ -34,9 +34,6 @@ function go(p) {
   if (p >= 1 && p <= props.totalPages && p !== props.page) emit('update:page', p)
 }
 
-function onPageSize(e) {
-  emit('update:pageSize', Number(e.target.value))
-}
 </script>
 
 <template>
@@ -50,17 +47,15 @@ function onPageSize(e) {
         <span class="text-ink-400">dari</span>
         {{ total }}
       </p>
-      <label class="relative inline-flex items-center shrink-0">
-        <span class="sr-only">Baris per halaman</span>
-        <select
-          :value="pageSize"
-          class="h-10 appearance-none rounded-panel border border-ink-200 bg-white pl-2.5 pr-7 text-xs font-medium text-ink-700 tabular-nums cursor-pointer hover:border-ink-300 focus:outline-none focus:ring-2 focus:ring-accent-400 focus:border-accent-400"
-          @change="onPageSize"
-        >
-          <option v-for="n in sizeOptions" :key="n" :value="n">{{ n }}</option>
-        </select>
-        <ChevronDownIcon class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-400" />
-      </label>
+      <AppSelect
+        :model-value="pageSize"
+        class="w-20 shrink-0"
+        :options="sizeOptions"
+        :panel-min-width="96"
+        :searchable="false"
+        aria-label="Baris per halaman"
+        @change="(v) => emit('update:pageSize', Number(v))"
+      />
       <span class="hidden sm:inline text-xs text-ink-400">per halaman</span>
     </div>
 

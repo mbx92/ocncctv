@@ -39,14 +39,8 @@ watch([search, statusFilter, jobTypeFilter], reset)
         <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
         <input v-model="search" class="input pl-9 w-full" type="search" placeholder="Cari proyek atau pelanggan…" />
       </div>
-      <select v-model="statusFilter" class="input w-full sm:w-40">
-        <option value="">Semua status</option>
-        <option v-for="s in PRODUCT_STATUSES" :key="s" :value="s">{{ productStatusLabel[s] }}</option>
-      </select>
-      <select v-model="jobTypeFilter" class="input w-full sm:w-44">
-        <option value="">Semua tipe</option>
-        <option v-for="t in JOB_TYPES" :key="t" :value="t">{{ jobTypeLabel[t] }}</option>
-      </select>
+      <AppSelect v-model="statusFilter" class="w-full sm:w-40" :options="[{ value: '', label: 'Semua status' }, ...PRODUCT_STATUSES.map((s) => ({ value: s, label: productStatusLabel[s] }))]" />
+      <AppSelect v-model="jobTypeFilter" class="w-full sm:w-44" :options="[{ value: '', label: 'Semua tipe' }, ...JOB_TYPES.map((t) => ({ value: t, label: jobTypeLabel[t] }))]" />
     </div>
 
     <div class="panel hidden md:block">
