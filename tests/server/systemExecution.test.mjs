@@ -78,3 +78,19 @@ test('systemNextStep: langkah manual, langganan, termin rencana, tutup', async (
   assert.equal(systemNextStep({ stage: 'lost', nextAction: 'x' }, '2026-12-17'), null)
   assert.equal(systemNextStep({ stage: 'prospect' }, '2026-12-17'), null)
 })
+
+test('summarizeServiceRevenue & serviceRevenueByMonth', async () => {
+  const { summarizeServiceRevenue, serviceRevenueByMonth } = await import('../../utils/serviceRevenue.js')
+  const rows = [
+    { date: '2026-11-03', source: 'system', amount: 5580000 },
+    { date: '2026-12-17', source: 'system', amount: 7440000 },
+    { date: '2026-12-20', source: 'subscription', amount: 350000 },
+    { date: '2026-12-21', source: 'subscription', amount: 0 },
+    { date: '2026-12-22', source: 'other', amount: 100 }
+  ]
+  assert.deepEqual(summarizeServiceRevenue(rows), { system: 13020000, subscription: 350000, total: 13370000, count: 3 })
+  const byMonth = serviceRevenueByMonth(rows)
+  assert.equal(byMonth.get('2026-11').total, 5580000)
+  assert.equal(byMonth.get('2026-12').total, 7790000)
+  assert.equal(byMonth.get('2026-12').count, 2)
+})

@@ -2,10 +2,12 @@ import { and, gte, lte, eq, desc } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { capitalPosition } from '../../utils/capitalPosition.js'
 import { loadUnsoldProjectDownPayments } from '../../utils/projectRevenue.js'
+import { loadServiceRevenueSummary } from '../../utils/serviceRevenue.js'
 
 // Modal kas = setoran − penarikan.
 // Aset peralatan = nilai alat yang sudah dimiliki (bukan belanja baru).
-// Estimasi kas = modal kas + penjualan − semua pengeluaran (termasuk beli peralatan baru).
+// Estimasi kas = modal kas + penjualan + termin Proyek Sistem & Langganan lunas
+// − semua pengeluaran (termasuk beli peralatan baru).
 export default defineEventHandler(async (event) => {
   const q = getQuery(event)
   const db = useDb()
@@ -54,7 +56,8 @@ export default defineEventHandler(async (event) => {
     salesRows,
     expenseRows,
     machineRows,
-    unsoldDownPayments
+    unsoldDownPayments,
+    serviceRevenue: (await loadServiceRevenueSummary(db)).total
   })
 
   return {

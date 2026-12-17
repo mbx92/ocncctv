@@ -7,6 +7,7 @@ import { capitalPosition } from '../utils/capitalPosition.js'
 import { normalizeProductStatus } from '../utils/projectStatus.js'
 import { loadUnsoldProjectDownPayments } from '../utils/projectRevenue.js'
 import { loadDashboardOps } from '../utils/dashboardOps.js'
+import { loadServiceRevenueSummary } from '../utils/serviceRevenue.js'
 
 const PACKAGING_LOW_STOCK = 10
 const PRODUCT_LOW_STOCK = 3
@@ -28,9 +29,9 @@ function previousPeriod(now) {
   }
 }
 
-function plFrom(sales, expenses) {
-  const grossRevenue = sales.reduce((a, s) => a + s.grossRevenue, 0)
-  const netRevenue = sales.reduce((a, s) => a + s.netRevenue, 0)
+function plFrom(sales, expenses, service = { total: 0, system: 0, subscription: 0, count: 0 }) {
+  const grossRevenue = sales.reduce((a, s) => a + s.grossRevenue, 0) + service.total
+  const netRevenue = sales.reduce((a, s) => a + s.netRevenue, 0) + service.total
   const discounts = sales.reduce((a, s) => a + (s.discountAmount || 0), 0)
   const cogs = sales.reduce((a, s) => a + s.totalHpp, 0)
   const grossProfit = netRevenue - cogs
@@ -39,7 +40,9 @@ function plFrom(sales, expenses) {
   const netProfit = grossProfit - operatingExpenses
   return {
     unitsSold: sales.reduce((a, s) => a + s.quantity, 0),
-    orderCount: sales.length,
+    orderCount: sales.length + service.count,
+    systemRevenue: service.system,
+    subscriptionRevenue: service.subscription,
     grossRevenue,
     discounts,
     netRevenue,
@@ -91,8 +94,12 @@ export default defineEventHandler(async () => {
       .where(and(gte(schema.expenses.date, prev.from), lte(schema.expenses.date, prev.to)))
   ])
 
-  const pl = plFrom(sales, expenseRows)
-  const prevPl = plFrom(prevSales, prevExpenseRows)
+  const [service, prevService] = await Promise.all([
+    loadServiceRevenueSummary(db, { dateFrom: monthStart, dateTo: monthEnd }),
+    loadServiceRevenueSummary(db, { dateFrom: prev.from, dateTo: prev.to })
+  ])
+  const pl = plFrom(sales, expenseRows, service)
+  const prevPl = plFrom(prevSales, prevExpenseRows, prevService)
 
   const catMap = new Map()
   for (const e of expenseRows) {
@@ -232,7 +239,8 @@ export default defineEventHandler(async () => {
     salesRows: allSales,
     expenseRows: allExpenses,
     machineRows: allMachines,
-    unsoldDownPayments
+    unsoldDownPayments,
+    serviceRevenue: (await loadServiceRevenueSummary(db)).total
   })
 
   const ops = await loadDashboardOps(db, { today: monthEnd, monthStart })

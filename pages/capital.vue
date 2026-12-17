@@ -145,6 +145,10 @@ async function remove(t) {
             <td class="pl-6 text-ink-500">+ Penjualan lunas</td>
             <td class="num text-teal-600">{{ formatIDR(summary.salesRevenue) }}</td>
           </tr>
+          <tr v-if="summary.serviceRevenue">
+            <td class="pl-6 text-ink-500">+ Proyek Sistem &amp; Langganan lunas</td>
+            <td class="num text-teal-600">{{ formatIDR(summary.serviceRevenue) }}</td>
+          </tr>
           <tr v-if="summary.salesReceivable">
             <td class="pl-6 text-ink-500">Piutang (belum bayar)</td>
             <td class="num text-amber-600">{{ formatIDR(summary.salesReceivable) }}</td>
