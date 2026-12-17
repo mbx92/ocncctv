@@ -396,8 +396,14 @@
   .date-pop__time-opt:focus-visible {
     box-shadow: 0 0 0 2px var(--dp-ring);
   }
+  .date-pop__day--weekend {
+    @apply text-red-600;
+  }
   .date-pop__day--out {
     @apply text-ink-300;
+  }
+  .date-pop__day--weekend.date-pop__day--out {
+    @apply text-red-300;
   }
   .date-pop__day--today {
     color: var(--dp-accent);

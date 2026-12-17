@@ -67,6 +67,14 @@ const display = computed(() => {
   return parts.join(' · ')
 })
 
+// "Sab"/"Min" pada teks field diwarnai merah
+const weekendDow = computed(() => {
+  const p = parseYmd(datePart.value)
+  if (!p) return ''
+  const i = (new Date(p.y, p.m, p.d).getDay() + 6) % 7
+  return i >= 5 ? DAYS_SHORT[i] : ''
+})
+
 const placeholderText = computed(
   () => props.placeholder || { date: 'Pilih tanggal', datetime: 'Pilih tanggal & jam', time: 'Pilih jam' }[props.type]
 )
@@ -99,7 +107,7 @@ const cells = computed(() => {
   return Array.from({ length: 42 }, (_, i) => {
     const d = new Date(y, m, 1 - lead + i)
     const key = toYmd(d.getFullYear(), d.getMonth(), d.getDate())
-    return { key, day: d.getDate(), inMonth: d.getMonth() === m, disabled: isDisabled(key) }
+    return { key, day: d.getDate(), inMonth: d.getMonth() === m, weekend: i % 7 >= 5, disabled: isDisabled(key) }
   })
 })
 
@@ -306,7 +314,8 @@ const nextDisabled = computed(() => {
       @click="toggle"
       @keydown.down.prevent="openPicker"
     >
-      <span class="truncate" :class="display ? '' : 'date-input__placeholder'">{{ display || placeholderText }}</span>
+      <span v-if="display" class="truncate"><span v-if="weekendDow" class="text-red-600">{{ weekendDow }}</span>{{ weekendDow ? display.slice(weekendDow.length) : display }}</span>
+      <span v-else class="truncate date-input__placeholder">{{ placeholderText }}</span>
     </button>
     <button v-if="showClear" type="button" class="date-input__clear" aria-label="Kosongkan" @click="clear">
       <XMarkIcon class="w-4 h-4" />
@@ -374,6 +383,7 @@ const nextDisabled = computed(() => {
                     type="button"
                     class="date-pop__day"
                     :class="{
+                      'date-pop__day--weekend': c.weekend,
                       'date-pop__day--out': !c.inMonth,
                       'date-pop__day--today': c.key === today,
                       'date-pop__day--selected': c.key === datePart
