@@ -261,8 +261,10 @@
   }
 
   /* Wrapper: selalu boleh mengecil di dalam grid/flex; clip native date min-width iOS */
+  /* Tanpa overflow-hidden: cincin fokus DateInput/AppSelect digambar di luar kotak
+     dan akan terpotong. Isi field sudah di-truncate sendiri. */
   .date-field {
-    @apply min-w-0 w-full overflow-hidden;
+    @apply min-w-0 w-full;
   }
 
   /* Pasangan Dari–Sampai: 1 kolom di mobile, 2 kolom mulai sm */
