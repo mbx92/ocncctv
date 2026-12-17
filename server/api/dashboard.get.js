@@ -6,6 +6,7 @@ import { isOperatingExpenseCategory } from '../utils/expensePl.js'
 import { capitalPosition } from '../utils/capitalPosition.js'
 import { normalizeProductStatus } from '../utils/projectStatus.js'
 import { loadUnsoldProjectDownPayments } from '../utils/projectRevenue.js'
+import { loadDashboardOps } from '../utils/dashboardOps.js'
 
 const PACKAGING_LOW_STOCK = 10
 const PRODUCT_LOW_STOCK = 3
@@ -234,6 +235,8 @@ export default defineEventHandler(async () => {
     unsoldDownPayments
   })
 
+  const ops = await loadDashboardOps(db, { today: monthEnd, monthStart })
+
   lowMaterials.sort((a, b) => {
     if (a.stockStatus === b.stockStatus) return String(a.name).localeCompare(String(b.name), 'id')
     return a.stockStatus === 'empty' ? -1 : 1
@@ -278,6 +281,7 @@ export default defineEventHandler(async () => {
       series: seriesCount[0]?.c || 0,
       machines: machineCount[0]?.c || 0
     },
+    ...ops,
     capital: {
       netCapital: capital.netCapital,
       estimatedCash: capital.estimatedCash,

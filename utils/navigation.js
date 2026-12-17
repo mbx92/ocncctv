@@ -1,14 +1,11 @@
 import {
   Squares2X2Icon,
-  CircleStackIcon,
-  WrenchScrewdriverIcon,
   CubeIcon,
   FolderIcon,
   CalendarDaysIcon,
   RectangleStackIcon,
   ClipboardDocumentListIcon,
   QueueListIcon,
-  BuildingStorefrontIcon,
   BanknotesIcon,
   ShoppingCartIcon,
   TruckIcon,
@@ -20,6 +17,8 @@ import {
 } from '@heroicons/vue/24/outline'
 import { OPS_ROLES, USER_ROLES } from '~/utils/roles.js'
 
+// Sidebar v2: 6 grup. Produk/Perlengkapan/Peralatan digabung di "Stok" (tab), Katalog
+// Supplier di "Pembelian" (tab). URL lama tetap berlaku; `match` menandai menu aktif.
 export const navigationGroups = [
   {
     id: 'utama',
@@ -30,34 +29,38 @@ export const navigationGroups = [
     ]
   },
   {
-    id: 'pekerjaan',
-    label: 'Pekerjaan',
+    id: 'cctv',
+    label: 'Pekerjaan CCTV',
+    technicianLabel: 'Pekerjaan',
     items: [
-      { to: '/rab', label: 'RAB', icon: ClipboardDocumentListIcon, roles: OPS_ROLES },
+      { to: '/rab', label: 'RAB & Penawaran', icon: ClipboardDocumentListIcon, roles: OPS_ROLES },
       { to: '/packages', label: 'Paket', icon: RectangleStackIcon, roles: OPS_ROLES },
       { to: '/projects', label: 'Proyek', technicianLabel: 'Proyek saya', icon: FolderIcon, roles: USER_ROLES },
-      { to: '/system-projects', label: 'Proyek Sistem', icon: CodeBracketSquareIcon, roles: OPS_ROLES },
-      { to: '/wages', label: 'Upah', icon: BanknotesIcon, roles: ['technician'] },
-      { to: '/sales', label: 'Penjualan', icon: ShoppingCartIcon, roles: OPS_ROLES }
+      { to: '/wages', label: 'Upah', icon: BanknotesIcon, roles: ['technician'] }
     ]
   },
   {
-    id: 'persediaan',
-    label: 'Persediaan',
+    id: 'sistem-proyek',
+    label: 'Proyek Sistem',
     items: [
-      { to: '/products', label: 'Produk', icon: CubeIcon, roles: OPS_ROLES },
-      { to: '/materials', label: 'Perlengkapan', icon: CircleStackIcon, roles: OPS_ROLES },
-      { to: '/machines', label: 'Peralatan', icon: WrenchScrewdriverIcon, roles: OPS_ROLES },
+      { to: '/system-projects', label: 'Proyek Sistem', icon: CodeBracketSquareIcon, roles: OPS_ROLES },
+      { to: '/subscriptions', label: 'Langganan', icon: ArrowPathRoundedSquareIcon, roles: OPS_ROLES }
+    ]
+  },
+  {
+    id: 'stok',
+    label: 'Stok & Pembelian',
+    items: [
+      { to: '/products', label: 'Stok', icon: CubeIcon, roles: OPS_ROLES, match: ['/materials', '/machines'], keywords: 'produk perlengkapan peralatan barang aset' },
       { to: '/jasa', label: 'Jasa', icon: QueueListIcon, roles: OPS_ROLES },
-      { to: '/catalog', label: 'Katalog Supplier', icon: BuildingStorefrontIcon, roles: OPS_ROLES },
-      { to: '/purchases', label: 'Pembelian', icon: TruckIcon, roles: OPS_ROLES }
+      { to: '/purchases', label: 'Pembelian', icon: TruckIcon, roles: OPS_ROLES, match: ['/catalog'], keywords: 'katalog supplier', syncDot: true }
     ]
   },
   {
     id: 'keuangan',
     label: 'Keuangan',
     items: [
-      { to: '/subscriptions', label: 'Langganan', icon: ArrowPathRoundedSquareIcon, roles: OPS_ROLES },
+      { to: '/sales', label: 'Penjualan & Invoice', icon: ShoppingCartIcon, roles: OPS_ROLES },
       { to: '/expenses', label: 'Pengeluaran', icon: BanknotesIcon, roles: OPS_ROLES },
       { to: '/capital', label: 'Modal Usaha', icon: WalletIcon, roles: OPS_ROLES },
       { to: '/reports', label: 'Laporan', icon: ChartBarIcon, roles: OPS_ROLES }
@@ -70,11 +73,28 @@ export const navigationGroups = [
   }
 ]
 
+// Tab bersama di halaman yang digabung dalam satu menu.
+export const STOCK_TABS = [
+  { to: '/products', label: 'Barang jual' },
+  { to: '/materials', label: 'Perlengkapan pasang' },
+  { to: '/machines', label: 'Aset alat' }
+]
+export const PURCHASE_TABS = [
+  { to: '/purchases', label: 'Pembelian' },
+  { to: '/catalog', label: 'Katalog supplier', syncDot: true }
+]
+
+export function navItemActive(item, path) {
+  const hit = (to) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`))
+  return hit(item.to) || (item.match || []).some(hit)
+}
+
 export function navigationForRole(role) {
   const current = role || 'staff'
   return navigationGroups
     .map((group) => ({
       ...group,
+      label: current === 'technician' && group.technicianLabel ? group.technicianLabel : group.label,
       items: group.items
         .filter((item) => (item.roles || USER_ROLES).includes(current))
         .map((item) => ({

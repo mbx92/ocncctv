@@ -1,15 +1,13 @@
 <script setup>
 import { Bars3Icon, ChevronRightIcon, CalendarDaysIcon, ClipboardDocumentListIcon } from '@heroicons/vue/24/outline'
-import { navigationForRole } from '~/utils/navigation.js'
+import { navigationForRole, navItemActive } from '~/utils/navigation.js'
 
 const route = useRoute()
 const authUser = useState('authUser')
 const isTechnician = computed(() => authUser.value?.role === 'technician')
 const currentModule = computed(() => {
   for (const group of navigationForRole(authUser.value?.role)) {
-    const item = group.items.find((item) =>
-      item.to === '/' ? route.path === '/' : route.path === item.to || route.path.startsWith(`${item.to}/`)
-    )
+    const item = group.items.find((item) => navItemActive(item, route.path))
     if (item) return { ...item, group: group.label }
   }
   return { label: 'Ruang kerja', group: isTechnician.value ? 'Teknisi' : 'Operasional', to: '/' }

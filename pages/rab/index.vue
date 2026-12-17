@@ -3,7 +3,8 @@ import { PlusIcon, TrashIcon, CheckIcon, XMarkIcon, EyeIcon, DocumentTextIcon } 
 import { RAB_STATUSES, rabStatusLabel, rabStatusBadge } from '~/utils/rab.js'
 import { JOB_TYPES, jobTypeLabel, jobTypeClass } from '~/utils/jobType.js'
 
-const filters = ref({ status: '', jobType: '', dateFrom: '', dateTo: '' })
+const route = useRoute()
+const filters = ref({ status: typeof route.query.status === 'string' ? route.query.status : '', jobType: '', dateFrom: '', dateTo: '' })
 const query = computed(() => {
   const q = {}
   for (const [k, v] of Object.entries(filters.value)) if (v) q[k] = v

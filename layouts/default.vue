@@ -8,7 +8,17 @@ const isAdmin = computed(() => authUser.value?.role === 'admin')
 
 const drawerOpen = ref(false)
 const route = useRoute()
-watch(() => route.fullPath, () => (drawerOpen.value = false))
+const navQuery = ref('')
+const desktopNav = ref(null)
+const mobileNav = ref(null)
+watch(() => route.fullPath, () => {
+  drawerOpen.value = false
+  navQuery.value = ''
+})
+function openFirstMatch(nav) {
+  const item = nav?.firstMatch()
+  if (item) navigateTo(item.to)
+}
 watch(drawerOpen, (open) => {
   if (import.meta.client) document.body.style.overflow = open ? 'hidden' : ''
 })
@@ -48,8 +58,9 @@ async function logout() {
               <XMarkIcon class="w-5 h-5" />
             </button>
           </div>
+          <AppNavSearch v-model="navQuery" @enter="openFirstMatch(mobileNav)" />
           <div class="flex-1 overflow-y-auto scrollbar-sidebar">
-            <AppSidebarNav />
+            <AppSidebarNav ref="mobileNav" :query="navQuery" />
           </div>
           <div class="app-account border-t border-ink-700">
             <div v-if="authUser" class="flex items-center gap-3 px-4 py-3">
@@ -87,8 +98,9 @@ async function logout() {
         <span class="font-bold tracking-wide">OCN</span>
         <span class="text-[10px] uppercase tracking-widest text-ink-400 ml-auto">Workshop</span>
       </div>
+      <AppNavSearch v-model="navQuery" hotkey @enter="openFirstMatch(desktopNav)" />
       <div class="flex-1 overflow-y-auto min-h-0 scrollbar-sidebar">
-        <AppSidebarNav />
+        <AppSidebarNav ref="desktopNav" :query="navQuery" />
       </div>
       <div class="app-account shrink-0 bg-ink-900 border-t border-ink-700">
         <div v-if="authUser" class="flex items-center gap-2 px-3 py-3">
