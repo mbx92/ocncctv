@@ -297,6 +297,9 @@ export const expenses = pgTable(
     systemProjectId: integer('system_project_id').references(() => systemProjects.id, {
       onDelete: 'set null'
     }),
+    // Jenis biaya proyek sistem: null = biaya proyek biasa, 'partner_payout' = bayar
+    // bagian rekan, 'maintenance' = dipakai dari cadangan maintenance.
+    systemCostKind: text('system_cost_kind'),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
@@ -1082,6 +1085,9 @@ export const systemProjects = pgTable(
     partnerScheme: jsonb('partner_scheme'),
     // Nilai kerja tim sendiri (non-kas) yang ikut ditanam, untuk hitung balik modal.
     laborValue: integer('labor_value'),
+    // Bagi hasil dengan rekan kerja (proyek dijual): { partnerName, sharePercent,
+    // reserve, reserveUntil, reserveClosedAt, notes } — lihat utils/revenueShare.js.
+    revenueShare: jsonb('revenue_share'),
     createdAt: timestamp('created_at').notNull().defaultNow(),
     updatedAt: timestamp('updated_at').notNull().defaultNow()
   },

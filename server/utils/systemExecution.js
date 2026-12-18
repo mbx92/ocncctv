@@ -121,6 +121,7 @@ export async function loadExecution(db, projectId, rounding = 0) {
       description: schema.expenses.description,
       amount: schema.expenses.amount,
       category: schema.expenses.category,
+      systemCostKind: schema.expenses.systemCostKind,
       categoryName: schema.expenseCategories.name
     })
       .from(schema.expenses)
