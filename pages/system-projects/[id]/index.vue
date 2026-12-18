@@ -105,6 +105,7 @@ const tabs = computed(() => {
     { id: 'termin', label: 'Termin & invoice', count: ex?.payments.length },
     { id: 'langganan', label: 'Langganan', count: project.value?.subscriptions?.length },
     { id: 'biaya', label: 'Biaya', count: ex?.expenses.length },
+    { id: 'bagi-hasil', label: 'Bagi hasil' },
     { id: 'dokumen', label: 'Dokumen', count: ex?.documents.length }
   ]
 })
@@ -121,7 +122,7 @@ function go(id, aksi) {
   router.replace({ query: { ...route.query, tab: id, aksi: aksi || undefined } })
   if (import.meta.client) window.scrollTo({ top: 0, behavior: 'smooth' })
 }
-const showAside = computed(() => tab.value !== 'dokumen' && !investment.value)
+const showAside = computed(() => !['dokumen', 'bagi-hasil'].includes(tab.value) && !investment.value)
 
 // ---------- Menu lainnya ----------
 const { open: moreOpen, trigger: moreTrigger, panel: morePanel, panelStyle: morePanelStyle, toggle: toggleMore, close: closeMore } = useAnchoredPanel()
@@ -412,6 +413,7 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
         <SystemProjectPayments v-else-if="tab === 'termin'" :project="project" @changed="refresh" />
         <SystemProjectSubscription v-else-if="tab === 'langganan'" :project="project" @handover="openHandover" />
         <SystemProjectCosts v-else-if="tab === 'biaya'" :project="project" @changed="refresh" />
+        <SystemProjectRevenueShare v-else-if="tab === 'bagi-hasil'" :project="project" @changed="refresh" @go="go" />
         <SystemProjectDocuments v-else-if="tab === 'dokumen'" :project="project" @changed="refresh" />
       </div>
 

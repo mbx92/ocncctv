@@ -4,6 +4,7 @@ import { setExpenseProducts } from '../../utils/expenseProducts.js'
 import { assertExpenseCategory } from '../../utils/expenseCategory.js'
 import { findTechnician } from '../../utils/technicians.js'
 import { resyncPersonalCapitalWithdrawals } from '../../utils/personalDraw.js'
+import { normalizeSystemCostKind } from '../../../utils/revenueShare.js'
 
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
@@ -27,7 +28,8 @@ export default defineEventHandler(async (event) => {
       amount: Math.round(Number(body.amount) || 0),
       relatedProductId,
       technicianId: tech?.id || null,
-      systemProjectId: Number(body.systemProjectId) > 0 ? Number(body.systemProjectId) : null
+      systemProjectId: Number(body.systemProjectId) > 0 ? Number(body.systemProjectId) : null,
+      systemCostKind: Number(body.systemProjectId) > 0 ? normalizeSystemCostKind(body.systemCostKind) : null
     })
     .returning()
   await setExpenseProducts(db, schema, rows[0].id, relatedProductId ? [relatedProductId] : [])

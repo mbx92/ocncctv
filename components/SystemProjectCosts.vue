@@ -1,6 +1,7 @@
 <script setup>
 import { PlusIcon, ArrowTopRightOnSquareIcon } from '@heroicons/vue/24/outline'
 import { isPersonalCategory } from '~/utils/personalExpense.js'
+import { systemCostKindLabel } from '~/utils/revenueShare.js'
 
 // Biaya proyek = pengeluaran yang ditautkan ke proyek sistem ini (menu Pengeluaran).
 const props = defineProps({ project: { type: Object, required: true } })
@@ -81,7 +82,10 @@ const margin = computed(() => {
           <tbody>
             <tr v-for="e in exec.expenses" :key="e.id">
               <td class="whitespace-nowrap">{{ formatDate(e.date) }}</td>
-              <td>{{ e.description }}</td>
+              <td>
+                {{ e.description }}
+                <span v-if="e.systemCostKind" class="badge ml-1" :class="e.systemCostKind === 'partner_payout' ? 'bg-violet-50 text-violet-700' : 'bg-amber-50 text-amber-700'">{{ systemCostKindLabel(e.systemCostKind) }}</span>
+              </td>
               <td class="text-ink-500">{{ e.categoryName || e.category }}</td>
               <td class="num">{{ formatIDR(e.amount) }}</td>
             </tr>

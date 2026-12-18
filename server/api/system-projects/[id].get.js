@@ -6,6 +6,7 @@ import { loadExecution } from '../../utils/systemExecution.js'
 import { loadItemsBySub, presentSubscription } from '../../utils/subscriptionBilling.js'
 import { localDateStr } from '../../utils/dates.js'
 import { investmentSummary } from '../../../utils/systemInvestment.js'
+import { revenueShareSummary } from '../../../utils/revenueShare.js'
 
 export default defineEventHandler(async (event) => {
   const id = idParam(event)
@@ -43,6 +44,16 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Bagi hasil dengan rekan kerja (proyek dijual).
+  const revenueShare = project.businessModel !== 'investment' && project.revenueShare
+    ? revenueShareSummary({
+      config: project.revenueShare,
+      contractValue: execution.summary.contractValue,
+      received: execution.summary.paid,
+      expenses: execution.expenses
+    })
+    : null
+
   // Aktivitas terbaru: log audit proyek + termin, CR, dokumen, penawaran, hasil investasi.
   const scoped = [
     ['system_payment', execution.payments.map((p) => p.id)],
@@ -70,6 +81,7 @@ export default defineEventHandler(async (event) => {
     ...project,
     execution,
     investment,
+    revenueShare,
     subscriptions,
     activity,
     quotes: quotes.map((q) => {

@@ -2,6 +2,7 @@ import { asc, desc, eq, inArray, like } from 'drizzle-orm'
 import { schema } from '../db/index.js'
 import { systemQuoteTotals, formatSystemQuoteNumber, SYSTEM_PROJECT_STAGE_VALUES } from '../../utils/systemQuote.js'
 import { normalizeScheme } from '../../utils/systemInvestment.js'
+import { normalizeRevenueShare } from '../../utils/revenueShare.js'
 
 export { systemQuoteTotals }
 
@@ -134,6 +135,7 @@ export function parseProjectBody(body = {}, { partial = false } = {}) {
   }
   if (!partial || has('partnerTerms')) out.partnerTerms = text(body.partnerTerms, 5000)
   if (!partial || has('partnerScheme')) out.partnerScheme = normalizeScheme(body.partnerScheme)
+  if (!partial || has('revenueShare')) out.revenueShare = normalizeRevenueShare(body.revenueShare)
   if (!partial || has('laborValue')) {
     out.laborValue = body.laborValue === null || body.laborValue === '' || body.laborValue === undefined ? null : int(body.laborValue)
   }

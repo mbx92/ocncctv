@@ -6,6 +6,7 @@ import { assertExpenseCategory } from '../../utils/expenseCategory.js'
 import { assertNotMachineLinkedExpense } from '../../utils/machineExpense.js'
 import { findTechnician } from '../../utils/technicians.js'
 import { resyncPersonalCapitalWithdrawals } from '../../utils/personalDraw.js'
+import { normalizeSystemCostKind } from '../../../utils/revenueShare.js'
 
 export default defineEventHandler(async (event) => {
   const id = Number(getRouterParam(event, 'id'))
@@ -42,7 +43,10 @@ export default defineEventHandler(async (event) => {
       // Klien lama tidak mengirim field ini — jangan dilepas tautannya.
       systemProjectId: Object.prototype.hasOwnProperty.call(body, 'systemProjectId')
         ? Number(body.systemProjectId) > 0 ? Number(body.systemProjectId) : null
-        : prev.systemProjectId
+        : prev.systemProjectId,
+      systemCostKind: Object.prototype.hasOwnProperty.call(body, 'systemCostKind')
+        ? normalizeSystemCostKind(body.systemCostKind)
+        : prev.systemCostKind
     })
     .where(eq(schema.expenses.id, id))
     .returning()

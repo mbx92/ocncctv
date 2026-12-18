@@ -624,6 +624,13 @@
       "when": 1797513523534,
       "tag": "0088_system_partner_scheme",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797555176100,
+      "tag": "0089_system_revenue_share",
+      "breakpoints": true
     }
   ]
 }
