@@ -199,9 +199,16 @@ export async function loadDashboardOps(db, { today, monthStart }) {
   for (const r of projectRabs) rabByProject.set(r.projectId, withRabTotals(r, rabLines.get(r.id) || []).totalSale)
   const dpByProject = new Map()
   for (const d of downPayments) dpByProject.set(d.productId, (dpByProject.get(d.productId) || 0) + d.amount)
+  // Proyek yang invoice penjualannya sudah lunas tidak punya sisa tagihan lagi.
+  const paidSaleProjects = new Set(activeProjects.length
+    ? (await db.select({ productId: schema.sales.productId }).from(schema.sales)
+      .where(and(eq(schema.sales.paymentStatus, 'paid'), inArray(schema.sales.productId, activeProjects.map((p) => p.id)))))
+      .map((r) => r.productId)
+    : [])
   for (const p of activeProjects) {
     const value = rabByProject.get(p.id) || p.erpTotalValue || 0
-    const paid = dpByProject.get(p.id) || 0
+    const settled = paidSaleProjects.has(p.id)
+    const paid = settled ? value : dpByProject.get(p.id) || 0
     running.push({
       key: `cctv:${p.id}`, type: 'CCTV', name: p.name, customer: p.customerName, to: `/projects/${p.id}`,
       since: ymd(p.startedAt), technicians: techByProject.get(p.id) || [],

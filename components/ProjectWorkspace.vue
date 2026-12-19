@@ -161,21 +161,19 @@ function notifyStockChanges(changes) {
   useToast().info(parts.join(' · '), { title: 'Stok gudang diperbarui', duration: 8000 })
 }
 
-async function completeProject() {
-  if (
-    !(await useConfirm().confirm('Tandai proyek ini selesai?', {
-      title: 'Selesai',
-      confirmText: 'Ya, selesai',
-      variant: 'primary'
-    }))
-  ) {
-    return
-  }
+// Selesai: tanggal bisa dipilih (default hari ini) bila pekerjaan selesai di hari sebelumnya.
+const completeDate = ref('')
+function completeProject() {
+  completeDate.value = todayStr()
+}
+async function confirmComplete() {
+  const date = completeDate.value || todayStr()
+  completeDate.value = ''
   actingStatus.value = 'complete'
   try {
     const done = await $fetch(`/api/products/${id}/complete`, {
       method: 'POST',
-      body: { date: todayStr() }
+      body: { date }
     })
     await refresh()
     useToast().success('Proyek selesai.')
@@ -184,6 +182,31 @@ async function completeProject() {
     useToast().error(e.data?.statusMessage || 'Gagal menyelesaikan proyek')
   } finally {
     actingStatus.value = ''
+  }
+}
+
+// Koreksi tanggal mulai / selesai setelah proyek berjalan atau selesai.
+const datesForm = ref(null)
+const datesSaving = ref(false)
+function openDates() {
+  datesForm.value = {
+    startedAt: product.value?.startedAt || '',
+    completedAt: projectPhase.value === 'done' ? product.value?.completedAt || '' : null
+  }
+}
+async function saveDates() {
+  datesSaving.value = true
+  try {
+    const body = { startedAt: datesForm.value.startedAt }
+    if (datesForm.value.completedAt !== null) body.completedAt = datesForm.value.completedAt
+    await $fetch(`/api/products/${id}/dates`, { method: 'PUT', body })
+    datesForm.value = null
+    await refresh()
+    useToast().success('Tanggal proyek diperbarui.')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal menyimpan tanggal')
+  } finally {
+    datesSaving.value = false
   }
 }
 
@@ -578,6 +601,72 @@ async function promptSaleResync(sync) {
   if (ok) await recallSale()
 }
 const projectExpenses = computed(() => product.value?.projectExpenses || [])
+
+// ---------- Komisi: dicatat sebagai pengeluaran kategori Komisi yang ditautkan ke proyek ----------
+const COMMISSION_PREFIX = 'Komisi '
+const commissionCategory = ref('commission')
+const isCommission = (row) => row.category === commissionCategory.value || String(row.categoryName || '').toLowerCase() === 'komisi'
+const commissionRows = computed(() => projectExpenses.value.filter(isCommission))
+const otherExpenses = computed(() => projectExpenses.value.filter((row) => !isCommission(row)))
+const commissionTotal = computed(() => commissionRows.value.reduce((sum, row) => sum + (Number(row.allocatedAmount ?? row.amount) || 0), 0))
+const otherExpenseTotal = computed(() => Math.max(liveFinance.value.expenseTotal - commissionTotal.value, 0))
+// "Komisi untuk Andi — Proyek X" → "Andi"
+function commissionPayee(row) {
+  const m = String(row.description || '').match(/^Komisi untuk (.+?)(?: — .*)?$/)
+  return m ? m[1] : row.description
+}
+const commissionForm = ref(null)
+const savingCommission = ref(false)
+async function openCommission() {
+  try {
+    const cats = await $fetch('/api/expense-categories')
+    const found = (cats || []).find((c) => c.key === 'commission') || (cats || []).find((c) => String(c.name).toLowerCase() === 'komisi')
+    if (found) commissionCategory.value = found.key
+  } catch {}
+  commissionForm.value = { payee: '', mode: 'amount', percent: 5, amount: 0, date: todayStr(), notes: '' }
+}
+const commissionBase = computed(() => liveFinance.value.revenue)
+watch(
+  () => commissionForm.value && [commissionForm.value.mode, commissionForm.value.percent, commissionBase.value],
+  () => {
+    const f = commissionForm.value
+    if (f?.mode === 'percent') f.amount = Math.round((commissionBase.value * (Number(f.percent) || 0)) / 100)
+  }
+)
+async function saveCommission() {
+  const f = commissionForm.value
+  savingCommission.value = true
+  try {
+    const pct = f.mode === 'percent' ? ` (${f.percent}% dari pendapatan)` : ''
+    const notes = f.notes.trim() ? ` · ${f.notes.trim()}` : ''
+    await $fetch('/api/expenses', {
+      method: 'POST',
+      body: {
+        date: f.date,
+        category: commissionCategory.value,
+        description: `${COMMISSION_PREFIX}untuk ${f.payee.trim()} — ${product.value.name}${pct}${notes}`,
+        amount: f.amount,
+        relatedProductId: id
+      }
+    })
+    commissionForm.value = null
+    await refresh()
+    useToast().success('Komisi dicatat di Pengeluaran (kategori Komisi).')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal menyimpan komisi')
+  } finally {
+    savingCommission.value = false
+  }
+}
+async function removeCommission(row) {
+  if (!(await useConfirm().confirm(`Hapus komisi ${commissionPayee(row)} ${formatIDR(row.amount)}? Catatan di Pengeluaran ikut terhapus.`, { title: 'Hapus komisi' }))) return
+  try {
+    await $fetch(`/api/expenses/${row.id}`, { method: 'DELETE' })
+    await refresh()
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal menghapus komisi')
+  }
+}
 const projectSale = computed(() => (projectSales.value || [])[0] || null)
 const saleDiscount = computed(() => Math.max(Math.round(Number(projectSale.value?.discountAmount) || 0), 0))
 const liveFinance = computed(() =>
@@ -676,6 +765,9 @@ const liveDpTotal = computed(() =>
   dpRows.value.reduce((sum, row) => sum + Math.max(Math.round(Number(row.amount) || 0), 0), 0)
 )
 const liveDue = computed(() => Math.max(liveFinance.value.revenue - liveDpTotal.value, 0))
+// Invoice penjualan proyek sudah lunas → tidak ada sisa tagihan lagi.
+const salePaid = computed(() => projectSale.value?.paymentStatus === 'paid')
+const outstanding = computed(() => (salePaid.value ? 0 : liveDue.value))
 
 async function saveDownPayments() {
   savingDp.value = true
@@ -1005,6 +1097,14 @@ watch(
               <CalendarDaysIcon class="w-4 h-4 text-ink-400" />Mulai {{ formatDate(product.startedAt) }}
             </span>
             <span v-if="product.completedAt">Selesai {{ formatDate(product.completedAt) }}</span>
+            <button
+              v-if="isAdmin && (projectPhase === 'in_progress' || projectPhase === 'done')"
+              type="button"
+              class="inline-flex items-center gap-1 text-accent-700 hover:underline"
+              @click="openDates"
+            >
+              <PencilSquareIcon class="w-3.5 h-3.5" />Ubah tanggal
+            </button>
           </div>
           <p v-if="product.description" class="mt-1 text-sm text-ink-600 break-words">{{ product.description }}</p>
         </div>
@@ -1210,7 +1310,8 @@ watch(
               <span class="font-mono font-semibold ml-2">{{ formatIDR(liveDpTotal) }}</span>
               <span class="text-ink-400 mx-1">·</span>
               <span class="text-ink-500">Sisa</span>
-              <span class="font-mono ml-2">{{ formatIDR(liveDue) }}</span>
+              <span class="font-mono ml-2">{{ formatIDR(outstanding) }}</span>
+              <span v-if="salePaid" class="badge ml-1 bg-emerald-50 text-emerald-700">Lunas</span>
             </div>
             <div v-if="isAdmin" class="flex items-center gap-2">
               <span v-if="dpMsg" class="text-sm text-green-600">{{ dpMsg }}</span>
@@ -1755,22 +1856,50 @@ watch(
             </div>
             <div class="num text-sm">− {{ formatIDR(liveFinance.wageTotal) }}</div>
           </div>
+          <div class="px-3 py-2.5 flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-sm">Komisi</div>
+              <div class="text-xs text-ink-400">
+                {{ commissionRows.length ? `${commissionRows.length} penerima · tercatat di Pengeluaran` : 'Fee perantara / marketing yang membawa proyek' }}
+              </div>
+              <button v-if="isAdmin" type="button" class="mt-1 inline-flex items-center gap-1 text-xs text-accent-700 hover:underline" @click="openCommission">
+                <PlusIcon class="w-3.5 h-3.5" />Tambah komisi
+              </button>
+            </div>
+            <div class="num text-sm">− {{ formatIDR(commissionTotal) }}</div>
+          </div>
+          <div v-if="commissionRows.length" class="px-3 py-2 border-t border-ink-100 bg-ink-50/50">
+            <ul class="space-y-1 text-xs text-ink-600">
+              <li v-for="row in commissionRows" :key="row.id" class="flex items-center justify-between gap-3">
+                <span class="min-w-0 truncate">
+                  {{ commissionPayee(row) }}
+                  <span class="text-ink-400">· {{ formatDate(row.date) }}</span>
+                </span>
+                <span class="flex items-center gap-2 shrink-0">
+                  <span class="num">{{ formatIDR(row.allocatedAmount ?? row.amount) }}</span>
+                  <button v-if="isAdmin" type="button" class="text-ink-400 hover:text-red-600" title="Hapus komisi" @click="removeCommission(row)">
+                    <TrashIcon class="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              </li>
+            </ul>
+          </div>
           <div class="px-3 py-2.5 flex items-start justify-between gap-3 bg-ink-50/60">
             <div>
               <div class="text-sm">Pengeluaran terkait</div>
               <div class="text-xs text-ink-400">
                 {{
-                  projectExpenses.length
-                    ? `${projectExpenses.length} catatan di pengeluaran`
+                  otherExpenses.length
+                    ? `${otherExpenses.length} catatan di pengeluaran`
                     : 'Bensin, ongkir, dan biaya lain yang diikat ke proyek ini'
                 }}
               </div>
             </div>
-            <div class="num text-sm">− {{ formatIDR(liveFinance.expenseTotal) }}</div>
+            <div class="num text-sm">− {{ formatIDR(otherExpenseTotal) }}</div>
           </div>
-          <div v-if="projectExpenses.length" class="px-3 py-2 border-t border-ink-100 bg-ink-50/50">
+          <div v-if="otherExpenses.length" class="px-3 py-2 border-t border-ink-100 bg-ink-50/50">
             <ul class="space-y-1 text-xs text-ink-600">
-              <li v-for="row in projectExpenses" :key="row.id" class="flex justify-between gap-3">
+              <li v-for="row in otherExpenses" :key="row.id" class="flex justify-between gap-3">
                 <span class="min-w-0 truncate">
                   {{ row.categoryName || row.category }}
                   <span class="text-ink-400">· {{ row.description }}</span>
@@ -1796,8 +1925,11 @@ watch(
             <div class="num text-sm">{{ liveDpTotal ? `− ${formatIDR(liveDpTotal)}` : formatIDR(0) }}</div>
           </div>
           <div class="px-3 py-2.5 flex items-center justify-between gap-3 font-medium">
-            <span>Sisa tagihan</span>
-            <span class="num">{{ formatIDR(liveDue) }}</span>
+            <span>
+              Sisa tagihan
+              <span v-if="salePaid" class="badge ml-1 bg-emerald-50 text-emerald-700">Lunas</span>
+            </span>
+            <span class="num" :class="salePaid ? 'text-emerald-700' : ''">{{ formatIDR(outstanding) }}</span>
           </div>
         </div>
         <p v-if="!product.rab && !extraLines.length" class="px-3 py-3 text-xs text-ink-400 border-t border-ink-100">
@@ -1955,8 +2087,11 @@ watch(
           <div class="flex justify-between gap-3">
             <dt class="text-ink-500">Upah teknisi <span class="text-ink-400">({{ wageRows.length }})</span></dt><dd class="font-mono">{{ formatIDR(liveFinance.wageTotal) }}</dd>
           </div>
-          <div v-if="liveFinance.expenseTotal" class="flex justify-between gap-3">
-            <dt class="text-ink-500">Pengeluaran</dt><dd class="font-mono">{{ formatIDR(liveFinance.expenseTotal) }}</dd>
+          <div v-if="commissionTotal" class="flex justify-between gap-3">
+            <dt class="text-ink-500">Komisi</dt><dd class="font-mono">{{ formatIDR(commissionTotal) }}</dd>
+          </div>
+          <div v-if="otherExpenseTotal" class="flex justify-between gap-3">
+            <dt class="text-ink-500">Pengeluaran</dt><dd class="font-mono">{{ formatIDR(otherExpenseTotal) }}</dd>
           </div>
           <div class="flex justify-between gap-3 pt-2 border-t border-ink-100">
             <dt class="font-semibold">Laba</dt>
@@ -1987,8 +2122,8 @@ watch(
           </div>
           <div class="flex justify-between gap-3 pt-2 border-t border-ink-100">
             <dt class="font-semibold">Sisa tagihan</dt>
-            <dd class="font-mono font-semibold" :class="projectSale?.paymentStatus === 'paid' ? 'text-emerald-700' : 'text-amber-700'">
-              {{ projectSale?.paymentStatus === 'paid' ? formatIDR(0) : formatIDR(liveDue) }}
+            <dd class="font-mono font-semibold" :class="salePaid ? 'text-emerald-700' : 'text-amber-700'">
+              {{ formatIDR(outstanding) }}
             </dd>
           </div>
         </dl>
@@ -2029,7 +2164,7 @@ watch(
       </span>
       <span class="min-w-0">
         <span class="block text-[10px] uppercase tracking-wide text-ink-400">Sisa tagihan</span>
-        <span class="block font-mono font-semibold text-amber-300">{{ projectSale?.paymentStatus === 'paid' ? formatIDR(0) : formatIDR(liveDue) }}</span>
+        <span class="block font-mono font-semibold text-amber-300">{{ formatIDR(outstanding) }}</span>
       </span>
       <span class="ml-auto text-xs text-ink-300">Rincian ↓</span>
     </button>
@@ -2283,6 +2418,78 @@ watch(
           <p v-else class="text-sm text-ink-500 py-3 text-center">Belum ada supplier. Tambahkan lewat form di atas.</p>
         </div>
       </div>
+    </AppModal>
+
+    <AppModal v-if="commissionForm" title="Tambah komisi" @close="commissionForm = null">
+      <form class="space-y-3" @submit.prevent="saveCommission">
+        <div>
+          <label class="label">Untuk siapa</label>
+          <input v-model="commissionForm.payee" class="input" required maxlength="80" placeholder="mis. Andi (yang mereferensikan klien)" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="label">Hitung dari</label>
+            <AppSelect
+              v-model="commissionForm.mode"
+              :options="[{ value: 'amount', label: 'Nominal tetap' }, { value: 'percent', label: '% dari pendapatan' }]"
+            />
+          </div>
+          <div v-if="commissionForm.mode === 'percent'">
+            <label class="label">Persen</label>
+            <input v-model.number="commissionForm.percent" type="number" min="0" max="100" step="0.5" class="input text-right" required />
+          </div>
+          <div>
+            <label class="label">Jumlah komisi</label>
+            <IdrInput v-model="commissionForm.amount" required :disabled="commissionForm.mode === 'percent'" />
+          </div>
+          <div><label class="label">Tanggal dibayar</label><DateInput v-model="commissionForm.date" required /></div>
+        </div>
+        <p v-if="commissionForm.mode === 'percent'" class="text-xs text-ink-500">
+          {{ commissionForm.percent }}% × pendapatan {{ formatIDR(commissionBase) }} = {{ formatIDR(commissionForm.amount) }}
+        </p>
+        <div><label class="label">Catatan (opsional)</label><input v-model="commissionForm.notes" class="input" maxlength="120" placeholder="mis. transfer BCA" /></div>
+        <p class="text-xs text-ink-500">Disimpan ke Pengeluaran kategori <strong>Komisi</strong>, terikat ke proyek ini, dan mengurangi laba proyek.</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="commissionForm = null"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="submit" class="btn-primary" :disabled="savingCommission || !commissionForm.amount || !commissionForm.payee.trim()">
+            <CheckIcon class="w-4 h-4" />{{ savingCommission ? 'Menyimpan…' : 'Simpan komisi' }}
+          </button>
+        </div>
+      </form>
+    </AppModal>
+
+    <AppModal v-if="completeDate" title="Tandai proyek selesai" @close="completeDate = ''">
+      <form class="space-y-3" @submit.prevent="confirmComplete">
+        <div>
+          <label class="label">Tanggal selesai</label>
+          <DateInput v-model="completeDate" required :min="product.startedAt || ''" :max="todayStr()" />
+          <p class="text-xs text-ink-500 mt-1">Pilih tanggal lampau bila pekerjaan sebenarnya selesai sebelum hari ini.</p>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="completeDate = ''"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="submit" class="btn-primary"><CheckCircleIcon class="w-4 h-4" />Ya, selesai</button>
+        </div>
+      </form>
+    </AppModal>
+
+    <AppModal v-if="datesForm" title="Ubah tanggal proyek" @close="datesForm = null">
+      <form class="space-y-3" @submit.prevent="saveDates">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="label">Tanggal mulai</label>
+            <DateInput v-model="datesForm.startedAt" required :max="datesForm.completedAt || todayStr()" />
+          </div>
+          <div v-if="datesForm.completedAt !== null">
+            <label class="label">Tanggal selesai</label>
+            <DateInput v-model="datesForm.completedAt" required :min="datesForm.startedAt || ''" :max="todayStr()" />
+          </div>
+        </div>
+        <p class="text-xs text-ink-500">Hanya koreksi tanggal — status, stok, dan keuangan proyek tidak berubah.</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="datesForm = null"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="submit" class="btn-primary" :disabled="datesSaving"><CheckIcon class="w-4 h-4" />{{ datesSaving ? 'Menyimpan…' : 'Simpan' }}</button>
+        </div>
+      </form>
     </AppModal>
 
     <AppModal v-if="renameTarget" title="Rename file" @close="closeRename">

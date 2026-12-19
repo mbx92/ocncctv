@@ -631,6 +631,13 @@
       "when": 1797555176100,
       "tag": "0089_system_revenue_share",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797693006668,
+      "tag": "0090_expense_category_commission",
+      "breakpoints": true
     }
   ]
 }
