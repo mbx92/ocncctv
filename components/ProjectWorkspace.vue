@@ -699,6 +699,9 @@ const liveDpTotal = computed(() =>
   dpRows.value.reduce((sum, row) => sum + Math.max(Math.round(Number(row.amount) || 0), 0), 0)
 )
 const liveDue = computed(() => Math.max(liveFinance.value.revenue - liveDpTotal.value, 0))
+// Invoice penjualan proyek sudah lunas → tidak ada sisa tagihan lagi.
+const salePaid = computed(() => projectSale.value?.paymentStatus === 'paid')
+const outstanding = computed(() => (salePaid.value ? 0 : liveDue.value))
 
 async function saveDownPayments() {
   savingDp.value = true
@@ -1241,7 +1244,8 @@ watch(
               <span class="font-mono font-semibold ml-2">{{ formatIDR(liveDpTotal) }}</span>
               <span class="text-ink-400 mx-1">·</span>
               <span class="text-ink-500">Sisa</span>
-              <span class="font-mono ml-2">{{ formatIDR(liveDue) }}</span>
+              <span class="font-mono ml-2">{{ formatIDR(outstanding) }}</span>
+              <span v-if="salePaid" class="badge ml-1 bg-emerald-50 text-emerald-700">Lunas</span>
             </div>
             <div v-if="isAdmin" class="flex items-center gap-2">
               <span v-if="dpMsg" class="text-sm text-green-600">{{ dpMsg }}</span>
@@ -1827,8 +1831,11 @@ watch(
             <div class="num text-sm">{{ liveDpTotal ? `− ${formatIDR(liveDpTotal)}` : formatIDR(0) }}</div>
           </div>
           <div class="px-3 py-2.5 flex items-center justify-between gap-3 font-medium">
-            <span>Sisa tagihan</span>
-            <span class="num">{{ formatIDR(liveDue) }}</span>
+            <span>
+              Sisa tagihan
+              <span v-if="salePaid" class="badge ml-1 bg-emerald-50 text-emerald-700">Lunas</span>
+            </span>
+            <span class="num" :class="salePaid ? 'text-emerald-700' : ''">{{ formatIDR(outstanding) }}</span>
           </div>
         </div>
         <p v-if="!product.rab && !extraLines.length" class="px-3 py-3 text-xs text-ink-400 border-t border-ink-100">
@@ -2018,8 +2025,8 @@ watch(
           </div>
           <div class="flex justify-between gap-3 pt-2 border-t border-ink-100">
             <dt class="font-semibold">Sisa tagihan</dt>
-            <dd class="font-mono font-semibold" :class="projectSale?.paymentStatus === 'paid' ? 'text-emerald-700' : 'text-amber-700'">
-              {{ projectSale?.paymentStatus === 'paid' ? formatIDR(0) : formatIDR(liveDue) }}
+            <dd class="font-mono font-semibold" :class="salePaid ? 'text-emerald-700' : 'text-amber-700'">
+              {{ formatIDR(outstanding) }}
             </dd>
           </div>
         </dl>
@@ -2060,7 +2067,7 @@ watch(
       </span>
       <span class="min-w-0">
         <span class="block text-[10px] uppercase tracking-wide text-ink-400">Sisa tagihan</span>
-        <span class="block font-mono font-semibold text-amber-300">{{ projectSale?.paymentStatus === 'paid' ? formatIDR(0) : formatIDR(liveDue) }}</span>
+        <span class="block font-mono font-semibold text-amber-300">{{ formatIDR(outstanding) }}</span>
       </span>
       <span class="ml-auto text-xs text-ink-300">Rincian ↓</span>
     </button>
