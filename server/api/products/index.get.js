@@ -2,6 +2,9 @@ import { asc, eq } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { getHppForProducts } from '../../utils/productHpp.js'
 import { loadProjectFinanceMap } from '../../utils/projectRevenue.js'
+import { saleSettled } from '../../utils/salePayment.js'
+import { localDateStr } from '../../utils/dates.js'
+import { projectPaymentStatus } from '../../../utils/projectPayment.js'
 
 function presentProjectFinance(p, finance) {
   const summary = finance?.summary
@@ -44,14 +47,31 @@ export default defineEventHandler(async () => {
   const ids = products.map((p) => p.id)
   const hppMap = await getHppForProducts(ids)
   const financeMap = await loadProjectFinanceMap(db, schema, ids)
-  const soldIds = new Set()
-  const soldByProduct = await db.select({ productId: schema.sales.productId }).from(schema.sales)
-  for (const row of soldByProduct) if (row.productId) soldIds.add(row.productId)
-  const soldByRab = await db
-    .select({ projectId: schema.customOrders.projectId })
+  // Invoice penjualan per proyek (langsung, atau lewat RAB proyek) untuk status pembayaran.
+  const saleRows = await db
+    .select({
+      productId: schema.sales.productId,
+      rabProjectId: schema.customOrders.projectId,
+      paymentStatus: schema.sales.paymentStatus,
+      paidAt: schema.sales.paidAt,
+      dueDate: schema.sales.dueDate,
+      quantity: schema.sales.quantity,
+      salePricePerUnit: schema.sales.salePricePerUnit,
+      discountAmount: schema.sales.discountAmount,
+      downPaymentAmount: schema.sales.downPaymentAmount
+    })
     .from(schema.sales)
-    .innerJoin(schema.customOrders, eq(schema.sales.customOrderId, schema.customOrders.id))
-  for (const row of soldByRab) if (row.projectId) soldIds.add(row.projectId)
+    .leftJoin(schema.customOrders, eq(schema.sales.customOrderId, schema.customOrders.id))
+  const salesByProject = new Map()
+  for (const row of saleRows) {
+    const pid = row.productId || row.rabProjectId
+    if (!pid) continue
+    const list = salesByProject.get(pid) || []
+    list.push({ paymentStatus: row.paymentStatus, paidAt: row.paidAt, dueDate: row.dueDate, due: saleSettled(row).due })
+    salesByProject.set(pid, list)
+  }
+  const soldIds = new Set(salesByProject.keys())
+  const today = localDateStr()
   return products.map((p) => {
     const hpp = hppMap.get(p.id)
     const finance = financeMap.get(p.id)
@@ -66,7 +86,12 @@ export default defineEventHandler(async () => {
       hasRecipe: (hpp?.recipeRows?.length ?? 0) > 0,
       printMinutesPerUnit,
       ...financeView,
-      hasSale: soldIds.has(p.id)
+      hasSale: soldIds.has(p.id),
+      payment: projectPaymentStatus({
+        sales: salesByProject.get(p.id) || [],
+        downPaymentTotal: financeView.downPaymentTotal,
+        today
+      })
     }
   })
 })

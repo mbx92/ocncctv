@@ -9,6 +9,7 @@ import {
 } from '@heroicons/vue/24/outline'
 import { PRODUCT_STATUSES, productStatusLabel, productStatusClass, normalizeProductStatus } from '~/utils/productStatus.js'
 import { JOB_TYPES, jobTypeLabel, jobTypeClass } from '~/utils/jobType.js'
+import { PROJECT_PAYMENT_STATUSES, projectPaymentMeta } from '~/utils/projectPayment.js'
 
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const isTechnician = computed(() => useState('authUser').value?.role === 'technician')
@@ -21,6 +22,18 @@ const statusLabel = productStatusLabel
 const search = ref('')
 const statusFilter = ref('')
 const jobTypeFilter = ref('')
+const paymentFilter = ref('')
+const paymentOptions = [
+  { value: '', label: 'Semua pembayaran' },
+  { value: 'open', label: 'Belum lunas (semua)' },
+  ...PROJECT_PAYMENT_STATUSES.map((s) => ({ value: s.value, label: s.label }))
+]
+function matchesPayment(p) {
+  const st = p.payment?.status || 'none'
+  if (!paymentFilter.value) return true
+  if (paymentFilter.value === 'open') return st === 'unpaid' || st === 'overdue'
+  return st === paymentFilter.value
+}
 
 function ymd(value) {
   const raw = String(value || '').slice(0, 10)
@@ -52,6 +65,7 @@ const filteredProducts = computed(() => {
   const list = (products.value || []).filter((p) => {
     if (statusFilter.value && p.status !== statusFilter.value) return false
     if (jobTypeFilter.value && p.jobType !== jobTypeFilter.value) return false
+    if (!matchesPayment(p)) return false
     if (!q) return true
     return (
       p.name.toLowerCase().includes(q) ||
@@ -74,7 +88,7 @@ const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } 
   filteredProducts,
   10
 )
-watch([search, statusFilter, jobTypeFilter], reset)
+watch([search, statusFilter, jobTypeFilter, paymentFilter], reset)
 
 const pagedRows = computed(() =>
   (paged.value || []).map((p) => ({ ...p, schedule: projectDate(p) }))
@@ -137,6 +151,7 @@ async function remove(p) {
         />
       </div>
       <AppSelect v-model="statusFilter" class="w-full sm:w-40" :options="[{ value: '', label: 'Semua status' }, ...PRODUCT_STATUSES.map((s) => ({ value: s, label: statusLabel[s] }))]" />
+      <AppSelect v-model="paymentFilter" class="w-full sm:w-48" :options="paymentOptions" aria-label="Filter pembayaran" />
       <AppSelect v-model="jobTypeFilter" class="w-full sm:w-44" :options="[{ value: '', label: 'Semua tipe' }, ...JOB_TYPES.map((t) => ({ value: t, label: jobTypeLabel[t] }))]" />
     </div>
 
@@ -149,6 +164,7 @@ async function remove(p) {
               <th>Proyek</th>
               <th>Tanggal</th>
               <th>Status</th>
+              <th>Pembayaran</th>
               <th class="text-right">Pendapatan</th>
               <th class="text-right">Laba</th>
               <th></th>
@@ -174,6 +190,14 @@ async function remove(p) {
                 <div v-if="p.schedule.kind" class="text-[10px] uppercase tracking-wide text-ink-400">{{ p.schedule.kind }}</div>
               </td>
               <td><span class="badge" :class="productStatusClass(p.status)">{{ statusLabel[p.status] }}</span></td>
+              <td class="whitespace-nowrap">
+                <span class="badge" :class="projectPaymentMeta(p.payment?.status).badge">{{ projectPaymentMeta(p.payment?.status).label }}</span>
+                <div v-if="p.payment?.due" class="text-xs font-mono text-ink-500 mt-0.5">sisa {{ formatIDR(p.payment.due) }}</div>
+                <div v-if="p.payment?.dueDate && p.payment.status !== 'paid'" class="text-[11px]" :class="p.payment.status === 'overdue' ? 'text-red-600' : 'text-ink-400'">
+                  tempo {{ formatDate(p.payment.dueDate) }}
+                </div>
+                <div v-else-if="p.payment?.paidAt" class="text-[11px] text-ink-400">{{ formatDate(p.payment.paidAt) }}</div>
+              </td>
               <td class="num">
                 <span v-if="p.hasScope">{{ formatIDR(p.revenue) }}</span>
                 <span v-else class="text-ink-400 text-xs">belum ada data</span>
@@ -197,8 +221,8 @@ async function remove(p) {
               </td>
             </tr>
             <tr v-if="!total">
-              <td colspan="6" class="text-center text-ink-500 py-6">
-                {{ search || statusFilter || jobTypeFilter ? 'Tidak ada proyek yang cocok.' : 'Belum ada proyek.' }}
+              <td colspan="7" class="text-center text-ink-500 py-6">
+                {{ search || statusFilter || jobTypeFilter || paymentFilter ? 'Tidak ada proyek yang cocok.' : 'Belum ada proyek.' }}
               </td>
             </tr>
           </tbody>
@@ -219,9 +243,15 @@ async function remove(p) {
       <div v-for="p in pagedRows" :key="p.id" class="panel p-3 space-y-1">
         <div class="flex items-start justify-between gap-2">
           <NuxtLink :to="`/projects/${p.id}`" class="font-medium break-words hover:text-accent-600">{{ p.name }}</NuxtLink>
-          <span class="badge shrink-0" :class="productStatusClass(p.status)">{{ statusLabel[p.status] }}</span>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            <span class="badge" :class="productStatusClass(p.status)">{{ statusLabel[p.status] }}</span>
+            <span class="badge" :class="projectPaymentMeta(p.payment?.status).badge">{{ projectPaymentMeta(p.payment?.status).label }}</span>
+          </div>
         </div>
         <div v-if="p.customerName" class="text-xs text-ink-500">{{ p.customerName }}</div>
+        <div v-if="p.payment?.due" class="text-xs" :class="p.payment.status === 'overdue' ? 'text-red-600' : 'text-ink-500'">
+          Sisa tagihan <span class="font-mono">{{ formatIDR(p.payment.due) }}</span><template v-if="p.payment.dueDate"> · tempo {{ formatDate(p.payment.dueDate) }}</template>
+        </div>
         <div v-if="p.jobType" class="text-xs">
           <span class="badge" :class="jobTypeClass(p.jobType)">{{ jobTypeLabel[p.jobType] }}</span>
         </div>
