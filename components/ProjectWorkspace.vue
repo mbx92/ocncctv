@@ -161,21 +161,19 @@ function notifyStockChanges(changes) {
   useToast().info(parts.join(' · '), { title: 'Stok gudang diperbarui', duration: 8000 })
 }
 
-async function completeProject() {
-  if (
-    !(await useConfirm().confirm('Tandai proyek ini selesai?', {
-      title: 'Selesai',
-      confirmText: 'Ya, selesai',
-      variant: 'primary'
-    }))
-  ) {
-    return
-  }
+// Selesai: tanggal bisa dipilih (default hari ini) bila pekerjaan selesai di hari sebelumnya.
+const completeDate = ref('')
+function completeProject() {
+  completeDate.value = todayStr()
+}
+async function confirmComplete() {
+  const date = completeDate.value || todayStr()
+  completeDate.value = ''
   actingStatus.value = 'complete'
   try {
     const done = await $fetch(`/api/products/${id}/complete`, {
       method: 'POST',
-      body: { date: todayStr() }
+      body: { date }
     })
     await refresh()
     useToast().success('Proyek selesai.')
@@ -184,6 +182,31 @@ async function completeProject() {
     useToast().error(e.data?.statusMessage || 'Gagal menyelesaikan proyek')
   } finally {
     actingStatus.value = ''
+  }
+}
+
+// Koreksi tanggal mulai / selesai setelah proyek berjalan atau selesai.
+const datesForm = ref(null)
+const datesSaving = ref(false)
+function openDates() {
+  datesForm.value = {
+    startedAt: product.value?.startedAt || '',
+    completedAt: projectPhase.value === 'done' ? product.value?.completedAt || '' : null
+  }
+}
+async function saveDates() {
+  datesSaving.value = true
+  try {
+    const body = { startedAt: datesForm.value.startedAt }
+    if (datesForm.value.completedAt !== null) body.completedAt = datesForm.value.completedAt
+    await $fetch(`/api/products/${id}/dates`, { method: 'PUT', body })
+    datesForm.value = null
+    await refresh()
+    useToast().success('Tanggal proyek diperbarui.')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal menyimpan tanggal')
+  } finally {
+    datesSaving.value = false
   }
 }
 
@@ -1005,6 +1028,14 @@ watch(
               <CalendarDaysIcon class="w-4 h-4 text-ink-400" />Mulai {{ formatDate(product.startedAt) }}
             </span>
             <span v-if="product.completedAt">Selesai {{ formatDate(product.completedAt) }}</span>
+            <button
+              v-if="isAdmin && (projectPhase === 'in_progress' || projectPhase === 'done')"
+              type="button"
+              class="inline-flex items-center gap-1 text-accent-700 hover:underline"
+              @click="openDates"
+            >
+              <PencilSquareIcon class="w-3.5 h-3.5" />Ubah tanggal
+            </button>
           </div>
           <p v-if="product.description" class="mt-1 text-sm text-ink-600 break-words">{{ product.description }}</p>
         </div>
@@ -2283,6 +2314,40 @@ watch(
           <p v-else class="text-sm text-ink-500 py-3 text-center">Belum ada supplier. Tambahkan lewat form di atas.</p>
         </div>
       </div>
+    </AppModal>
+
+    <AppModal v-if="completeDate" title="Tandai proyek selesai" @close="completeDate = ''">
+      <form class="space-y-3" @submit.prevent="confirmComplete">
+        <div>
+          <label class="label">Tanggal selesai</label>
+          <DateInput v-model="completeDate" required :min="product.startedAt || ''" :max="todayStr()" />
+          <p class="text-xs text-ink-500 mt-1">Pilih tanggal lampau bila pekerjaan sebenarnya selesai sebelum hari ini.</p>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="completeDate = ''"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="submit" class="btn-primary"><CheckCircleIcon class="w-4 h-4" />Ya, selesai</button>
+        </div>
+      </form>
+    </AppModal>
+
+    <AppModal v-if="datesForm" title="Ubah tanggal proyek" @close="datesForm = null">
+      <form class="space-y-3" @submit.prevent="saveDates">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="label">Tanggal mulai</label>
+            <DateInput v-model="datesForm.startedAt" required :max="datesForm.completedAt || todayStr()" />
+          </div>
+          <div v-if="datesForm.completedAt !== null">
+            <label class="label">Tanggal selesai</label>
+            <DateInput v-model="datesForm.completedAt" required :min="datesForm.startedAt || ''" :max="todayStr()" />
+          </div>
+        </div>
+        <p class="text-xs text-ink-500">Hanya koreksi tanggal — status, stok, dan keuangan proyek tidak berubah.</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="datesForm = null"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="submit" class="btn-primary" :disabled="datesSaving"><CheckIcon class="w-4 h-4" />{{ datesSaving ? 'Menyimpan…' : 'Simpan' }}</button>
+        </div>
+      </form>
     </AppModal>
 
     <AppModal v-if="renameTarget" title="Rename file" @close="closeRename">
