@@ -768,6 +768,13 @@ const liveDue = computed(() => Math.max(liveFinance.value.revenue - liveDpTotal.
 // Invoice penjualan proyek sudah lunas → tidak ada sisa tagihan lagi.
 const salePaid = computed(() => projectSale.value?.paymentStatus === 'paid')
 const outstanding = computed(() => (salePaid.value ? 0 : liveDue.value))
+// Nominal pelunasan = tagihan invoice setelah dipotong DP.
+const settlement = computed(() => {
+  if (!salePaid.value) return null
+  const s = projectSale.value
+  const method = { cash: 'Tunai', transfer: 'Transfer', other: 'Lainnya' }[s.paymentMethod] || ''
+  return { amount: Math.max(Number(s.dueAmount) || 0, 0), paidAt: s.paidAt, method }
+})
 
 async function saveDownPayments() {
   savingDp.value = true
@@ -1924,6 +1931,15 @@ watch(
             </div>
             <div class="num text-sm">{{ liveDpTotal ? `− ${formatIDR(liveDpTotal)}` : formatIDR(0) }}</div>
           </div>
+          <div v-if="settlement" class="px-3 py-2.5 flex items-start justify-between gap-3">
+            <div>
+              <div class="text-sm">Pelunasan invoice</div>
+              <div class="text-xs text-ink-400">
+                {{ projectSale.invoiceNumber || 'Invoice' }}<template v-if="settlement.paidAt"> · dibayar {{ formatDate(settlement.paidAt) }}</template><template v-if="settlement.method"> · {{ settlement.method }}</template>
+              </div>
+            </div>
+            <div class="num text-sm">− {{ formatIDR(settlement.amount) }}</div>
+          </div>
           <div class="px-3 py-2.5 flex items-center justify-between gap-3 font-medium">
             <span>
               Sisa tagihan
@@ -2119,6 +2135,13 @@ watch(
                 {{ projectSale.paymentStatus === 'paid' ? 'Lunas' : 'Belum lunas' }}
               </span>
             </dd>
+          </div>
+          <div v-if="settlement" class="flex justify-between gap-3">
+            <dt class="text-ink-500 min-w-0">
+              Pelunasan
+              <span v-if="settlement.paidAt" class="block text-xs text-ink-400">{{ formatDate(settlement.paidAt) }}<template v-if="settlement.method"> · {{ settlement.method }}</template></span>
+            </dt>
+            <dd class="font-mono whitespace-nowrap">{{ formatIDR(settlement.amount) }}</dd>
           </div>
           <div class="flex justify-between gap-3 pt-2 border-t border-ink-100">
             <dt class="font-semibold">Sisa tagihan</dt>
