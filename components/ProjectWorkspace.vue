@@ -19,6 +19,7 @@ import {
   BanknotesIcon,
   PlayIcon,
   CheckCircleIcon,
+  ArrowUturnLeftIcon,
   TruckIcon,
   PrinterIcon,
   ExclamationTriangleIcon,
@@ -180,6 +181,25 @@ async function confirmComplete() {
     notifyStockChanges(done?.stockChanges)
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menyelesaikan proyek')
+  } finally {
+    actingStatus.value = ''
+  }
+}
+
+// Buka lagi proyek selesai → Berjalan (mis. ada item susulan).
+async function reopenProject() {
+  const invoiced = !!projectSale.value
+  const msg = invoiced
+    ? `Proyek kembali ke status Berjalan agar item bisa ditambah. Invoice ${projectSale.value.invoiceNumber || ''} sudah tercatat — setelah item berubah, akan muncul pilihan hitung ulang atau tetapkan nilai invoice.`
+    : 'Proyek kembali ke status Berjalan agar item bisa ditambah. Tanggal selesai dikosongkan dan diisi lagi saat ditandai selesai.'
+  if (!(await useConfirm().confirm(msg, { title: 'Buka lagi proyek', confirmText: 'Buka lagi', variant: 'warning' }))) return
+  actingStatus.value = 'reopen'
+  try {
+    await $fetch(`/api/products/${id}/reopen`, { method: 'POST' })
+    await refresh()
+    useToast().success('Proyek dibuka lagi — status Berjalan.')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal membuka lagi proyek')
   } finally {
     actingStatus.value = ''
   }
@@ -1120,6 +1140,9 @@ watch(
           <button v-if="canRabPurchase" type="button" class="btn-secondary" @click="openRabPurchase">
             <TruckIcon class="w-4 h-4" />Beli kebutuhan
           </button>
+          <button v-if="isAdmin && projectPhase === 'done'" type="button" class="btn-secondary" :disabled="!!actingStatus" @click="reopenProject">
+            <ArrowUturnLeftIcon class="w-4 h-4" />{{ actingStatus === 'reopen' ? 'Membuka…' : 'Buka lagi' }}
+          </button>
           <button v-if="projectPhase === 'in_progress'" type="button" class="btn-primary" :disabled="!!actingStatus" @click="completeProject">
             <CheckCircleIcon class="w-4 h-4" />{{ actingStatus === 'complete' ? 'Menyimpan…' : 'Selesai' }}
           </button>
@@ -1702,7 +1725,10 @@ watch(
               <CheckIcon class="w-4 h-4" />{{ savingExtras ? 'Menyimpan…' : 'Simpan perubahan item' }}
             </button>
           </div>
-          <p v-else-if="extrasLocked" class="text-xs text-ink-400">Proyek selesai — tambahan tidak bisa diubah.</p>
+          <p v-else-if="extrasLocked" class="text-xs text-ink-400">
+            Proyek selesai — tambahan tidak bisa diubah.
+            <button v-if="isAdmin" type="button" class="text-accent-700 hover:underline" @click="reopenProject">Buka lagi proyek</button>
+          </p>
         </div>
       </div>
 
