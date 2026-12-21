@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm'
 import { useDb, schema } from '../../../db/index.js'
+import { requireAdmin } from '../../../utils/rbac.js'
 import { logAudit } from '../../../utils/audit.js'
 import { normalizeProductStatus, parseYmd } from '../../../utils/projectStatus.js'
 import { localDateStr } from '../../../utils/dates.js'
@@ -7,6 +8,7 @@ import { localDateStr } from '../../../utils/dates.js'
 // Koreksi tanggal mulai / selesai proyek (mis. lupa menekan Mulai/Selesai di hari-H).
 // Hanya tanggal informasi — tidak mengubah status, stok, atau keuangan.
 export default defineEventHandler(async (event) => {
+  requireAdmin(event)
   const id = Number(getRouterParam(event, 'id'))
   const body = await readBody(event).catch(() => ({}))
   const db = useDb()
