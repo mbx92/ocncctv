@@ -285,7 +285,7 @@ export async function actorName(event) {
 // Status langsung untuk halaman detail: kondisi di Coolify, atau hasil membuka domainnya bila dibelokkan.
 export async function liveAppStatus(app, settings) {
   try {
-    if (app.suspendedMode === 'traefik') return { ...app, notice: await checkNotice(app.domains?.[0]) }
+    if (app.suspendedMode === 'traefik') return { ...app, notice: await checkNotice(app.domains?.[0], settings.coolifyPublicUrl) }
     return { ...app, live: (await coolifyFromSettings(settings, secret()).getApplication(app.uuid)).status }
   } catch (e) {
     return { ...app, liveError: e.message }
