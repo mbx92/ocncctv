@@ -1,5 +1,6 @@
 <script setup>
 import { PlusIcon, BoltIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { SERVICE_STATUSES } from '~/utils/serviceBlock.js'
 import { SUBSCRIPTION_STATUSES, CYCLE_OPTIONS, cycleLabel, monthlyEquivalent } from '~/utils/subscriptions.js'
 
 useHead({ title: 'Langganan' })
@@ -68,6 +69,7 @@ const FILTERS = [
   { value: 'active', label: 'Aktif', test: (s) => s.status === 'active' },
   { value: 'invoiced', label: 'Invoice terbit', test: (s) => s.state.key === 'invoiced' },
   { value: 'late', label: 'Terlambat', test: (s) => s.state.key === 'late' },
+  { value: 'suspended', label: 'Ditangguhkan', test: (s) => s.service?.key === 'suspended' },
   { value: 'scheduled', label: 'Perubahan terjadwal', test: (s) => !!s.scheduledChange },
   { value: 'review', label: 'Perlu review', test: (s) => s.status === 'active' && s.review && s.review.reviewDate <= today },
   { value: 'paused', label: 'Dijeda', test: (s) => s.status === 'paused' },
@@ -95,6 +97,15 @@ function serviceLabel(s) {
   const names = (s.items || []).map((i) => i.name)
   if (!names.length) return '—'
   return names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(' + ')
+}
+
+// Kolom "Layanan app" hanya muncul bila ada langganan yang terhubung ke Coolify.
+const showService = computed(() => rows.value.some((s) => s.service && s.service.key !== 'none'))
+function serviceNote(sv) {
+  if (sv.key === 'suspended') return `${sv.partial ? 'sebagian · ' : ''}sejak ${formatDate(sv.suspendedOn)}`
+  if (sv.key === 'exempt') return `sampai ${formatDate(sv.config.exemptUntil)}`
+  if (sv.key === 'warning' && sv.suspendOn) return `ditangguhkan ${formatDate(sv.suspendOn)}`
+  return `${sv.apps.length} aplikasi${sv.config.enabled ? '' : ' · tanpa blokir'}`
 }
 
 // ---------- Tagih sekarang ----------
@@ -225,6 +236,9 @@ async function save() {
             </div>
             <span class="badge shrink-0" :class="s.state.badge">{{ s.state.label }}</span>
           </div>
+          <div v-if="s.service && !['none', 'active'].includes(s.service.key)" class="flex items-center gap-2 text-xs text-ink-500">
+            <span class="badge" :class="SERVICE_STATUSES[s.service.key].badge">App {{ SERVICE_STATUSES[s.service.key].label.toLowerCase() }}</span>{{ serviceNote(s.service) }}
+          </div>
           <div class="text-xs text-ink-600">
             <span class="font-mono tabular-nums">{{ formatIDR(s.amount) }}</span>/{{ cycleLabel(s.cycle, true) }}
             <span v-if="s.openInvoice"> · {{ s.openInvoice.number }} jatuh tempo {{ formatDate(s.openInvoice.dueDate) }}</span>
@@ -245,6 +259,7 @@ async function save() {
                 <th class="text-right">Tarif</th>
                 <th>Jatuh tempo</th>
                 <th>Status</th>
+                <th v-if="showService">Layanan app</th>
                 <th></th>
               </tr>
             </thead>
@@ -269,6 +284,13 @@ async function save() {
                   <span class="badge" :class="s.state.badge">{{ s.state.label }}</span>
                   <div v-if="s.openInvoice?.count > 1" class="text-[11px] text-red-600 mt-0.5">{{ s.openInvoice.count }} invoice belum dibayar</div>
                 </td>
+                <td v-if="showService">
+                  <template v-if="s.service && s.service.key !== 'none'">
+                    <span class="badge" :class="SERVICE_STATUSES[s.service.key].badge">{{ SERVICE_STATUSES[s.service.key].label }}</span>
+                    <div class="text-[11px] text-ink-500 mt-0.5 whitespace-nowrap">{{ serviceNote(s.service) }}</div>
+                  </template>
+                  <span v-else class="text-xs text-ink-400">— tidak terhubung</span>
+                </td>
                 <td class="text-right whitespace-nowrap">
                   <NuxtLink v-if="s.state.key === 'late'" to="/subscriptions?tab=tagihan" class="text-sm font-medium text-accent-700 hover:underline" @click.stop>Tagih</NuxtLink>
                   <NuxtLink v-else-if="s.state.key === 'invoiced'" to="/subscriptions?tab=tagihan" class="text-sm text-accent-700 hover:underline" @click.stop>Lihat</NuxtLink>
@@ -276,7 +298,7 @@ async function save() {
                 </td>
               </tr>
               <tr v-if="!total">
-                <td colspan="7" class="text-center text-ink-500 py-6">Belum ada langganan. Langganan dibuat saat BAST proyek sistem, atau tambah manual.</td>
+                <td colspan="8" class="text-center text-ink-500 py-6">Belum ada langganan. Langganan dibuat saat BAST proyek sistem, atau tambah manual.</td>
               </tr>
             </tbody>
           </table>

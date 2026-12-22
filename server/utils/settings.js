@@ -23,6 +23,9 @@ export function presentSettings(row) {
   const key = String(row?.erpSyncApiKey || '').trim()
   const {
     erpSyncApiKey: _erpSyncApiKey,
+    coolifyTokenEnc: _coolifyTokenEnc,
+    coolifyTokenHint: _coolifyTokenHint,
+    coolifyBaseUrl: _coolifyBaseUrl,
     catalogSyncLastAt: _catalogSyncLastAt,
     catalogSyncLastSource: _catalogSyncLastSource,
     catalogSyncLastMessage: _catalogSyncLastMessage,

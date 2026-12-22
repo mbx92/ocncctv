@@ -510,6 +510,7 @@ async function confirmErpSync(projectIds) {
       <SettingsAppReleases />
     </div>
     <div v-else-if="tab === 'integrasi' && !isTechnician" class="space-y-4">
+      <SettingsCoolify v-if="isAdmin" :settings="settings" />
       <div class="panel">
         <div class="panel-header">
           <span class="panel-title">MinIO (file 3D)</span>
