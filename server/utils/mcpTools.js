@@ -1,0 +1,477 @@
+import * as z from 'zod'
+import { useDb, schema } from '../db/index.js'
+import { getSettings } from './settings.js'
+import { mapStoredCatalogItem, searchCatalogItems } from './supplierCatalog.js'
+import { normalizeProductStatus } from './projectStatus.js'
+import { loadRabLookup, presentCatalogItem, resolveRabLines } from './mcpRab.js'
+import { detailOf, matchesQuery, pageOf, pickFields } from './mcpFormat.js'
+
+// Daftar tool MCP. Tiap tool memanggil endpoint /api yang sama dengan halaman OCN
+// (`api`), jadi validasi, RBAC, dan log aktivitas tidak ditulis ulang di sini.
+// Tool dengan write: true hanya didaftarkan bila user memberi izin "Baca dan catat".
+
+const id = (what) => z.number().int().positive().describe(`ID ${what}`)
+const date = (what) => z.iso.date().describe(`${what}, format YYYY-MM-DD`)
+const rupiah = (what) => z.number().int().min(0).max(2_000_000_000).describe(`${what}, rupiah bulat tanpa titik`)
+const text = (max = 200) => z.string().trim().min(1).max(max)
+const period = { dari: date('Tanggal awal').optional(), sampai: date('Tanggal akhir').optional() }
+const search = { cari: z.string().trim().max(100).optional().describe('Kata kunci; semua kata harus cocok') }
+const paging = {
+  limit: z.number().int().min(1).max(100).default(25).describe('Jumlah baris maksimum'),
+  offset: z.number().int().min(0).default(0).describe('Lewati sekian baris; pakai offset_berikutnya dari jawaban sebelumnya')
+}
+const range = ({ dari, sampai }) => ({ dateFrom: dari, dateTo: sampai })
+const inPeriod = (value, { dari, sampai }) => (!dari || value >= dari) && (!sampai || value <= sampai)
+const sum = (rows, key) => rows.reduce((total, r) => total + (Number(r[key]) || 0), 0)
+
+const PROJECT_FIELDS = ['id', 'name', 'status', 'customerName', 'jobType', 'plannedStartDate', 'startedAt', 'completedAt', 'revenue', 'profit', 'downPaymentTotal', 'payment', 'rabId']
+// Nama status lama yang masih ada di data.
+const RAB_STATUS = { open: 'draft', ready: 'sent', delivered: 'deal', cancelled: 'lost' }
+const RAB_FIELDS = ['id', 'date', 'customerName', 'title', 'status', 'jobType', 'totalSale', 'totalCost', 'margin', 'projectId']
+const SALE_FIELDS = ['id', 'date', 'invoiceNumber', 'customerName', 'productName', 'productId', 'customOrderId', 'channel', 'grossRevenue', 'discountAmount', 'netRevenue', 'downPaymentAmount', 'dueAmount', 'paymentStatus', 'paymentMethod', 'paidAt', 'dueDate', 'notes']
+const EXPENSE_FIELDS = ['id', 'date', 'category', 'categoryName', 'description', 'amount', 'productName', 'technicianName', 'systemProjectName']
+const SUBSCRIPTION_FIELDS = ['id', 'name', 'customerName', 'projectName', 'cycle', 'status', 'amount', 'cost', 'nextDueDate', 'openInvoice', 'scheduledChange', 'suspendedAt']
+const SUB_INVOICE_FIELDS = ['id', 'number', 'customerName', 'status', 'total', 'issueDate', 'dueDate', 'paidAt', 'periodStart', 'periodEnd', 'overdue', 'subscriptions']
+
+const rabLine = z
+  .strictObject({
+    jenis: z.enum(['barang', 'jasa']).default('barang').describe('Untuk baris manual tanpa id: barang atau jasa'),
+    katalog_id: id('barang dari ocn_cari_katalog').optional(),
+    jasa_id: id('jasa dari ocn_daftar_jasa').optional(),
+    produk_id: id('produk stok dari ocn_cek_stok (jenis produk)').optional(),
+    nama: text().optional().describe('Wajib untuk baris manual tanpa id'),
+    qty: z.number().int().positive().max(1_000_000).describe('Bilangan bulat. Kabel roll dari katalog dihitung per METER'),
+    satuan: text(20).optional(),
+    harga_modal: rupiah('Harga modal per satuan. Kosong = dari katalog/stok').optional(),
+    harga_jual: rupiah('Harga jual per satuan. Kosong = dihitung dari margin di Pengaturan, atau tarif daftar jasa').optional()
+  })
+  .refine((l) => l.nama || l.katalog_id || l.jasa_id || l.produk_id, { message: 'Isi salah satu id, atau nama untuk baris manual' })
+
+async function buildRabLines(input, api) {
+  const lookup = await loadRabLookup(input, { db: useDb(), schema, api, mapCatalogItem: mapStoredCatalogItem })
+  return resolveRabLines(input, lookup, await getSettings())
+}
+
+const REPORTS = {
+  laba_rugi: (api, a) => api('/api/reports/summary', { query: range(a) }),
+  bulanan: (api, a) => api('/api/reports/monthly', { query: { months: a.jumlah_bulan } }),
+  proyek: (api, a) => api('/api/reports/products', { query: range(a) }),
+  channel: (api, a) => api('/api/reports/channels', { query: range(a) }),
+  async pengeluaran(api, a) {
+    const { entries: _entries, ...report } = await api('/api/reports/expenses', { query: range(a) })
+    return report
+  }
+}
+
+export const MCP_TOOLS = [
+  {
+    name: 'ocn_ringkasan',
+    title: 'Ringkasan usaha',
+    description: 'Kondisi usaha bulan berjalan: laba rugi, perbandingan dengan bulan lalu, pengeluaran per kategori, transaksi terbaru, stok menipis, dan estimasi kas. Mulai dari sini untuk pertanyaan umum. Untuk periode lain pakai ocn_laporan.',
+    input: {},
+    async run(_a, { api }) {
+      const data = await api('/api/dashboard')
+      // percent di sini hanya lebar batang grafik (relatif ke kategori terbesar), bukan porsi.
+      return detailOf({ ...data, expensesByCategory: data.expensesByCategory.map(({ percent: _p, ...c }) => c) })
+    }
+  },
+  {
+    name: 'ocn_pengingat',
+    title: 'Pengingat hari ini',
+    description: 'Hal yang perlu diperhatikan sekarang: jadwal kemarin sampai besok, proyek yang akan mulai, invoice jatuh tempo, dan tagihan langganan.',
+    input: {},
+    run: async (_a, { api }) => detailOf(await api('/api/reminders'))
+  },
+  {
+    name: 'ocn_laporan',
+    title: 'Laporan keuangan',
+    description: 'Laporan keuangan. laba_rugi: total pendapatan, HPP, biaya, laba. bulanan: tren per bulan. pengeluaran: total per kategori. proyek: pendapatan dan margin per proyek. channel: per saluran penjualan. Tanpa dari/sampai berarti sepanjang waktu.',
+    input: {
+      jenis: z.enum(Object.keys(REPORTS)),
+      ...period,
+      jumlah_bulan: z.number().int().min(1).max(36).default(12).describe('Hanya untuk jenis bulanan')
+    },
+    run: async (a, { api }) => detailOf(await REPORTS[a.jenis](api, a))
+  },
+  {
+    name: 'ocn_posisi_modal',
+    title: 'Posisi modal dan kas',
+    description: 'Setoran dan penarikan modal, estimasi kas, piutang, dan nilai aset peralatan.',
+    input: {},
+    run: async (_a, { api }) => detailOf(await api('/api/capital'))
+  },
+  {
+    name: 'ocn_cari_proyek',
+    title: 'Cari proyek',
+    description: 'Daftar proyek CCTV dan jaringan dengan nilai, laba, DP, dan status pembayaran. Untuk proyek aplikasi/software pakai ocn_cari_proyek_sistem.',
+    input: {
+      ...search,
+      status: z.enum(['waiting', 'pending', 'in_progress', 'done']).optional().describe('waiting = menunggu, in_progress = berjalan, done = selesai'),
+      pembayaran: z.enum(['none', 'dp', 'unpaid', 'overdue', 'paid']).optional().describe('none = belum ditagih, unpaid = belum lunas, overdue = lewat jatuh tempo'),
+      ...paging
+    },
+    async run(a, { api }) {
+      const rows = (await api('/api/products'))
+        .map((p) => ({ ...pickFields(p, PROJECT_FIELDS), status: normalizeProductStatus(p.status) }))
+        .filter((p) => (!a.status || p.status === a.status) && (!a.pembayaran || p.payment.status === a.pembayaran) && matchesQuery(p, a.cari, ['name', 'customerName']))
+        .sort((x, y) => y.id - x.id)
+      return pageOf(rows, a)
+    }
+  },
+  {
+    name: 'ocn_detail_proyek',
+    title: 'Detail proyek',
+    description: 'Rincian satu proyek CCTV/jaringan: baris RAB, item tambahan, upah teknisi, pemakaian perlengkapan, pengeluaran, DP, dan ringkasan laba.',
+    input: { id: id('proyek dari ocn_cari_proyek') },
+    async run(a, { api }) {
+      const { images: _i, recipes: _r, packaging: _p, breakdown: _b, materialLines: _m, packagingLines: _l, hpp: _h, ...project } = await api(`/api/products/${a.id}`)
+      return detailOf({ ...project, status: normalizeProductStatus(project.status) })
+    }
+  },
+  {
+    name: 'ocn_cari_rab',
+    title: 'Cari RAB',
+    description: 'Daftar RAB / penawaran CCTV dan jaringan beserta total jual, modal, dan margin.',
+    input: {
+      ...search,
+      status: z.enum(['draft', 'sent', 'deal', 'lost']).optional().describe('sent = sudah dikirim, lost = tidak jadi'),
+      ...period,
+      ...paging
+    },
+    async run(a, { api }) {
+      const rows = (await api('/api/custom-orders', { query: range(a) })).map((r) => ({ ...pickFields(r, RAB_FIELDS), status: RAB_STATUS[r.status] || r.status }))
+      return pageOf(rows.filter((r) => (!a.status || r.status === a.status) && matchesQuery(r, a.cari, ['title', 'customerName'])), a)
+    }
+  },
+  {
+    name: 'ocn_detail_rab',
+    title: 'Detail RAB',
+    description: 'Isi satu RAB lengkap dengan semua baris barang dan jasa, harga modal, dan harga jual.',
+    input: { id: id('RAB dari ocn_cari_rab') },
+    run: async (a, { api }) => detailOf(await api(`/api/custom-orders/${a.id}`))
+  },
+  {
+    name: 'ocn_cari_katalog',
+    title: 'Cari barang di katalog supplier',
+    description: 'Cari barang CCTV/jaringan di katalog supplier. Memberi harga modal dan harga jual saran per satuan RAB (kabel roll per meter). Kata kunci dicocokkan apa adanya, jadi pakai kata pendek seperti "dome 2mp" atau kode barang. Pakai katalog_id untuk ocn_buat_rab.',
+    input: { cari: z.string().trim().min(2).max(100).describe('Bagian dari nama, kode, atau kategori'), ...paging },
+    async run(a) {
+      const [res, settings] = await Promise.all([
+        searchCatalogItems(useDb(), { q: a.cari, limit: a.limit, offset: a.offset }),
+        getSettings()
+      ])
+      return pageOf(res.items.map((i) => presentCatalogItem(i, settings)), { ...a, total: res.total, sliced: true })
+    }
+  },
+  {
+    name: 'ocn_daftar_jasa',
+    title: 'Daftar tarif jasa',
+    description: 'Tarif jasa baku (pasang kamera, tarik kabel, dll.) untuk baris jasa di RAB.',
+    input: { ...search, ...paging },
+    run: async (a, { api }) => pageOf((await api('/api/services')).filter((s) => matchesQuery(s, a.cari, ['name', 'notes'])), a)
+  },
+  {
+    name: 'ocn_cek_stok',
+    title: 'Cek stok',
+    description: 'Stok gudang. perlengkapan: bahan habis pakai dan alat bantu. produk: barang untuk dijual / dipasang.',
+    input: {
+      jenis: z.enum(['perlengkapan', 'produk']),
+      ...search,
+      hanya_menipis: z.boolean().default(false).describe('Hanya untuk perlengkapan: tampilkan yang menipis atau habis'),
+      ...paging
+    },
+    async run(a, { api }) {
+      const supplies = a.jenis === 'perlengkapan'
+      const rows = (await api(supplies ? '/api/materials' : '/api/packaging')).filter(
+        (r) => matchesQuery(r, a.cari, ['name', 'supplier']) && (!supplies || !a.hanya_menipis || r.stockStatus !== 'ok')
+      )
+      return pageOf(rows, a)
+    }
+  },
+  {
+    name: 'ocn_cari_penjualan',
+    title: 'Cari penjualan dan invoice',
+    description: 'Daftar penjualan/invoice proyek CCTV: nilai bersih, sisa tagihan (dueAmount), dan jatuh tempo. Pakai status unpaid untuk melihat piutang.',
+    input: { ...search, status: z.enum(['paid', 'unpaid']).optional(), ...period, ...paging },
+    async run(a, { api }) {
+      const rows = (await api('/api/sales', { query: { ...range(a), paymentStatus: a.status } }))
+        .map((r) => ({ ...pickFields(r, SALE_FIELDS), dueAmount: r.paymentStatus === 'paid' ? 0 : r.dueAmount }))
+        .filter((r) => matchesQuery(r, a.cari, ['productName', 'customerName', 'invoiceNumber']))
+      const unpaid = rows.filter((r) => r.paymentStatus === 'unpaid')
+      return pageOf(rows, { ...a, extra: { total_bersih: sum(rows, 'netRevenue'), total_belum_dibayar: sum(unpaid, 'dueAmount') } })
+    }
+  },
+  {
+    name: 'ocn_cari_pengeluaran',
+    title: 'Cari pengeluaran',
+    description: 'Daftar pengeluaran beserta jumlah totalnya.',
+    input: {
+      ...search,
+      kategori: text(60).optional().describe('key kategori dari ocn_kategori_pengeluaran'),
+      proyek_id: id('proyek CCTV').optional(),
+      proyek_sistem_id: id('proyek sistem').optional(),
+      ...period,
+      ...paging
+    },
+    async run(a, { api }) {
+      const query = { ...range(a), category: a.kategori, productId: a.proyek_id, systemProjectId: a.proyek_sistem_id }
+      const rows = (await api('/api/expenses', { query }))
+        .map((r) => pickFields(r, EXPENSE_FIELDS))
+        .filter((r) => matchesQuery(r, a.cari, ['description', 'categoryName', 'productName', 'technicianName']))
+      return pageOf(rows, { ...a, extra: { total_nominal: sum(rows, 'amount') } })
+    }
+  },
+  {
+    name: 'ocn_kategori_pengeluaran',
+    title: 'Kategori pengeluaran',
+    description: 'Daftar kategori pengeluaran. Kolom key dipakai saat mencatat atau mencari pengeluaran.',
+    input: {},
+    run: async (_a, { api }) => (await api('/api/expense-categories')).map((c) => pickFields(c, ['key', 'name']))
+  },
+  {
+    name: 'ocn_cari_pembelian',
+    title: 'Cari pembelian supplier',
+    description: 'Riwayat pembelian ke supplier beserta barang yang dibeli.',
+    input: { ...search, ...period, ...paging },
+    async run(a, { api }) {
+      const rows = (await api('/api/purchases'))
+        .map(({ lines, ...p }) => ({
+          ...pickFields(p, ['id', 'date', 'supplier', 'totalAmount', 'projectName', 'notes']),
+          barang: lines.map((l) => ({ nama: l.itemName, qty: l.quantity, satuan: l.unit, harga: l.unitPrice }))
+        }))
+        .filter((p) => inPeriod(p.date, a) && matchesQuery({ ...p, isi: p.barang.map((b) => b.nama).join(' ') }, a.cari, ['supplier', 'projectName', 'notes', 'isi']))
+      return pageOf(rows, { ...a, extra: { total_nominal: sum(rows, 'totalAmount') } })
+    }
+  },
+  {
+    name: 'ocn_lihat_jadwal',
+    title: 'Lihat jadwal',
+    description: 'Jadwal kalender: cek lokasi (survey), meeting, follow-up. Proyek yang dijadwalkan mulai ada di ocn_cari_proyek (plannedStartDate).',
+    input: { ...search, ...period, ...paging },
+    run: async (a, { api }) =>
+      pageOf((await api('/api/calendar-events', { query: range(a) })).filter((e) => matchesQuery(e, a.cari, ['title', 'customerName', 'notes'])), a)
+  },
+  {
+    name: 'ocn_daftar_teknisi',
+    title: 'Daftar teknisi',
+    description: 'Nama dan ID teknisi, untuk mencatat pengeluaran upah.',
+    input: {},
+    run: async (_a, { api }) => detailOf(await api('/api/technicians'))
+  },
+  {
+    name: 'ocn_cari_langganan',
+    title: 'Cari langganan',
+    description: 'Langganan berulang klien (hosting, maintenance): tarif, jatuh tempo berikutnya, dan invoice yang belum dibayar.',
+    input: { ...search, status: text(20).optional().describe('Misalnya active atau ended'), ...paging },
+    async run(a, { api }) {
+      const rows = (await api('/api/subscriptions'))
+        .map((s) => pickFields(s, SUBSCRIPTION_FIELDS))
+        .filter((s) => (!a.status || s.status === a.status) && matchesQuery(s, a.cari, ['name', 'customerName', 'projectName']))
+      return pageOf(rows, a)
+    }
+  },
+  {
+    name: 'ocn_tagihan_langganan',
+    title: 'Tagihan langganan',
+    description: 'Invoice langganan beserta status bayar dan keterlambatan.',
+    input: { ...search, status: z.enum(['unpaid', 'paid', 'void']).optional(), ...paging },
+    async run(a, { api }) {
+      const rows = (await api('/api/subscription-invoices', { query: { status: a.status } }))
+        .map((r) => pickFields(r, SUB_INVOICE_FIELDS))
+        .filter((r) => matchesQuery(r, a.cari, ['number', 'customerName']))
+      return pageOf(rows, a)
+    }
+  },
+  {
+    name: 'ocn_cari_proyek_sistem',
+    title: 'Cari proyek sistem',
+    description: 'Daftar proyek pembuatan aplikasi/software: tahap, penawaran terakhir, nilai kontrak, pembayaran termin, dan langkah berikutnya.',
+    input: {
+      ...search,
+      tahap: z.enum(schema.systemProjectStageEnum.enumValues).optional(),
+      ...paging
+    },
+    async run(a, { api }) {
+      const rows = (await api('/api/system-projects')).filter((p) => (!a.tahap || p.stage === a.tahap) && matchesQuery(p, a.cari, ['name', 'customerName', 'kind']))
+      return pageOf(rows, a)
+    }
+  },
+  {
+    name: 'ocn_detail_proyek_sistem',
+    title: 'Detail proyek sistem',
+    description: 'Rincian satu proyek sistem: termin pembayaran, modul dan progres, change request, pengeluaran, penawaran, langganan, dan aktivitas terakhir.',
+    input: { id: id('proyek sistem dari ocn_cari_proyek_sistem') },
+    run: async (a, { api }) => detailOf(await api(`/api/system-projects/${a.id}`))
+  },
+
+  // ---------- Mencatat ----------
+  {
+    name: 'ocn_catat_pengeluaran',
+    title: 'Catat pengeluaran',
+    description: 'Catat satu pengeluaran. Langsung mengurangi estimasi kas dan masuk laporan. Cek dulu key kategori lewat ocn_kategori_pengeluaran. Panggilan ulang membuat catatan ganda.',
+    write: true,
+    input: {
+      tanggal: date('Tanggal pengeluaran'),
+      kategori: text(60).describe('key kategori'),
+      keterangan: text(500),
+      nominal: rupiah('Jumlah').min(1),
+      proyek_id: id('proyek CCTV terkait').optional(),
+      proyek_sistem_id: id('proyek sistem terkait').optional(),
+      teknisi_id: id('teknisi, untuk upah').optional()
+    },
+    async run(a, { api }) {
+      // Tanpa cek ini, id yang salah hanya memunculkan galat database.
+      if (a.proyek_id) await api(`/api/products/${a.proyek_id}`)
+      if (a.proyek_sistem_id) await api(`/api/system-projects/${a.proyek_sistem_id}`)
+      const row = await api('/api/expenses', {
+        method: 'POST',
+        body: {
+          date: a.tanggal,
+          category: a.kategori,
+          description: a.keterangan,
+          amount: a.nominal,
+          relatedProductId: a.proyek_id,
+          systemProjectId: a.proyek_sistem_id,
+          technicianId: a.teknisi_id
+        }
+      })
+      return detailOf(row)
+    }
+  },
+  {
+    name: 'ocn_buat_jadwal',
+    title: 'Buat jadwal',
+    description: 'Tambah jadwal ke kalender OCN. Pengingat dikirim ke perangkat yang mengaktifkan notifikasi.',
+    write: true,
+    input: {
+      tanggal: date('Tanggal'),
+      jam: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('HH:mm, waktu setempat'),
+      jenis: z.enum(['survey', 'meeting', 'followup', 'other']).default('survey').describe('survey = cek lokasi'),
+      judul: text(),
+      pelanggan: text().optional(),
+      catatan: text(2000).optional()
+    },
+    run: async (a, { api }) =>
+      detailOf(
+        await api('/api/calendar-events', {
+          method: 'POST',
+          body: { date: a.tanggal, time: a.jam, kind: a.jenis, title: a.judul, customerName: a.pelanggan, notes: a.catatan }
+        })
+      )
+  },
+  {
+    name: 'ocn_jadwalkan_proyek',
+    title: 'Jadwalkan mulai proyek',
+    description: 'Atur tanggal rencana mulai proyek CCTV yang berstatus menunggu atau pending.',
+    write: true,
+    overwrites: true,
+    input: { id: id('proyek'), tanggal: date('Rencana mulai') },
+    run: async (a, { api }) =>
+      detailOf(pickFields(await api(`/api/products/${a.id}/schedule`, { method: 'PUT', body: { plannedStartDate: a.tanggal } }), ['id', 'name', 'status', 'plannedStartDate']))
+  },
+  {
+    name: 'ocn_buat_rab',
+    title: 'Buat RAB',
+    description: 'Buat RAB baru berstatus draft. Cari dulu barang di ocn_cari_katalog dan jasa di ocn_daftar_jasa supaya harga mengikuti data OCN. Total otomatis ditambah biaya lot perlengkapan kecil (lot_perlengkapan). Panggilan ulang membuat RAB ganda.',
+    write: true,
+    input: {
+      tanggal: date('Tanggal RAB'),
+      pelanggan: text(),
+      judul: text().describe('Nama pekerjaan, misalnya "Pasang 4 CCTV rumah"'),
+      tipe: z.enum(['install', 'maintenance']).describe('install = pasang baru'),
+      catatan: text(2000).optional(),
+      lot_perlengkapan: rupiah('Harga jual lot perlengkapan kecil (bawaan 50000, isi 0 bila tidak ada)').optional(),
+      baris: z.array(rabLine).max(100).default([])
+    },
+    async run(a, { api }) {
+      const body = { date: a.tanggal, customerName: a.pelanggan, title: a.judul, jobType: a.tipe, notes: a.catatan, lines: await buildRabLines(a.baris, api) }
+      if (a.lot_perlengkapan != null) body.consumableLotSale = a.lot_perlengkapan
+      const { id: rabId } = await api('/api/custom-orders', { method: 'POST', body })
+      return { ...detailOf(await api(`/api/custom-orders/${rabId}`)), halaman: `/rab/${rabId}` }
+    }
+  },
+  {
+    name: 'ocn_ubah_rab',
+    title: 'Ubah RAB',
+    description: 'Ubah RAB yang masih draft atau terkirim. Hanya kolom yang diisi yang berubah. tambah_baris menambah di belakang; ganti_semua_baris menghapus baris lama, jadi baca ocn_detail_rab dulu. RAB deal / tidak deal terkunci.',
+    write: true,
+    overwrites: true,
+    input: {
+      id: id('RAB'),
+      tanggal: date('Tanggal RAB').optional(),
+      pelanggan: text().optional(),
+      judul: text().optional(),
+      tipe: z.enum(['install', 'maintenance']).optional(),
+      catatan: text(2000).optional(),
+      lot_perlengkapan: rupiah('Harga jual lot perlengkapan kecil').optional(),
+      tambah_baris: z.array(rabLine).min(1).max(100).optional(),
+      ganti_semua_baris: z.array(rabLine).min(1).max(100).optional()
+    },
+    async run(a, { api }) {
+      if (a.tambah_baris && a.ganti_semua_baris) {
+        throw createError({ statusCode: 400, statusMessage: 'Pilih salah satu: tambah_baris atau ganti_semua_baris' })
+      }
+      const { lines, ...old } = await api(`/api/custom-orders/${a.id}`)
+      const body = {
+        ...old,
+        date: a.tanggal ?? old.date,
+        customerName: a.pelanggan ?? old.customerName,
+        title: a.judul ?? old.title,
+        jobType: a.tipe ?? old.jobType,
+        notes: a.catatan ?? old.notes,
+        consumableLotSale: a.lot_perlengkapan ?? old.consumableLotSale
+      }
+      if (a.ganti_semua_baris) body.lines = await buildRabLines(a.ganti_semua_baris, api)
+      else if (a.tambah_baris) body.lines = [...lines, ...(await buildRabLines(a.tambah_baris, api))]
+      else if (a.lot_perlengkapan != null && lines.length) body.lines = lines
+      await api(`/api/custom-orders/${a.id}`, { method: 'PUT', body })
+      return detailOf(await api(`/api/custom-orders/${a.id}`))
+    }
+  },
+  {
+    name: 'ocn_tautan_penawaran',
+    title: 'Buat tautan penawaran',
+    description: 'Buat (atau ambil yang masih aktif) tautan publik penawaran RAB untuk dikirim ke pelanggan. Siapa pun yang punya tautan bisa membukanya sampai kedaluwarsa.',
+    write: true,
+    input: { id: id('RAB') },
+    async run(a, { api, baseUrl }) {
+      const share = await api(`/api/custom-orders/${a.id}/share`, { method: 'POST', body: {} })
+      return { tautan: `${baseUrl}${share.path}`, berlaku_sampai: share.expiresAt }
+    }
+  },
+  {
+    name: 'ocn_ubah_stok_perlengkapan',
+    title: 'Ubah stok perlengkapan',
+    description: 'Tambah atau kurangi stok perlengkapan sebagai koreksi, tanpa mencatat pembelian. Panggilan ulang mengubah stok lagi.',
+    write: true,
+    overwrites: true,
+    input: {
+      id: id('perlengkapan dari ocn_cek_stok'),
+      perubahan: z.number().int().min(-1_000_000).max(1_000_000).refine((n) => n !== 0, 'Tidak boleh 0').describe('Selisih stok: positif = masuk, negatif = dipakai')
+    },
+    run: async (a, { api }) => detailOf(await api(`/api/materials/${a.id}/adjust-stock`, { method: 'POST', body: { delta: a.perubahan } }))
+  },
+  {
+    name: 'ocn_ubah_pembayaran_penjualan',
+    title: 'Tandai penjualan lunas / belum lunas',
+    description: 'Ubah status bayar invoice penjualan CCTV. Lunas menerbitkan kwitansi pelunasan; dikembalikan ke belum lunas membatalkan kwitansinya. Pastikan dulu invoice yang dimaksud ke user.',
+    write: true,
+    overwrites: true,
+    input: {
+      id: id('penjualan dari ocn_cari_penjualan'),
+      lunas: z.boolean(),
+      tanggal_bayar: date('Tanggal uang diterima').optional().describe('Wajib bila lunas, format YYYY-MM-DD'),
+      metode: z.enum(['cash', 'transfer', 'other']).optional().describe('Wajib bila lunas')
+    },
+    async run(a, { api }) {
+      if (a.lunas && (!a.tanggal_bayar || !a.metode)) {
+        throw createError({ statusCode: 400, statusMessage: 'tanggal_bayar dan metode wajib diisi bila lunas' })
+      }
+      const row = await api(`/api/sales/${a.id}/payment`, {
+        method: 'PUT',
+        body: { paymentStatus: a.lunas ? 'paid' : 'unpaid', paidAt: a.tanggal_bayar, paymentMethod: a.metode }
+      })
+      return detailOf(row)
+    }
+  }
+]

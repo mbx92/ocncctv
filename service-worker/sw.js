@@ -18,7 +18,7 @@ self.addEventListener('message', (event) => {
 try {
   registerRoute(
     new NavigationRoute(createHandlerBoundToURL('/'), {
-      denylist: [/^\/api\//, /^\/i\//, /^\/q\//, /^\/p\//, /^\/sw\.js$/]
+      denylist: [/^\/api\//, /^\/oauth\//, /^\/mcp$/, /^\/\.well-known\//, /^\/i\//, /^\/q\//, /^\/p\//, /^\/sw\.js$/]
     })
   )
 } catch {

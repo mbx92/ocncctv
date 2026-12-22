@@ -652,6 +652,13 @@
       "when": 1797927385271,
       "tag": "0092_traefik_routes",
       "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797937857502,
+      "tag": "0093_mcp_grants",
+      "breakpoints": true
     }
   ]
 }

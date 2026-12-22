@@ -1,0 +1,168 @@
+// Uji menyeluruh MCP terhadap server OCN yang sedang berjalan: OAuth, hak akses, dan tool.
+// MENULIS data contoh, jadi hanya untuk database percobaan.
+//   OCN_URL=http://localhost:3000 ADMIN_USERNAME=admin ADMIN_PASSWORD=... npm run test:mcp
+import assert from 'node:assert/strict'
+import { createHash, randomBytes } from 'node:crypto'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+
+const base = process.env.OCN_URL || 'http://localhost:3000'
+const username = process.env.ADMIN_USERNAME || 'admin'
+const password = process.env.ADMIN_PASSWORD
+assert.ok(['localhost', '127.0.0.1'].includes(new URL(base).hostname), 'Hanya untuk server lokal')
+const redirect = 'http://localhost:9999/callback'
+const json = (r) => r.json()
+const form = (path, data) => fetch(base + path, { method: 'POST', body: new URLSearchParams(data), redirect: 'manual' })
+
+const unauth = await fetch(`${base}/mcp`, { method: 'POST' })
+assert.equal(unauth.status, 401)
+const metaUrl = unauth.headers.get('www-authenticate').match(/resource_metadata="([^"]+)"/)[1]
+const resource = await fetch(metaUrl).then(json)
+assert.equal(resource.resource, `${base}/mcp`)
+const as = await fetch(`${resource.authorization_servers[0]}/.well-known/oauth-authorization-server`).then(json)
+
+const register = (uri) => fetch(as.registration_endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'Smoke <b>', redirect_uris: [uri] }) })
+assert.equal((await register('https://evil.example/cb')).status, 400)
+const client = await register(redirect).then(json)
+
+async function authorize(access, extra = {}) {
+  const verifier = randomBytes(32).toString('base64url')
+  const params = {
+    response_type: 'code', client_id: client.client_id, redirect_uri: redirect, state: 's1', resource: `${base}/mcp`,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256'
+  }
+  const page = await fetch(`${as.authorization_endpoint}?${new URLSearchParams(params)}`)
+  const html = await page.text()
+  assert.equal(page.status, 200)
+  assert.ok(html.includes('Smoke &lt;b&gt;'))
+  const res = await form('/oauth/authorize', { ...params, username, password, access, decision: 'allow', ...extra })
+  return { res, verifier, params }
+}
+const tokenCall = (data) => form('/oauth/token', { client_id: client.client_id, ...data })
+async function connect(access) {
+  const { res, verifier } = await authorize(access)
+  assert.equal(res.status, 303)
+  const back = new URL(res.headers.get('location'))
+  assert.equal(back.searchParams.get('state'), 's1')
+  const code = back.searchParams.get('code')
+  const body = { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier }
+  const tokens = await tokenCall(body).then(json)
+  assert.ok(tokens.access_token)
+  assert.equal((await tokenCall(body)).status, 400, 'kode hanya sekali pakai')
+  return tokens
+}
+async function open(token) {
+  const mcp = new Client({ name: 'smoke', version: '1.0.0' })
+  await mcp.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+  const call = async (name, args = {}) => {
+    const r = await mcp.callTool({ name, arguments: args })
+    const text = r.content[0].text
+    return { error: !!r.isError, text, data: r.isError ? null : JSON.parse(text) }
+  }
+  const ok = async (name, args) => {
+    const r = await call(name, args)
+    assert.ok(!r.error, `${name}: ${r.text}`)
+    assert.ok(r.text.length <= 30_000, `${name} terlalu panjang: ${r.text.length}`)
+    return r.data
+  }
+  return { mcp, call, ok }
+}
+
+// Penolakan
+assert.equal((await authorize('read', { password: 'salah' })).res.status, 401)
+assert.match((await authorize('read', { decision: 'deny' })).res.headers.get('location'), /error=access_denied/)
+assert.match((await authorize('read', { resource: 'https://evil.example/mcp' })).res.headers.get('location'), /error=invalid_target/)
+{
+  const { res } = await authorize('read')
+  const code = new URL(res.headers.get('location')).searchParams.get('code')
+  const bad = await tokenCall({ grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: 'x'.repeat(43) })
+  assert.equal(bad.status, 400, 'PKCE salah ditolak')
+}
+
+// Baca saja
+const readTokens = await connect('read')
+assert.equal(readTokens.scope, 'ocn:read')
+const reader = await open(readTokens.access_token)
+const readTools = (await reader.mcp.listTools()).tools
+assert.ok(readTools.length && readTools.every((t) => t.annotations.readOnlyHint))
+const refused = await reader.call('ocn_buat_jadwal', { tanggal: '2026-01-01', judul: 'x' }).catch(() => ({ error: true }))
+assert.ok(refused.error, 'tool tulis tidak ada di sambungan baca saja')
+
+// Refresh: token diputar, yang lama tidak berlaku
+const refreshed = await tokenCall({ grant_type: 'refresh_token', refresh_token: readTokens.refresh_token }).then(json)
+assert.ok(refreshed.access_token)
+assert.equal((await tokenCall({ grant_type: 'refresh_token', refresh_token: readTokens.refresh_token })).status, 400)
+assert.equal((await fetch(`${base}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${readTokens.access_token}` } })).status, 401)
+
+// Semua tool baca
+const writer = await open((await connect('write')).access_token)
+const { ok, call } = writer
+for (const t of readTools) {
+  const need = t.inputSchema.required || []
+  if (need.includes('id')) continue
+  const args = need.includes('jenis') ? t.inputSchema.properties.jenis.enum.map((jenis) => ({ jenis })) : need.includes('cari') ? [{ cari: 'ca' }] : [{}]
+  for (const a of args) await ok(t.name, a)
+}
+const project = (await ok('ocn_cari_proyek', { limit: 1 })).data[0]
+if (project) await ok('ocn_detail_proyek', { id: project.id })
+
+// Tool tulis
+const today = '2026-01-15'
+const kategori = (await ok('ocn_kategori_pengeluaran'))[0].key
+const before = await ok('ocn_cari_pengeluaran', { cari: 'Smoke MCP' })
+await ok('ocn_catat_pengeluaran', { tanggal: today, kategori, keterangan: 'Smoke MCP', nominal: 12500 })
+const after = await ok('ocn_cari_pengeluaran', { cari: 'smoke mcp' })
+assert.equal(after.total_nominal - before.total_nominal, 12500)
+assert.match((await call('ocn_catat_pengeluaran', { tanggal: today, kategori: 'tidak-ada', keterangan: 'x', nominal: 1 })).text, /Kategori/)
+assert.match((await call('ocn_catat_pengeluaran', { tanggal: today, kategori, keterangan: 'x', nominal: 1, proyek_id: 999999 })).text, /Proyek tidak ditemukan/)
+
+await ok('ocn_buat_jadwal', { tanggal: today, jam: '09:30', judul: 'Smoke MCP' })
+
+const rab = await ok('ocn_buat_rab', {
+  tanggal: today, pelanggan: 'Smoke', judul: 'Smoke RAB', tipe: 'install', lot_perlengkapan: 0,
+  baris: [{ nama: 'Kamera', qty: 2, harga_modal: 100000, harga_jual: 150000 }, { jenis: 'jasa', nama: 'Pasang', qty: 2, harga_jual: 50000 }]
+})
+assert.equal(rab.totalSale, 400000)
+assert.equal(rab.status, 'draft')
+const edited = await ok('ocn_ubah_rab', { id: rab.id, judul: 'Smoke RAB 2', tambah_baris: [{ jenis: 'jasa', nama: 'Setting', qty: 1, harga_jual: 25000 }] })
+assert.equal(edited.totalSale, 425000)
+assert.equal(edited.lines.length, 3)
+assert.equal(edited.customerName, 'Smoke')
+assert.equal((await ok('ocn_ubah_rab', { id: rab.id, catatan: 'c' })).totalSale, 425000)
+assert.match((await call('ocn_buat_rab', { tanggal: today, pelanggan: 'x', judul: 'x', tipe: 'install', baris: [{ nama: 'Tanpa harga', qty: 1 }] })).text, /harga_modal wajib/)
+const link = (await ok('ocn_tautan_penawaran', { id: rab.id })).tautan
+assert.equal((await fetch(link.replace('/q/', '/api/public/quotes/'))).status, 200)
+assert.match((await call('ocn_detail_rab', { id: 999999 })).text, /RAB tidak ditemukan/)
+
+const item = (await ok('ocn_cari_katalog', { cari: 'ka', limit: 1 })).data[0]
+if (item) {
+  const fromCatalog = await ok('ocn_buat_rab', { tanggal: today, pelanggan: 'Smoke', judul: 'Smoke katalog', tipe: 'install', lot_perlengkapan: 0, baris: [{ katalog_id: item.katalog_id, qty: 2 }] })
+  assert.equal(fromCatalog.totalCost, item.harga_modal * 2)
+  assert.equal(fromCatalog.totalSale, item.harga_jual_saran * 2)
+}
+const waiting = (await ok('ocn_cari_proyek', { status: 'waiting', limit: 1 })).data[0]
+if (waiting) assert.equal((await ok('ocn_jadwalkan_proyek', { id: waiting.id, tanggal: today })).plannedStartDate, today)
+
+const supply = (await ok('ocn_cek_stok', { jenis: 'perlengkapan', limit: 1 })).data[0]
+if (supply) {
+  const moved = await ok('ocn_ubah_stok_perlengkapan', { id: supply.id, perubahan: 3 })
+  assert.equal(moved.stockQuantity, supply.stockQuantity + 3)
+  await ok('ocn_ubah_stok_perlengkapan', { id: supply.id, perubahan: -3 })
+}
+const sale = (await ok('ocn_cari_penjualan', { limit: 1 })).data[0]
+if (sale) {
+  const paid = await ok('ocn_ubah_pembayaran_penjualan', { id: sale.id, lunas: true, tanggal_bayar: today, metode: 'transfer' })
+  assert.equal(paid.paymentStatus, 'paid')
+  assert.equal((await ok('ocn_ubah_pembayaran_penjualan', { id: sale.id, lunas: false })).paymentStatus, 'unpaid')
+}
+
+// Putuskan sambungan dari Pengaturan
+const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) })
+const cookie = login.headers.get('set-cookie').split(';')[0]
+const { connections } = await fetch(`${base}/api/mcp/connections`, { headers: { cookie } }).then(json)
+const mine = connections.filter((c) => c.clientName === 'Smoke <b>')
+assert.ok(mine.length >= 2)
+for (const c of mine) await fetch(`${base}/api/mcp/connections/${c.id}`, { method: 'DELETE', headers: { cookie } })
+await assert.rejects(writer.mcp.listTools({}, { cacheMode: 'reload' }))
+const logs = await fetch(`${base}/api/audit-logs`, { headers: { cookie } }).then(json)
+assert.ok(logs.some((l) => l.summary.endsWith('via Claude') && l.username === username))
+console.log(`Smoke MCP lulus (${readTools.length} tool baca)`)

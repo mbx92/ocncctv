@@ -1568,3 +1568,39 @@ export const subscriptionInvoiceLines = pgTable(
     subPeriodIdx: pgIndex('subscription_invoice_lines_sub_period_idx').on(t.subscriptionId, t.periodIndex)
   })
 )
+
+// Sambungan Claude (MCP). Satu baris = satu izin yang diberikan user lewat halaman
+// /oauth/authorize. Kode & token hanya disimpan sebagai hash SHA-256.
+export const mcpGrants = pgTable(
+  'mcp_grants',
+  {
+    id: serial('id').primaryKey(),
+    userId: integer('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    clientName: text('client_name').notNull(),
+    clientHash: text('client_hash').notNull(),
+    canWrite: boolean('can_write').notNull().default(false),
+    // Terisi hanya di antara persetujuan dan penukaran kode.
+    codeHash: text('code_hash'),
+    codeChallenge: text('code_challenge'),
+    redirectUri: text('redirect_uri'),
+    codeExpiresAt: timestamp('code_expires_at', { withTimezone: true }),
+    accessHash: text('access_hash'),
+    accessExpiresAt: timestamp('access_expires_at', { withTimezone: true }),
+    refreshHash: text('refresh_hash'),
+    // Refresh token sebelumnya: dipakai ulang = kemungkinan bocor, izin dicabut.
+    previousRefreshHash: text('previous_refresh_hash'),
+    refreshedAt: timestamp('refreshed_at', { withTimezone: true }),
+    refreshExpiresAt: timestamp('refresh_expires_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    userIdx: pgIndex('mcp_grants_user_id_idx').on(t.userId),
+    codeUniq: uniqueIndex('mcp_grants_code_hash_uidx').on(t.codeHash),
+    accessUniq: uniqueIndex('mcp_grants_access_hash_uidx').on(t.accessHash),
+    refreshUniq: uniqueIndex('mcp_grants_refresh_hash_uidx').on(t.refreshHash),
+    previousRefreshIdx: pgIndex('mcp_grants_previous_refresh_hash_idx').on(t.previousRefreshHash)
+  })
+)
