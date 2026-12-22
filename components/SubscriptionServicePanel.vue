@@ -1,20 +1,22 @@
 <script setup>
-import { LinkIcon, XMarkIcon, ArrowTopRightOnSquareIcon, LockClosedIcon, LockOpenIcon, ChatBubbleLeftRightIcon, ArrowPathIcon, Cog6ToothIcon } from '@heroicons/vue/24/outline'
-import { BLOCK_MODES, SERVICE_STATUSES, TEMP_ACTIVE_DAYS, waNumber } from '~/utils/serviceBlock.js'
+import { LinkIcon, XMarkIcon, ArrowTopRightOnSquareIcon, LockClosedIcon, ExclamationTriangleIcon, ShieldCheckIcon, CheckCircleIcon, DocumentTextIcon, PlayIcon, PauseIcon, ArrowPathIcon, Cog6ToothIcon } from '@heroicons/vue/24/outline'
+import { BLOCK_MODES, SERVICE_STATUSES, TEMP_ACTIVE_DAYS, billingSteps } from '~/utils/serviceBlock.js'
 
-// Detail langganan → Server & blokir (Coolify). Muncul setelah Coolify diatur di Pengaturan.
-const props = defineProps({ subscription: { type: Object, required: true } })
-const emit = defineEmits(['changed'])
+// Detail langganan → tab Server & blokir. Status layanan dimuat halaman induk karena dipakai juga di judul & kartu.
+const props = defineProps({
+  subscription: { type: Object, required: true },
+  sv: { type: Object, required: true },
+  loading: { type: Boolean, default: false }
+})
+// changed: muat ulang semua; reload: status layanan saja; pay / open-invoice: untuk invoice terlama.
+const emit = defineEmits(['changed', 'reload', 'pay', 'open-invoice'])
 const base = computed(() => `/api/subscriptions/${props.subscription.id}/service`)
-const { data: sv, refresh, status: loading } = await useFetch(base, { query: { live: 1 }, server: false, lazy: true })
-// Status tagihan berubah (mis. tarif, jeda) → muat ulang.
-watch(() => props.subscription, () => refresh())
 
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const busy = ref(false)
 const errorText = (e) => e.data?.data?.message || e.data?.statusMessage || 'Gagal'
-const running = computed(() => (sv.value?.apps || []).some((a) => !a.suspendedMode))
-const suspended = computed(() => (sv.value?.apps || []).some((a) => a.suspendedMode))
+const running = computed(() => props.sv.apps.some((a) => !a.suspendedMode))
+const suspended = computed(() => props.sv.apps.some((a) => a.suspendedMode))
 
 async function act(fn, done) {
   busy.value = true
@@ -27,7 +29,6 @@ async function act(fn, done) {
     return false
   } finally {
     busy.value = false
-    await refresh()
     emit('changed')
   }
 }
@@ -55,11 +56,11 @@ async function unlink(app) {
 
 // ---------- Tindakan manual ----------
 async function suspendNow() {
-  const names = sv.value.apps.filter((a) => !a.suspendedMode).map((a) => a.name).join(', ')
+  const names = props.sv.apps.filter((a) => !a.suspendedMode).map((a) => a.name).join(', ')
   if (!(await useConfirm().confirm(`Tangguhkan ${names} sekarang? Klien langsung tidak bisa memakainya. Penangguhan manual tidak dibuka otomatis walau invoice sudah lunas.`, { title: 'Tangguhkan sekarang', confirmText: 'Ya, tangguhkan', variant: 'danger' }))) return
   await act(() => $fetch(`${base.value}/suspend`, { method: 'POST' }), 'Layanan ditangguhkan')
 }
-const temporary = computed(() => !!sv.value?.invoice && sv.value.lateDays >= sv.value.config.warnDays)
+const temporary = computed(() => !!props.sv.invoice && props.sv.lateDays >= props.sv.config.warnDays)
 async function resumeNow() {
   const msg = temporary.value ? `Aktifkan layanan sekarang? Masih ada tagihan belum lunas, jadi layanan tidak diblokir selama ${TEMP_ACTIVE_DAYS} hari ke depan saja.` : 'Aktifkan layanan sekarang?'
   if (!(await useConfirm().confirm(msg, { title: 'Aktifkan layanan', confirmText: 'Ya, aktifkan', variant: 'primary' }))) return
@@ -68,16 +69,35 @@ async function resumeNow() {
 
 // ---------- Pengaturan ----------
 const config = ref(null)
-function openConfig() {
-  const c = sv.value.config
-  config.value = { enabled: c.enabled, warnDays: c.warnDays, suspendDays: c.suspendDays, mode: c.mode, exemptUntil: c.exemptUntil || '', graceNotice: c.graceNotice }
+function currentConfig() {
+  const c = props.sv.config
+  return { enabled: c.enabled, warnDays: c.warnDays, suspendDays: c.suspendDays, mode: c.mode, exemptUntil: c.exemptUntil || '', graceNotice: c.graceNotice }
 }
+const putConfig = (body, done) => act(() => $fetch(base.value, { method: 'PUT', body }), done)
 async function saveConfig() {
-  if (await act(() => $fetch(base.value, { method: 'PUT', body: config.value }), 'Pengaturan blokir disimpan')) config.value = null
+  if (await putConfig(config.value, 'Pengaturan blokir disimpan')) config.value = null
+}
+async function toggleEnabled(enabled) {
+  const s = props.sv
+  if (enabled && s.lateDays >= s.config.warnDays && !(await useConfirm().confirm(`${s.invoice.number} sudah telat ${s.lateDays} hari, jadi peringatan langsung berjalan${s.dryRun ? '' : ' dan layanan bisa ditangguhkan paling cepat besok'}. Nyalakan blokir otomatis?`, { title: 'Nyalakan blokir otomatis', confirmText: 'Ya, nyalakan', variant: 'warning' }))) return
+  await putConfig({ ...currentConfig(), enabled }, enabled ? 'Blokir otomatis menyala' : 'Blokir otomatis dimatikan')
+}
+
+// Jangan blokir sampai…: menyalakan sakelar menampilkan pilihan tanggal, tersimpan setelah tanggal dipilih.
+const exempt = computed(() => (props.sv.config.exemptUntil >= props.sv.today ? props.sv.config.exemptUntil : ''))
+const pickExempt = ref(false)
+async function toggleExempt(on) {
+  if (on) { pickExempt.value = true; return }
+  pickExempt.value = false
+  if (exempt.value) await putConfig({ ...currentConfig(), exemptUntil: '' }, 'Pengecualian dihapus')
+}
+async function saveExempt(date) {
+  if (!date || date === exempt.value) return
+  if (await putConfig({ ...currentConfig(), exemptUntil: date }, `Tidak diblokir sampai ${formatDate(date)}`)) pickExempt.value = false
 }
 
 // ---------- Tampilan ----------
-const usesTraefik = computed(() => sv.value?.config.mode === 'traefik')
+const usesTraefik = computed(() => props.sv.config.mode === 'traefik')
 const pending = (a) => a.routeChangedAt && !a.routeAppliedAt && a.server
 function appBadge(a) {
   if (pending(a)) return { label: 'Menunggu server', badge: 'bg-amber-50 text-amber-700' }
@@ -91,144 +111,235 @@ function appNote(a) {
 // Perubahan rute berlaku dalam beberapa detik: cek ulang sebentar.
 let polls = 0
 let timer = null
-watch(sv, (v) => {
+watch(() => props.sv, (v) => {
   clearTimeout(timer)
-  if (v?.apps.some(pending) && polls < 10) { polls += 1; timer = setTimeout(refresh, 3000) }
-  else if (!v?.apps.some(pending)) polls = 0
-})
+  if (!v.apps.some(pending)) polls = 0
+  else if (polls < 10) { polls += 1; timer = setTimeout(() => emit('reload'), 3000) }
+}, { immediate: true })
 onBeforeUnmount(() => clearTimeout(timer))
-const timeline = computed(() => {
-  const s = sv.value
-  if (!s?.invoice) return []
-  return [
-    { label: 'Jatuh tempo', date: s.invoice.dueDate },
-    { label: 'Peringatan', date: s.warnOn },
-    { label: suspended.value ? 'Ditangguhkan' : 'Tangguhkan', date: suspended.value ? s.suspendedOn : s.suspendOn }
-  ].filter((t) => t.date).map((t) => ({ ...t, past: t.date <= s.today }))
+
+const steps = computed(() => billingSteps(props.sv, {
+  nextDueDate: props.subscription.nextDueDate,
+  warnedOn: props.subscription.warnedInvoiceId === props.sv.invoice?.id ? props.subscription.warnedOn : null
+}))
+const flowNote = computed(() => {
+  const c = props.sv.config
+  const rule = c.enabled ? `Masa tenggat langganan ini: peringatan H+${c.warnDays}, ditangguhkan H+${c.suspendDays}.` : 'Blokir otomatis dimatikan untuk langganan ini.'
+  return exempt.value ? `${rule} Dikecualikan sampai ${formatDate(exempt.value)}.` : rule
 })
-const waLink = computed(() => {
-  const s = sv.value
-  const phone = waNumber(props.subscription.customerContact)
-  if (!phone || !s?.invoice) return null
-  const consequence = suspended.value
-    ? 'Layanan sementara ditangguhkan dan akan aktif kembali setelah pembayaran kami terima.'
-    : s.suspendOn && !s.dryRun ? `Bila belum dibayar, layanan akan ditangguhkan sementara pada ${formatDate(s.suspendOn)}.` : 'Mohon segera diselesaikan.'
-  const text = `Halo ${props.subscription.customerName}, invoice ${s.invoice.number} untuk ${props.subscription.name} sudah melewati jatuh tempo ${formatDate(s.invoice.dueDate)}. ${consequence} Terima kasih.`
-  return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`
+// Invoice yang masih menahan layanan; semuanya harus lunas sebelum terbuka lagi.
+const overdueInvoices = computed(() => new Set(props.subscription.periods.filter((p) => p.invoiceStatus === 'unpaid' && p.dueDate < props.sv.today).map((p) => p.invoiceId)).size)
+const domainCount = computed(() => props.sv.apps.filter((a) => a.suspendedMode === 'traefik').reduce((n, a) => n + (a.domains?.length || 1), 0))
+const suspendedHow = computed(() => {
+  if (domainCount.value) return `Traefik membelokkan ${domainCount.value} domain ke halaman pemberitahuan, aplikasinya tetap berjalan.`
+  return props.sv.apps.some((a) => a.suspendedMode === 'stop') ? 'Aplikasinya dihentikan di Coolify.' : 'Aplikasinya diberi env SUSPENDED di Coolify.'
 })
+const reopenNote = computed(() => {
+  if (props.sv.suspendedBy === 'manual') return 'Ditangguhkan manual, jadi hanya terbuka lewat tombol Aktifkan.'
+  if (!props.sv.autoResume) return 'Aktif lagi otomatis dimatikan di Pengaturan, jadi buka lewat tombol Aktifkan.'
+  return `Terbuka lagi otomatis setelah ${overdueInvoices.value > 1 ? `${overdueInvoices.value} invoice yang telat lunas` : 'invoice ditandai lunas'}.`
+})
+const banner = computed(() => ({
+  suspended: { box: 'bg-red-100 text-red-800', icon: LockClosedIcon },
+  warning: { box: 'bg-amber-100 text-amber-900', icon: ExclamationTriangleIcon },
+  exempt: { box: 'bg-violet-100 text-violet-900', icon: ShieldCheckIcon }
+}[props.sv.key]))
+
+const servers = computed(() => [...new Map(props.sv.apps.filter((a) => a.server).map((a) => [a.server.id, a.server])).values()])
+function ago(sec) {
+  if (sec == null) return 'belum pernah mengambil daftar'
+  const t = sec < 90 ? `${sec} detik` : sec < 5400 ? `${Math.round(sec / 60)} menit` : `${Math.round(sec / 3600)} jam`
+  return `terakhir mengambil daftar ${t} lalu`
+}
+const LEGEND = computed(() => [
+  ['active', 'Tidak ada invoice lewat tenggat'],
+  ['warning', `Lewat H+${props.sv.config.warnDays}, ditangguhkan di H+${props.sv.config.suspendDays}`],
+  ['suspended', props.sv.config.mode === 'traefik' ? 'Domain dibelokkan oleh Traefik' : 'Aplikasi tidak bisa dipakai klien'],
+  ['exempt', 'Blokir dilewati sampai tanggal tertentu']
+])
+
 const LOG = {
-  warn: { label: 'Peringatan', badge: 'bg-amber-50 text-amber-700' },
-  suspend: { label: 'Ditangguhkan', badge: 'bg-red-50 text-red-700' },
-  resume: { label: 'Aktif lagi', badge: 'bg-emerald-50 text-emerald-700' },
-  simulate: { label: 'Simulasi', badge: 'bg-ink-100 text-ink-600' },
-  error: { label: 'Gagal', badge: 'bg-red-50 text-red-700' }
+  warn: { label: 'Peringatan', dot: 'bg-amber-500' },
+  suspend: { label: 'Ditangguhkan', dot: 'bg-red-600' },
+  resume: { label: 'Aktif lagi', dot: 'bg-emerald-600' },
+  simulate: { label: 'Simulasi', dot: 'bg-ink-400' },
+  error: { label: 'Gagal', dot: 'bg-red-600' }
 }
 function logTime(v) {
   const d = new Date(v)
-  return `${formatDate(todayOf(d))} ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`
+  return `${formatDate(todayOf(d))}, ${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`
 }
 const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 </script>
 
 <template>
-  <div v-if="sv && (sv.configured || sv.apps.length)" id="server" class="panel">
-    <div class="panel-header flex-wrap gap-2">
-      <span class="flex items-center gap-2">
-        <span class="panel-title">Server & blokir</span>
-        <span class="badge" :class="SERVICE_STATUSES[sv.key].badge">{{ SERVICE_STATUSES[sv.key].label }}</span>
-        <span v-if="sv.dryRun && sv.apps.length" class="badge bg-ink-100 text-ink-600">Mode uji</span>
-      </span>
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class="btn-action" title="Muat ulang status" :disabled="loading === 'pending'" @click="refresh()"><ArrowPathIcon class="w-4 h-4" :class="loading === 'pending' ? 'animate-spin' : ''" /></button>
-        <template v-if="isAdmin">
-          <button v-if="sv.apps.length" type="button" class="btn-secondary" @click="openConfig"><Cog6ToothIcon class="w-4 h-4" />Atur blokir</button>
-          <button type="button" class="btn-secondary" :disabled="busy" @click="openPicker"><LinkIcon class="w-4 h-4" />Hubungkan aplikasi</button>
-        </template>
-      </div>
-    </div>
-
-    <p v-if="!sv.apps.length" class="p-4 text-sm text-ink-500">Belum ada aplikasi terhubung. Hubungkan aplikasi klien di Coolify agar bisa ditangguhkan otomatis saat tagihan melewati tenggat.</p>
-
-    <div v-else class="p-4 space-y-4">
-      <div v-if="sv.key === 'suspended' || sv.key === 'warning' || sv.key === 'exempt'" class="rounded-lg border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm" :class="{ suspended: 'border-red-200 bg-red-50 text-red-800', warning: 'border-amber-200 bg-amber-50 text-amber-900', exempt: 'border-violet-200 bg-violet-50 text-violet-800' }[sv.key]">
+  <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22.5rem] items-start">
+    <div class="space-y-5 min-w-0">
+      <div v-if="banner" class="rounded-lg px-4 py-3.5 flex gap-3" :class="banner.box">
+        <component :is="banner.icon" class="w-5 h-5 shrink-0 mt-0.5" />
         <div class="min-w-0 flex-1">
           <template v-if="sv.key === 'suspended'">
-            <b>{{ sv.partial ? 'Sebagian aplikasi ditangguhkan' : 'Layanan ditangguhkan' }}</b> sejak {{ formatDate(sv.suspendedOn) }}{{ sv.suspendedBy === 'manual' ? ' (manual)' : '' }}.
-            <template v-if="sv.suspendedBy === 'manual'">Buka lagi dengan tombol Aktifkan.</template>
-            <template v-else-if="sv.autoResume">Aktif lagi otomatis setelah tagihan lewat tenggat dilunasi.</template>
-            <template v-else>Aktif lagi otomatis dimatikan, buka secara manual.</template>
+            <div class="font-semibold">{{ sv.partial ? 'Sebagian aplikasi ditangguhkan' : 'Layanan ditangguhkan' }} sejak {{ subscription.suspendedAt ? logTime(subscription.suspendedAt) : formatDate(sv.suspendedOn) }}</div>
+            <p class="text-sm mt-0.5 text-ink-700">
+              <template v-if="sv.invoice && sv.lateDays">Invoice {{ sv.invoice.number }} ({{ formatIDR(sv.invoice.total) }}) lewat {{ sv.lateDays }} hari dari jatuh tempo {{ formatDate(sv.invoice.dueDate) }}. </template>
+              {{ suspendedHow }} {{ reopenNote }}
+            </p>
           </template>
           <template v-else-if="sv.key === 'warning'">
-            <b>{{ sv.invoice.number }} telat {{ sv.lateDays }} hari.</b>
-            <template v-if="sv.suspendOn">{{ sv.dryRun ? ' Mode uji aktif, jadi aplikasi tidak akan benar-benar ditangguhkan.' : ` Ditangguhkan otomatis ${formatDate(sv.suspendOn)}.` }}</template>
-            <template v-if="sv.graceShown"> Pengunjung situs melihat halaman masa tenggang sekali sehari.</template>
+            <div class="font-semibold">{{ sv.invoice.number }} telat {{ sv.lateDays }} hari</div>
+            <p class="text-sm mt-0.5 text-ink-700">
+              {{ formatIDR(sv.invoice.total) }}, jatuh tempo {{ formatDate(sv.invoice.dueDate) }}.
+              <template v-if="sv.dryRun">Mode uji menyala, jadi aplikasi tidak akan benar-benar ditangguhkan.</template>
+              <template v-else-if="sv.suspendOn">Ditangguhkan otomatis {{ formatDate(sv.suspendOn) }} kalau belum lunas.</template>
+              <template v-if="sv.graceShown"> Pengunjung situs melihat halaman masa tenggang sekali sehari.</template>
+            </p>
           </template>
-          <template v-else>Dikecualikan dari blokir sampai <b>{{ formatDate(sv.config.exemptUntil) }}</b>.</template>
-        </div>
-        <div v-if="sv.invoice && sv.lateDays" class="flex flex-wrap gap-2">
-          <a v-if="waLink" :href="waLink" target="_blank" rel="noopener" class="btn-secondary"><ChatBubbleLeftRightIcon class="w-4 h-4" />Kirim WA ke klien</a>
-          <NuxtLink to="/subscriptions?tab=tagihan" class="btn-secondary">Catat pembayaran</NuxtLink>
+          <template v-else>
+            <div class="font-semibold">Tidak diblokir sampai {{ formatDate(sv.config.exemptUntil) }}</div>
+            <p class="text-sm mt-0.5 text-ink-700">{{ sv.invoice && sv.lateDays ? `${sv.invoice.number} telat ${sv.lateDays} hari. Setelah tanggal itu sistem mengecek lagi.` : 'Setelah tanggal itu blokir otomatis berlaku lagi.' }}</p>
+          </template>
+          <div v-if="sv.invoice && sv.lateDays" class="flex flex-wrap gap-2 mt-3">
+            <button type="button" class="btn-primary" @click="emit('pay')"><CheckCircleIcon class="w-4 h-4" />Tandai invoice lunas</button>
+            <button type="button" class="btn-secondary" @click="emit('open-invoice')"><DocumentTextIcon class="w-4 h-4" />Buka invoice</button>
+          </div>
         </div>
       </div>
 
-      <ol v-if="timeline.length" class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-        <li v-for="t in timeline" :key="t.label" class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full shrink-0" :class="t.past ? 'bg-red-500' : 'bg-ink-300'" />
-          <span class="text-ink-500">{{ t.label }}</span><span class="font-medium">{{ formatDate(t.date) }}</span>
-        </li>
-      </ol>
-
-      <div class="overflow-x-auto">
-        <table class="table-std">
-          <thead><tr><th>Aplikasi di Coolify</th><th>Server</th><th>Domain</th><th>Status</th><th class="text-right">Aksi</th></tr></thead>
-          <tbody>
-            <tr v-for="a in sv.apps" :key="a.id">
-              <td><div class="font-medium">{{ a.name }}</div><div class="text-xs text-ink-500 font-mono">{{ a.uuid }}</div></td>
-              <td class="text-sm">
-                <template v-if="a.server">{{ a.server.name }}<div v-if="a.server.status !== 'ok'" class="text-[11px] text-red-600">{{ a.server.status === 'down' ? 'Traefik terputus' : 'Belum tersambung' }}</div></template>
-                <span v-else class="text-xs text-ink-400">{{ usesTraefik ? 'belum dipasang' : '—' }}</span>
-              </td>
-              <td class="text-sm">
-                <div v-for="d in (a.domains?.length ? a.domains : [a.domain || '—'])" :key="d">{{ d.replace(/^https?:\/\//, '') }}</div>
-              </td>
-              <td>
-                <span class="badge" :class="appBadge(a).badge">{{ appBadge(a).label }}</span>
-                <div class="text-[11px] mt-0.5" :class="appNote(a).bad ? 'text-red-600' : 'text-ink-500'">{{ appNote(a).text }}</div>
-              </td>
-              <td>
-                <div class="btn-actions justify-end">
-                  <a v-if="a.domain" :href="a.domains?.[0] || `https://${a.domain}`" target="_blank" rel="noopener" class="btn-action" title="Buka aplikasi"><ArrowTopRightOnSquareIcon class="w-4 h-4" /></a>
-                  <button v-if="isAdmin && !a.suspendedMode" type="button" class="btn-action-danger" title="Lepas dari langganan" :disabled="busy" @click="unlink(a)"><XMarkIcon class="w-4 h-4" /></button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div v-if="sv.apps.length && steps.length" class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Alur tagihan · {{ sv.invoice ? sv.invoice.number : 'periode berikutnya' }}</span>
+          <span class="text-xs text-ink-500 whitespace-nowrap">Hari ini: {{ formatDate(sv.today) }}</span>
+        </div>
+        <div class="px-4 py-5">
+          <ol class="flex flex-col sm:flex-row">
+            <li v-for="(t, i) in steps" :key="t.mark" class="relative flex sm:flex-1 sm:flex-col sm:items-center gap-3 sm:gap-1 pb-4 last:pb-0 sm:pb-0 sm:text-center">
+              <span
+                v-if="i"
+                class="absolute left-[17px] -top-4 h-4 w-0.5 sm:left-auto sm:top-[17px] sm:h-0.5 sm:right-1/2 sm:w-full"
+                :class="t.tone === 'todo' ? 'bg-ink-200' : 'bg-accent-500'"
+                aria-hidden="true"
+              />
+              <span
+                class="relative z-[1] w-9 h-9 shrink-0 rounded-full grid place-items-center text-[10px] font-bold"
+                :class="{ done: 'bg-accent-500 text-white', bad: 'bg-red-700 text-white', todo: 'bg-white border border-ink-300 text-ink-600' }[t.tone]"
+              >{{ t.mark }}</span>
+              <span class="min-w-0 sm:px-1">
+                <span class="block text-sm font-semibold" :class="t.tone === 'bad' ? 'text-red-700' : 'text-ink-800'">{{ t.label }}</span>
+                <span class="block text-xs text-ink-500">{{ [t.date && formatDate(t.date), t.note].filter(Boolean).join(' · ') }}</span>
+              </span>
+            </li>
+          </ol>
+          <p class="text-xs text-ink-500 mt-4">{{ flowNote }}</p>
+        </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="text-xs text-ink-500">
-          <template v-if="sv.config.enabled">Peringatan H+{{ sv.config.warnDays }}, tangguhkan H+{{ sv.config.suspendDays }} · {{ BLOCK_MODES[sv.config.mode].label }}{{ sv.config.graceNotice ? ' · Halaman masa tenggang menyala' : '' }}</template>
-          <template v-else>Blokir otomatis dimatikan untuk langganan ini</template>
+      <div class="panel">
+        <div class="panel-header">
+          <span class="flex items-center gap-2">
+            <span class="panel-title">Aplikasi & domain</span>
+            <span v-if="sv.dryRun && sv.apps.length" class="badge bg-ink-100 text-ink-600">Mode uji</span>
+          </span>
+          <span class="flex items-center gap-3">
+            <button v-if="sv.apps.length" type="button" class="btn-action" title="Muat ulang status" aria-label="Muat ulang status" :disabled="loading" @click="emit('reload')"><ArrowPathIcon class="w-4 h-4" :class="loading ? 'animate-spin' : ''" /></button>
+            <button v-if="isAdmin" type="button" class="text-xs font-semibold text-accent-700 hover:underline disabled:opacity-50" :disabled="busy" @click="openPicker">+ Hubungkan aplikasi</button>
+          </span>
+        </div>
+        <p v-if="!sv.apps.length" class="p-4 text-sm text-ink-500">Belum ada aplikasi terhubung. Hubungkan aplikasi klien di Coolify agar bisa ditangguhkan otomatis saat tagihan melewati tenggat.</p>
+        <div v-else class="overflow-x-auto">
+          <table class="table-std">
+            <thead><tr><th>Aplikasi</th><th>Server</th><th>Domain</th><th>Status</th><th class="text-right">Aksi</th></tr></thead>
+            <tbody>
+              <tr v-for="a in sv.apps" :key="a.id">
+                <td class="font-medium" :title="a.uuid">{{ a.name }}</td>
+                <td class="text-sm">
+                  <template v-if="a.server">{{ a.server.name }}<div v-if="a.server.status !== 'ok'" class="text-[11px] text-red-600">{{ a.server.status === 'down' ? 'Traefik terputus' : 'Belum tersambung' }}</div></template>
+                  <span v-else class="text-xs text-ink-400">{{ usesTraefik ? 'belum dipasang' : '—' }}</span>
+                </td>
+                <td class="text-sm">
+                  <div v-for="d in (a.domains?.length ? a.domains : [a.domain || '—'])" :key="d">{{ d.replace(/^https?:\/\//, '') }}</div>
+                </td>
+                <td>
+                  <span class="badge" :class="appBadge(a).badge">{{ appBadge(a).label }}</span>
+                  <div class="text-[11px] mt-0.5" :class="appNote(a).bad ? 'text-red-600' : 'text-ink-500'">{{ appNote(a).text }}</div>
+                </td>
+                <td>
+                  <div class="btn-actions justify-end">
+                    <a v-if="a.domain" :href="a.domains?.[0] || `https://${a.domain}`" target="_blank" rel="noopener" class="btn-action">Buka<ArrowTopRightOnSquareIcon class="w-4 h-4" /></a>
+                    <button v-if="isAdmin && !a.suspendedMode" type="button" class="btn-action-danger" title="Lepas dari langganan" :disabled="busy" @click="unlink(a)"><XMarkIcon class="w-4 h-4" /></button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="servers.length" class="px-4 py-2.5 text-xs text-ink-500 bg-ink-50 border-t border-ink-200 rounded-b-lg">
+          <template v-for="s in servers" :key="s.id">Traefik di {{ s.name }} {{ ago(s.secondsAgo) }}. </template>
         </p>
-        <div v-if="isAdmin" class="flex flex-wrap gap-2">
-          <button v-if="suspended" type="button" class="btn-primary" :disabled="busy" @click="resumeNow"><LockOpenIcon class="w-4 h-4" />{{ temporary ? `Aktifkan sementara (${TEMP_ACTIVE_DAYS} hari)` : 'Aktifkan' }}</button>
-          <button v-if="running" type="button" class="btn-secondary text-red-700" :disabled="busy" @click="suspendNow"><LockClosedIcon class="w-4 h-4" />Tangguhkan sekarang</button>
-        </div>
       </div>
 
-      <div v-if="sv.logs.length" class="border-t border-ink-100 pt-3">
-        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wide mb-2">Log blokir</div>
-        <ul class="space-y-2 text-sm max-h-64 overflow-y-auto">
-          <li v-for="l in sv.logs" :key="l.id" class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span class="text-xs text-ink-500 font-mono whitespace-nowrap">{{ logTime(l.createdAt) }}</span>
-            <span class="badge" :class="LOG[l.action]?.badge">{{ LOG[l.action]?.label || l.action }}</span>
-            <span class="min-w-0 break-words">{{ l.detail }}</span>
-            <span class="text-xs text-ink-400">oleh {{ l.actor }}<template v-if="l.appliedSeconds != null"> · diambil server dalam {{ l.appliedSeconds }} detik</template></span>
-          </li>
-        </ul>
+      <div v-if="sv.logs.length" class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Log blokir</span>
+          <NuxtLink v-if="isAdmin" to="/settings?tab=audit" class="text-xs font-semibold text-accent-700 hover:underline">Lihat di Log aktivitas</NuxtLink>
+        </div>
+        <div class="overflow-auto max-h-96">
+          <table class="table-std">
+            <thead><tr><th>Waktu</th><th>Kejadian</th><th>Oleh</th><th>Berlaku dalam</th></tr></thead>
+            <tbody>
+              <tr v-for="l in sv.logs" :key="l.id">
+                <td class="text-xs font-mono whitespace-nowrap">{{ logTime(l.createdAt) }}</td>
+                <td class="text-sm min-w-[16rem]">
+                  <span class="flex gap-2"><span class="w-2 h-2 rounded-full shrink-0 mt-1.5" :class="LOG[l.action]?.dot || 'bg-ink-400'" /><span class="min-w-0 break-words"><b class="font-medium">{{ LOG[l.action]?.label || l.action }}</b> · {{ l.detail }}</span></span>
+                </td>
+                <td class="text-sm text-ink-600">{{ l.actor }}</td>
+                <td class="text-xs font-mono whitespace-nowrap" :class="l.appliedSeconds != null ? 'text-emerald-700' : 'text-ink-400'">{{ l.appliedSeconds != null ? `${l.appliedSeconds} detik` : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
+
+    <aside v-if="sv.apps.length" class="space-y-5 min-w-0 md:grid md:grid-cols-2 md:gap-5 md:space-y-0 xl:block xl:space-y-5">
+      <div class="panel">
+        <div class="panel-header">
+          <span class="panel-title">Pengaturan blokir</span>
+          <span class="badge" :class="sv.config.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-ink-100 text-ink-500'">{{ sv.config.enabled ? 'Aktif' : 'Mati' }}</span>
+        </div>
+        <div class="p-4 space-y-4">
+          <AppSwitch :model-value="sv.config.enabled" :disabled="!isAdmin || busy" label="Blokir otomatis" :hint="usesTraefik ? 'Belokkan domain ke halaman pemberitahuan saat invoice lewat masa tenggat.' : 'Tangguhkan aplikasi saat invoice lewat masa tenggat.'" @update:model-value="toggleEnabled" />
+          <dl class="space-y-3 text-sm">
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Peringatan</dt><dd class="text-right">H+{{ sv.config.warnDays }} setelah jatuh tempo</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Tangguhkan</dt><dd class="text-right">H+{{ sv.config.suspendDays }} setelah jatuh tempo</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Cara</dt><dd class="text-right">{{ BLOCK_MODES[sv.config.mode].label }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Aktif lagi</dt><dd class="text-right">{{ sv.autoResume ? 'Otomatis saat lunas' : 'Manual' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Halaman masa tenggang</dt><dd class="text-right">{{ sv.config.graceNotice ? 'Menyala' : 'Mati' }}</dd></div>
+          </dl>
+          <div class="rounded-lg bg-ink-50 p-3 space-y-3">
+            <AppSwitch :model-value="!!exempt || pickExempt" :disabled="!isAdmin || busy" label="Jangan blokir sampai…" :hint="exempt ? `Dikecualikan sampai ${formatDate(exempt)}.` : 'Untuk klien yang sudah janji bayar.'" @update:model-value="toggleExempt" />
+            <DateInput v-if="pickExempt" :min="sv.today" :model-value="exempt" @update:model-value="saveExempt" />
+          </div>
+          <button v-if="isAdmin" type="button" class="btn-secondary" @click="config = currentConfig()"><Cog6ToothIcon class="w-4 h-4" />Ubah pengaturan</button>
+        </div>
+      </div>
+
+      <div v-if="isAdmin" class="panel">
+        <div class="panel-header"><span class="panel-title">Tindakan manual</span></div>
+        <div class="p-4 space-y-2.5">
+          <div class="flex items-center gap-2 text-sm text-ink-500">Status sekarang <span class="badge" :class="SERVICE_STATUSES[sv.key].badge">{{ SERVICE_STATUSES[sv.key].label }}</span></div>
+          <button type="button" class="btn-primary w-full" :disabled="busy || !suspended" @click="resumeNow"><PlayIcon class="w-4 h-4" />{{ temporary ? `Aktifkan sementara (${TEMP_ACTIVE_DAYS} hari)` : 'Aktifkan' }}</button>
+          <button type="button" class="btn-secondary w-full" :disabled="busy || !running" @click="suspendNow"><PauseIcon class="w-4 h-4" />Tangguhkan sekarang</button>
+          <p class="text-xs text-ink-500">Kalau invoice masih telat, Aktifkan hanya membuka layanan {{ TEMP_ACTIVE_DAYS }} hari, lalu sistem mengecek lagi. Setiap tindakan minta konfirmasi dan tercatat di log.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header"><span class="panel-title">Arti status</span></div>
+        <ul class="p-4 space-y-2.5 text-xs text-ink-600">
+          <li v-for="[key, text] in LEGEND" :key="key" class="flex items-center gap-2.5"><span class="badge shrink-0" :class="SERVICE_STATUSES[key].badge">{{ SERVICE_STATUSES[key].label }}</span>{{ text }}</li>
+        </ul>
+      </div>
+    </aside>
 
     <AppModal v-if="picker" title="Hubungkan aplikasi" @close="picker = null">
       <form class="space-y-3" @submit.prevent="linkApp">

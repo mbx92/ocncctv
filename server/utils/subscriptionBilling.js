@@ -222,6 +222,8 @@ export async function loadSubscriptionDetail(db, id) {
       invoiceId: schema.subscriptionInvoices.id,
       invoiceNumber: schema.subscriptionInvoices.number,
       invoiceStatus: schema.subscriptionInvoices.status,
+      invoiceTotal: schema.subscriptionInvoices.total,
+      receiptNumber: schema.subscriptionInvoices.receiptNumber,
       dueDate: schema.subscriptionInvoices.dueDate,
       paidAt: schema.subscriptionInvoices.paidAt
     })
@@ -230,7 +232,7 @@ export async function loadSubscriptionDetail(db, id) {
       .where(eq(schema.subscriptionInvoiceLines.subscriptionId, id))
       .orderBy(desc(schema.subscriptionInvoiceLines.periodIndex), asc(schema.subscriptionInvoiceLines.sortOrder)),
     sub.projectId
-      ? db.select({ id: schema.systemProjects.id, name: schema.systemProjects.name }).from(schema.systemProjects).where(eq(schema.systemProjects.id, sub.projectId)).then((r) => r[0] || null)
+      ? db.select({ id: schema.systemProjects.id, name: schema.systemProjects.name, handoverAt: schema.systemProjects.handoverAt }).from(schema.systemProjects).where(eq(schema.systemProjects.id, sub.projectId)).then((r) => r[0] || null)
       : null
   ])
   // Satukan baris per periode.
@@ -238,7 +240,7 @@ export async function loadSubscriptionDetail(db, id) {
   for (const l of lines) {
     let p = periods.find((x) => x.periodIndex === l.periodIndex && x.invoiceId === l.invoiceId)
     if (!p) {
-      p = { periodIndex: l.periodIndex, periodStart: l.periodStart, periodEnd: l.periodEnd, invoiceId: l.invoiceId, invoiceNumber: l.invoiceNumber, invoiceStatus: l.invoiceStatus, dueDate: l.dueDate, paidAt: l.paidAt, amount: 0 }
+      p = { periodIndex: l.periodIndex, periodStart: l.periodStart, periodEnd: l.periodEnd, invoiceId: l.invoiceId, invoiceNumber: l.invoiceNumber, invoiceStatus: l.invoiceStatus, invoiceTotal: l.invoiceTotal, receiptNumber: l.receiptNumber, dueDate: l.dueDate, paidAt: l.paidAt, amount: 0 }
       periods.push(p)
     }
     p.amount += l.amount
@@ -411,7 +413,7 @@ export async function subscriptionReminderItems(db, today = localDateStr()) {
     const key = `${e.action}:${e.subscriptionId}`
     if (seen.has(key)) continue
     seen.add(key)
-    items.push({ id: `sub-service-${key}`, kind: `sub_service_${e.action}`, entityId: e.subscriptionId, tag: `sub:${e.subscriptionId}:${e.action}`, title: SERVICE_TITLES[e.action] || 'Layanan langganan', body: `${e.customerName} · ${e.detail}`, url: `/subscriptions/${e.subscriptionId}#server`, day: today, urgent: e.action !== 'resume' })
+    items.push({ id: `sub-service-${key}`, kind: `sub_service_${e.action}`, entityId: e.subscriptionId, tag: `sub:${e.subscriptionId}:${e.action}`, title: SERVICE_TITLES[e.action] || 'Layanan langganan', body: `${e.customerName} · ${e.detail}`, url: `/subscriptions/${e.subscriptionId}?tab=server`, day: today, urgent: e.action !== 'resume' })
   }
   for (const s of await listServers(db)) {
     if (s.status !== 'down') continue

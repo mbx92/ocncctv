@@ -4,7 +4,7 @@
 // - Penangguhan selalu didahului peringatan untuk invoice yang sama minimal sehari sebelumnya,
 //   jadi tagihan lama tidak langsung terblokir saat fitur baru diaktifkan.
 // - Yang ditangguhkan otomatis aktif lagi otomatis; yang ditangguhkan manual hanya dibuka manual.
-import { addDays, diffDays } from './subscriptions.js'
+import { addDays, diffDays, INVOICE_LEAD_DAYS } from './subscriptions.js'
 
 export const BLOCK_MODES = {
   traefik: { label: 'Lewat Traefik', description: 'Domain dibelokkan ke halaman pemberitahuan. Tanpa ubah kode dan tanpa restart aplikasi.' },
@@ -80,4 +80,29 @@ export function waNumber(contact) {
   if (!m) return null
   const digits = m[0].replace(/\D/g, '').replace(/^0/, '62')
   return digits.length >= 10 && digits.length <= 15 ? digits : null
+}
+
+// Lima tahap alur tagihan untuk halaman detail: terbit, jatuh tempo, peringatan, tangguhkan, lunas.
+// tone: done (sudah lewat) | bad (sedang ditangguhkan) | todo. Tanpa invoice terbuka, memakai jatuh tempo berikutnya.
+export function billingSteps(s, { nextDueDate = null, warnedOn = null } = {}) {
+  const inv = s.invoice
+  const due = inv?.dueDate || nextDueDate
+  if (!due) return []
+  const { warnDays, suspendDays, enabled } = s.config
+  const anySuspended = s.apps.some((a) => a.suspendedMode)
+  const isDue = (d) => !!inv && !!d && d <= s.today
+  const suspendOn = inv ? s.suspendOn : enabled ? addDays(due, suspendDays) : null
+  const step = (mark, label, date, note, tone) => ({ mark, label, date, note, tone })
+  const tone = (d) => (isDue(d) ? 'done' : 'todo')
+  const issue = inv?.issueDate || addDays(due, -INVOICE_LEAD_DAYS)
+  const warn = inv && warnedOn ? warnedOn : s.warnOn || addDays(due, warnDays)
+  return [
+    step(`H-${INVOICE_LEAD_DAYS}`, 'Invoice terbit', issue, '', tone(issue)),
+    step('H', 'Jatuh tempo', due, '', tone(due)),
+    step(`H+${warnDays}`, 'Peringatan', enabled ? warn : null, enabled ? '' : 'blokir otomatis mati', enabled ? tone(warn) : 'todo'),
+    anySuspended
+      ? step(`H+${suspendDays}`, 'Ditangguhkan', s.suspendedOn, s.suspendedBy === 'manual' ? 'manual' : '', 'bad')
+      : step(`H+${suspendDays}`, 'Tangguhkan', suspendOn, !suspendOn ? 'blokir otomatis mati' : s.dryRun ? 'mode uji' : '', 'todo'),
+    step('Lunas', s.autoResume && s.suspendedBy !== 'manual' ? 'Aktif lagi otomatis' : 'Aktifkan manual', null, 'saat dibayar', 'todo')
+  ]
 }

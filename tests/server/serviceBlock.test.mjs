@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { serviceState, normalizeBlockDays, waNumber } from '../../utils/serviceBlock.js'
+import { billingSteps, serviceState, normalizeBlockDays, waNumber } from '../../utils/serviceBlock.js'
 import { sealSecret, openSecret } from '../../server/utils/secretBox.js'
 import { createCoolifyClient, normalizeCoolifyUrl } from '../../server/utils/coolify.js'
 
@@ -97,4 +97,23 @@ test('klien Coolify: fallback versi lama & pemulihan env bila restart gagal', as
   const bad = fake((c) => (c.path.endsWith('/restart') ? [500, {}] : c.method === 'GET' ? [200, [{ key: 'SUSPENDED' }]] : null))
   await assert.rejects(bad.client.suspend('u1', 'env'), /500/)
   assert.equal(bad.calls.at(-1).body.value, 'false')
+})
+
+test('alur tagihan: tahap mengikuti invoice, penangguhan, dan pengaturan', () => {
+  const base = { today: '2026-12-16', autoResume: true, dryRun: false, apps: [{ suspendedMode: null }], config: { enabled: true, warnDays: 3, suspendDays: 7 } }
+  const invoice = { id: 1, dueDate: '2026-12-10', issueDate: '2026-12-03' }
+  const tones = (s) => s.map((x) => x.tone).join()
+  let s = billingSteps({ ...base, invoice, warnOn: '2026-12-13', suspendOn: '2026-12-17' })
+  assert.equal(tones(s), 'done,done,done,todo,todo')
+  assert.deepEqual(s.map((x) => x.date), ['2026-12-03', '2026-12-10', '2026-12-13', '2026-12-17', null])
+  s = billingSteps({ ...base, invoice, warnOn: '2026-12-13', apps: [{ suspendedMode: 'traefik' }], suspendedOn: '2026-12-16', suspendedBy: 'manual' })
+  assert.equal(s[3].tone, 'bad')
+  assert.equal(s[4].label, 'Aktifkan manual')
+  // Belum ada invoice: semua tahap periode berikutnya masih di depan.
+  s = billingSteps({ ...base, invoice: null }, { nextDueDate: '2027-01-10' })
+  assert.equal(tones(s), 'todo,todo,todo,todo,todo')
+  assert.equal(s[3].date, '2027-01-17')
+  s = billingSteps({ ...base, invoice, warnOn: '2026-12-13', suspendOn: null, config: { ...base.config, enabled: false } })
+  assert.equal(s[3].date, null)
+  assert.deepEqual(billingSteps({ ...base, invoice: null }), [])
 })
