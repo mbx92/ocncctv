@@ -1,3 +1,4 @@
+import { listServers } from './traefikServers.js'
 import { and, asc, desc, eq, gte, inArray, like, lte, ne, sql } from 'drizzle-orm'
 import { useDb, schema } from '../db/index.js'
 import { getSettings } from './settings.js'
@@ -411,6 +412,10 @@ export async function subscriptionReminderItems(db, today = localDateStr()) {
     if (seen.has(key)) continue
     seen.add(key)
     items.push({ id: `sub-service-${key}`, kind: `sub_service_${e.action}`, entityId: e.subscriptionId, tag: `sub:${e.subscriptionId}:${e.action}`, title: SERVICE_TITLES[e.action] || 'Layanan langganan', body: `${e.customerName} · ${e.detail}`, url: `/subscriptions/${e.subscriptionId}#server`, day: today, urgent: e.action !== 'resume' })
+  }
+  for (const s of await listServers(db)) {
+    if (s.status !== 'down') continue
+    items.push({ id: `coolify-server-${s.id}`, kind: 'coolify_server_down', entityId: s.id, tag: `coolify-server:${s.id}`, title: `Traefik di ${s.name} terputus`, body: 'Penangguhan dan pengaktifan kembali belum berlaku di server ini.', url: '/settings?tab=integrasi', day: today, urgent: true })
   }
   return items
 }

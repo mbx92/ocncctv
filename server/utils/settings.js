@@ -26,6 +26,8 @@ export function presentSettings(row) {
     coolifyTokenEnc: _coolifyTokenEnc,
     coolifyTokenHint: _coolifyTokenHint,
     coolifyBaseUrl: _coolifyBaseUrl,
+    coolifyPublicUrl: _coolifyPublicUrl,
+    coolifyNotice: _coolifyNotice,
     catalogSyncLastAt: _catalogSyncLastAt,
     catalogSyncLastSource: _catalogSyncLastSource,
     catalogSyncLastMessage: _catalogSyncLastMessage,

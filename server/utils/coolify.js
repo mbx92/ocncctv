@@ -1,4 +1,5 @@
 import { openSecret } from './secretBox.js'
+import { parseAppDomains } from '../../utils/traefikRoutes.js'
 
 // Klien kecil API Coolify v4 (Pengaturan → Integrasi).
 export const SUSPEND_ENV_KEY = 'SUSPENDED'
@@ -84,6 +85,15 @@ export function createCoolifyClient({ baseUrl, token, fetchImpl = fetch }) {
     async getApplication(uuid) {
       return presentApplication(await request('GET', app(uuid)))
     },
+    async listServers() {
+      const rows = await request('GET', '/servers')
+      return (Array.isArray(rows) ? rows : []).map((s) => ({ uuid: String(s.uuid), name: String(s.name || s.uuid) }))
+    },
+    // UUID semua aplikasi/layanan di satu server.
+    async serverResources(uuid) {
+      const rows = await request('GET', `/servers/${encodeURIComponent(uuid)}/resources`)
+      return new Set((Array.isArray(rows) ? rows : []).map((r) => String(r.uuid)))
+    },
     async suspend(uuid, mode) {
       if (mode === 'stop') return control(uuid, 'stop')
       await setEnv(uuid, SUSPEND_ENV_KEY, 'true')
@@ -105,8 +115,9 @@ export function createCoolifyClient({ baseUrl, token, fetchImpl = fetch }) {
 
 // Hanya field yang dipakai; respons asli bisa memuat rahasia aplikasi.
 export function presentApplication(a) {
-  const domain = String(a?.fqdn || '').split(',')[0].trim().replace(/^https?:\/\//, '')
-  return { uuid: String(a?.uuid || ''), name: String(a?.name || a?.uuid || ''), domain: domain || null, status: a?.status ? String(a.status) : null }
+  const domains = parseAppDomains(a)
+  const domain = (domains[0] || '').replace(/^https?:\/\//, '')
+  return { domains, uuid: String(a?.uuid || ''), name: String(a?.name || a?.uuid || ''), domain: domain || null, status: a?.status ? String(a.status) : null }
 }
 
 export function coolifyFromSettings(settings, secret) {
@@ -122,6 +133,7 @@ export function presentCoolifySettings(s) {
     suspendDays: s.coolifySuspendDays,
     mode: s.coolifyMode,
     autoResume: s.coolifyAutoResume,
-    dryRun: s.coolifyDryRun
+    dryRun: s.coolifyDryRun,
+    publicUrl: s.coolifyPublicUrl || ''
   }
 }

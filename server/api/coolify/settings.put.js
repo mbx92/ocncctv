@@ -4,6 +4,7 @@ import { requireAdmin } from '../../utils/rbac.js'
 import { logAudit } from '../../utils/audit.js'
 import { getSettings } from '../../utils/settings.js'
 import { sealSecret } from '../../utils/secretBox.js'
+import { normalizePublicUrl } from '../../utils/traefikServers.js'
 import { normalizeCoolifyUrl, presentCoolifySettings } from '../../utils/coolify.js'
 import { BLOCK_MODES, normalizeBlockDays } from '../../../utils/serviceBlock.js'
 
@@ -20,11 +21,14 @@ export default defineEventHandler(async (event) => {
   if (baseUrl && !token && current.coolifyTokenEnc && baseUrl !== current.coolifyBaseUrl) {
     throw createError({ statusCode: 400, statusMessage: 'URL berubah. Isi ulang API token.' })
   }
+  const publicUrl = normalizePublicUrl(body.publicUrl)
+  if (publicUrl === null) throw createError({ statusCode: 400, statusMessage: 'Alamat publik OCN tidak valid' })
   const patch = {
+    coolifyPublicUrl: publicUrl || null,
     coolifyBaseUrl: baseUrl || null,
     coolifyWarnDays: days.warnDays,
     coolifySuspendDays: days.suspendDays,
-    coolifyMode: BLOCK_MODES[body.mode] ? body.mode : 'env',
+    coolifyMode: BLOCK_MODES[body.mode] ? body.mode : 'traefik',
     coolifyAutoResume: body.autoResume !== false,
     coolifyDryRun: body.dryRun !== false
   }

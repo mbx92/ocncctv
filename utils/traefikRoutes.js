@@ -1,0 +1,59 @@
+// Aturan murni konfigurasi dinamis Traefik (HTTP provider); dites di tests/server/traefik.test.mjs.
+// Nama entry point http/https adalah bawaan Coolify.
+
+const PRIORITY = 1_000_000
+const NOTICE_PATH = '/api/public/suspended'
+
+// "https://a.com/api" → { scheme, host, path }; null bila tidak aman dipakai di aturan Traefik.
+export function parseDomain(value) {
+  let url
+  try { url = new URL(String(value).trim()) } catch { return null }
+  if (!['http:', 'https:'].includes(url.protocol)) return null
+  if (!/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(url.hostname)) return null
+  const path = url.pathname.replace(/\/+$/, '')
+  if (path && !/^[\w\-./~]+$/.test(path)) return null
+  return { scheme: url.protocol.slice(0, -1), host: url.hostname, path }
+}
+
+// Alamat aplikasi dari respons Coolify: fqdn (dipisah koma) atau docker_compose_domains (JSON).
+export function parseAppDomains(app) {
+  const raw = String(app?.fqdn || '').split(',')
+  let compose = app?.docker_compose_domains
+  if (typeof compose === 'string') {
+    try { compose = JSON.parse(compose) } catch { compose = null }
+  }
+  for (const v of Object.values(compose || {})) raw.push(...String(v?.domain || '').split(','))
+  const out = raw.map(parseDomain).filter(Boolean).map((d) => `${d.scheme}://${d.host}${d.path}`)
+  return [...new Set(out)]
+}
+
+// entries: [{ key, domains }] → konfigurasi untuk satu server.
+export function buildTraefikConfig({ entries = [], publicUrl, certResolver = 'letsencrypt' }) {
+  const routers = {}
+  for (const { key, domains } of entries) {
+    for (const [i, value] of (domains || []).entries()) {
+      const d = parseDomain(value)
+      if (!d) continue
+      const router = {
+        rule: `Host(\`${d.host}\`)${d.path ? ` && PathPrefix(\`${d.path}\`)` : ''}`,
+        priority: PRIORITY,
+        service: 'ocn-notice',
+        middlewares: ['ocn-notice']
+      }
+      routers[`ocn-${key}-${i}-http`] = { ...router, entryPoints: ['http'] }
+      if (d.scheme === 'https') routers[`ocn-${key}-${i}-https`] = { ...router, entryPoints: ['https'], tls: certResolver ? { certResolver } : {} }
+    }
+  }
+  if (!Object.keys(routers).length) return {}
+  return {
+    http: {
+      routers,
+      middlewares: { 'ocn-notice': { replacePathRegex: { regex: '^/.*', replacement: NOTICE_PATH } } },
+      services: { 'ocn-notice': { loadBalancer: { passHostHeader: false, servers: [{ url: publicUrl }] } } }
+    }
+  }
+}
+
+export function traefikCommandLine(publicUrl, token) {
+  return `- '--providers.http.endpoint=${publicUrl}/api/public/traefik/${token}'`
+}

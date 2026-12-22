@@ -3,7 +3,8 @@ import { idParam } from '../../../../utils/systemProjects.js'
 import { getSettings } from '../../../../utils/settings.js'
 import { localDateStr } from '../../../../utils/dates.js'
 import { getSubscriptionOr404 } from '../../../../utils/subscriptionBilling.js'
-import { clientOrThrow, listServiceLogs, loadServiceStates } from '../../../../utils/subscriptionService.js'
+import { listServers } from '../../../../utils/traefikServers.js'
+import { listServiceLogs, liveAppStatus, loadServiceStates } from '../../../../utils/subscriptionService.js'
 
 // ?live=1 menambah status aplikasi langsung dari Coolify.
 export default defineEventHandler(async (event) => {
@@ -14,16 +15,9 @@ export default defineEventHandler(async (event) => {
   const [states, logs] = await Promise.all([loadServiceStates(db, [sub]), listServiceLogs(db, id)])
   const state = states.get(id)
   const configured = !!(settings.coolifyBaseUrl && settings.coolifyTokenEnc)
+  const servers = await listServers(db)
   let apps = state.apps
-  if (getQuery(event).live && configured && apps.length) {
-    const client = clientOrThrow(settings)
-    apps = await Promise.all(apps.map(async (a) => {
-      try {
-        return { ...a, live: (await client.getApplication(a.uuid)).status }
-      } catch (e) {
-        return { ...a, liveError: e.message }
-      }
-    }))
-  }
+  if (getQuery(event).live && configured) apps = await Promise.all(apps.map((app) => liveAppStatus(app, settings)))
+  apps = apps.map((app) => ({ ...app, server: servers.find((s) => s.id === app.serverId) || null }))
   return { ...state, apps, logs, configured, today: localDateStr(), dryRun: settings.coolifyDryRun, autoResume: settings.coolifyAutoResume }
 })

@@ -719,7 +719,10 @@ export const appSettings = pgTable('app_settings', {
   coolifyTokenHint: text('coolify_token_hint'),
   coolifyWarnDays: integer('coolify_warn_days').notNull().default(3),
   coolifySuspendDays: integer('coolify_suspend_days').notNull().default(7),
-  coolifyMode: text('coolify_mode').notNull().default('env'),
+  coolifyMode: text('coolify_mode').notNull().default('traefik'),
+  // Alamat OCN yang bisa dibuka server klien, dan isi halaman pemberitahuan ({ title, message, provider, wa, button }).
+  coolifyPublicUrl: text('coolify_public_url'),
+  coolifyNotice: jsonb('coolify_notice'),
   coolifyAutoResume: boolean('coolify_auto_resume').notNull().default(true),
   coolifyDryRun: boolean('coolify_dry_run').notNull().default(true),
   catalogSyncLastAt: timestamp('catalog_sync_last_at'),
@@ -1403,8 +1406,32 @@ export const subscriptions = pgTable(
   })
 )
 
+// Server Coolify yang Traefik-nya mengambil daftar domain ditangguhkan dari OCN
+// (GET /api/public/traefik/<token>). Token: hash untuk mencari, versi terenkripsi untuk disalin admin.
+export const coolifyServers = pgTable(
+  'coolify_servers',
+  {
+    id: serial('id').primaryKey(),
+    uuid: text('uuid').notNull(),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    tokenEnc: text('token_enc').notNull(),
+    // Kosong = tanpa certResolver (server memakai sertifikat sendiri / DNS challenge).
+    certResolver: text('cert_resolver').notNull().default('letsencrypt'),
+    lastFetchAt: timestamp('last_fetch_at'),
+    // Uji sementara: domain ini dibelokkan sampai testUntil.
+    testDomains: jsonb('test_domains'),
+    testUntil: timestamp('test_until'),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({
+    uuidUniq: uniqueIndex('coolify_servers_uuid_uidx').on(t.uuid),
+    tokenUniq: uniqueIndex('coolify_servers_token_hash_uidx').on(t.tokenHash)
+  })
+)
+
 // Aplikasi Coolify milik langganan. Satu aplikasi hanya boleh milik satu langganan.
-// suspendedMode: null = berjalan, 'env' | 'stop' = cara saat ditangguhkan.
+// suspendedMode: null = berjalan, 'traefik' | 'env' | 'stop' = cara saat ditangguhkan.
 export const subscriptionApps = pgTable(
   'subscription_apps',
   {
@@ -1415,7 +1442,13 @@ export const subscriptionApps = pgTable(
     uuid: text('uuid').notNull(),
     name: text('name').notNull(),
     domain: text('domain'),
+    // Semua alamat aplikasi, mis. ["https://a.com", "https://www.a.com"].
+    domains: jsonb('domains'),
+    serverId: integer('server_id').references(() => coolifyServers.id, { onDelete: 'set null' }),
     suspendedMode: text('suspended_mode'),
+    // Cara Traefik: kapan daftar berubah, dan kapan server mengambil perubahan itu.
+    routeChangedAt: timestamp('route_changed_at'),
+    routeAppliedAt: timestamp('route_applied_at'),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({
@@ -1435,6 +1468,8 @@ export const subscriptionServiceLogs = pgTable(
     action: text('action').notNull(),
     detail: text('detail').notNull(),
     actor: text('actor').notNull().default('Sistem'),
+    // Cara Traefik: detik sampai server mengambil perubahan ini.
+    appliedSeconds: integer('applied_seconds'),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({

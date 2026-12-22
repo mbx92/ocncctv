@@ -77,6 +77,26 @@ async function saveConfig() {
 }
 
 // ---------- Tampilan ----------
+const usesTraefik = computed(() => sv.value?.config.mode === 'traefik')
+const pending = (a) => a.routeChangedAt && !a.routeAppliedAt && a.server
+function appBadge(a) {
+  if (pending(a)) return { label: 'Menunggu server', badge: 'bg-amber-50 text-amber-700' }
+  return a.suspendedMode ? { label: 'Ditangguhkan', badge: 'bg-red-50 text-red-700' } : { label: 'Tidak diblokir', badge: 'bg-emerald-50 text-emerald-700' }
+}
+function appNote(a) {
+  if (a.liveError) return { text: a.liveError, bad: true }
+  if (a.notice && !pending(a)) return { text: a.notice.detail, bad: !a.notice.ok }
+  return { text: a.live ? `Coolify: ${a.live}` : pending(a) ? 'Traefik belum mengambil perubahan' : '' }
+}
+// Perubahan rute berlaku dalam beberapa detik: cek ulang sebentar.
+let polls = 0
+let timer = null
+watch(sv, (v) => {
+  clearTimeout(timer)
+  if (v?.apps.some(pending) && polls < 10) { polls += 1; timer = setTimeout(refresh, 3000) }
+  else if (!v?.apps.some(pending)) polls = 0
+})
+onBeforeUnmount(() => clearTimeout(timer))
 const timeline = computed(() => {
   const s = sv.value
   if (!s?.invoice) return []
@@ -159,18 +179,24 @@ const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
 
       <div class="overflow-x-auto">
         <table class="table-std">
-          <thead><tr><th>Aplikasi di Coolify</th><th>Domain</th><th>Status</th><th class="text-right">Aksi</th></tr></thead>
+          <thead><tr><th>Aplikasi di Coolify</th><th>Server</th><th>Domain</th><th>Status</th><th class="text-right">Aksi</th></tr></thead>
           <tbody>
             <tr v-for="a in sv.apps" :key="a.id">
               <td><div class="font-medium">{{ a.name }}</div><div class="text-xs text-ink-500 font-mono">{{ a.uuid }}</div></td>
-              <td class="text-sm">{{ a.domain || '—' }}</td>
+              <td class="text-sm">
+                <template v-if="a.server">{{ a.server.name }}<div v-if="a.server.status !== 'ok'" class="text-[11px] text-red-600">{{ a.server.status === 'down' ? 'Traefik terputus' : 'Belum tersambung' }}</div></template>
+                <span v-else class="text-xs text-ink-400">{{ usesTraefik ? 'belum dipasang' : '—' }}</span>
+              </td>
+              <td class="text-sm">
+                <div v-for="d in (a.domains?.length ? a.domains : [a.domain || '—'])" :key="d">{{ d.replace(/^https?:\/\//, '') }}</div>
+              </td>
               <td>
-                <span class="badge" :class="a.suspendedMode ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'">{{ a.suspendedMode ? 'Ditangguhkan' : 'Tidak diblokir' }}</span>
-                <div class="text-[11px] mt-0.5" :class="a.liveError ? 'text-red-600' : 'text-ink-500'">{{ a.liveError || (a.live ? `Coolify: ${a.live}` : '') }}</div>
+                <span class="badge" :class="appBadge(a).badge">{{ appBadge(a).label }}</span>
+                <div class="text-[11px] mt-0.5" :class="appNote(a).bad ? 'text-red-600' : 'text-ink-500'">{{ appNote(a).text }}</div>
               </td>
               <td>
                 <div class="btn-actions justify-end">
-                  <a v-if="a.domain" :href="`https://${a.domain}`" target="_blank" rel="noopener" class="btn-action" title="Buka aplikasi"><ArrowTopRightOnSquareIcon class="w-4 h-4" /></a>
+                  <a v-if="a.domain" :href="a.domains?.[0] || `https://${a.domain}`" target="_blank" rel="noopener" class="btn-action" title="Buka aplikasi"><ArrowTopRightOnSquareIcon class="w-4 h-4" /></a>
                   <button v-if="isAdmin && !a.suspendedMode" type="button" class="btn-action-danger" title="Lepas dari langganan" :disabled="busy" @click="unlink(a)"><XMarkIcon class="w-4 h-4" /></button>
                 </div>
               </td>
@@ -197,7 +223,7 @@ const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
             <span class="text-xs text-ink-500 font-mono whitespace-nowrap">{{ logTime(l.createdAt) }}</span>
             <span class="badge" :class="LOG[l.action]?.badge">{{ LOG[l.action]?.label || l.action }}</span>
             <span class="min-w-0 break-words">{{ l.detail }}</span>
-            <span class="text-xs text-ink-400">oleh {{ l.actor }}</span>
+            <span class="text-xs text-ink-400">oleh {{ l.actor }}<template v-if="l.appliedSeconds != null"> · diambil server dalam {{ l.appliedSeconds }} detik</template></span>
           </li>
         </ul>
       </div>

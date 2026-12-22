@@ -7,7 +7,8 @@
 import { addDays, diffDays } from './subscriptions.js'
 
 export const BLOCK_MODES = {
-  env: { label: 'Halaman ditangguhkan', description: 'Set env SUSPENDED=true lalu restart. Klien melihat halaman "Layanan ditangguhkan". Perlu sedikit kode di aplikasi klien.' },
+  traefik: { label: 'Lewat Traefik', description: 'Domain dibelokkan ke halaman pemberitahuan. Tanpa ubah kode dan tanpa restart aplikasi.' },
+  env: { label: 'Env SUSPENDED', description: 'Set env SUSPENDED=true lalu restart. Perlu sedikit kode di aplikasi klien.' },
   stop: { label: 'Hentikan aplikasi', description: 'Stop aplikasi di Coolify. Tanpa ubah kode, tapi pengunjung melihat pesan error.' }
 }
 

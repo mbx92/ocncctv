@@ -3,6 +3,7 @@ import { useDb, schema } from '../db/index.js'
 import { getSettings } from './settings.js'
 import { localDateStr } from './dates.js'
 import { coolifyFromSettings } from './coolify.js'
+import { checkNotice, hostOf } from './traefikServers.js'
 import { getSubscriptionOr404 } from './subscriptionBilling.js'
 import { serviceState, BLOCK_MODES, TEMP_ACTIVE_DAYS } from '../../utils/serviceBlock.js'
 import { addDays } from '../../utils/subscriptions.js'
@@ -91,15 +92,39 @@ async function systemAudit(db, sub, summary) {
 
 const secret = () => useRuntimeConfig().sessionSecret
 
+// Klien API dibuat saat dibutuhkan saja: cara Traefik tetap bisa membuka blokir walau Coolify mati.
+function lazyClient(settings) {
+  let client = null
+  return () => (client ||= coolifyFromSettings(settings, secret()))
+}
+
+// Cara Traefik: cukup ubah status di database, server mengambil daftarnya sendiri.
+async function prepareRoute(db, getClient, app, settings) {
+  if (!settings.coolifyPublicUrl) throw new Error('alamat publik OCN belum diisi di Pengaturan')
+  const [server] = app.serverId ? await db.select().from(schema.coolifyServers).where(eq(schema.coolifyServers.id, app.serverId)) : []
+  if (!server) throw new Error('servernya belum dipasang di Pengaturan → Integrasi')
+  if (!server.lastFetchAt) throw new Error(`Traefik di ${server.name} belum tersambung ke OCN`)
+  // Domain bisa berubah sejak dihubungkan; kalau Coolify tidak menjawab, pakai yang tersimpan.
+  const fresh = await getClient().getApplication(app.uuid).catch(() => null)
+  const domains = fresh?.domains?.length ? fresh.domains : app.domains || []
+  if (!domains.length) throw new Error('tidak punya domain')
+  if (domains.some((d) => hostOf(d) === hostOf(settings.coolifyPublicUrl))) throw new Error('domainnya sama dengan domain OCN')
+  return { domains, domain: domains[0].replace(/^https?:\/\//, '') }
+}
+
 // Tangguhkan aplikasi yang masih berjalan. Status disimpan per aplikasi, jadi kalau sebagian
 // gagal, percobaan berikutnya hanya mengulang yang gagal. Mengembalikan daftar galat.
-async function applySuspend(db, client, sub, state, by) {
+async function applySuspend(db, settings, sub, state, by) {
   const errors = []
+  const getClient = lazyClient(settings)
+  const mode = state.config.mode
   let done = 0
   for (const app of state.apps.filter((a) => !a.suspendedMode)) {
     try {
-      await client.suspend(app.uuid, state.config.mode)
-      await db.update(schema.subscriptionApps).set({ suspendedMode: state.config.mode }).where(eq(schema.subscriptionApps.id, app.id))
+      let patch = {}
+      if (mode === 'traefik') patch = { ...(await prepareRoute(db, getClient, app, settings)), routeChangedAt: new Date(), routeAppliedAt: null }
+      else await getClient().suspend(app.uuid, mode)
+      await db.update(schema.subscriptionApps).set({ ...patch, suspendedMode: mode }).where(eq(schema.subscriptionApps.id, app.id))
       done += 1
     } catch (e) {
       errors.push(`${app.name}: ${e.message}`)
@@ -109,13 +134,15 @@ async function applySuspend(db, client, sub, state, by) {
   return { done, errors }
 }
 
-async function applyResume(db, client, sub, state) {
+async function applyResume(db, settings, sub, state) {
   const errors = []
+  const getClient = lazyClient(settings)
   let done = 0
   for (const app of state.apps.filter((a) => a.suspendedMode)) {
     try {
-      await client.resume(app.uuid, app.suspendedMode)
-      await db.update(schema.subscriptionApps).set({ suspendedMode: null }).where(eq(schema.subscriptionApps.id, app.id))
+      const patch = app.suspendedMode === 'traefik' ? { routeChangedAt: new Date(), routeAppliedAt: null } : {}
+      if (app.suspendedMode !== 'traefik') await getClient().resume(app.uuid, app.suspendedMode)
+      await db.update(schema.subscriptionApps).set({ ...patch, suspendedMode: null }).where(eq(schema.subscriptionApps.id, app.id))
       done += 1
     } catch (e) {
       errors.push(`${app.name}: ${e.message}`)
@@ -142,8 +169,7 @@ async function checkOne(db, id, { today = localDateStr() } = {}) {
   }
   let result
   try {
-    const client = coolifyFromSettings(settings, secret())
-    result = state.action === 'suspend' ? await applySuspend(db, client, sub, state, 'auto') : await applyResume(db, client, sub, state)
+    result = state.action === 'suspend' ? await applySuspend(db, settings, sub, state, 'auto') : await applyResume(db, settings, sub, state)
   } catch (e) {
     result = { done: 0, errors: [e.message] }
   }
@@ -210,7 +236,7 @@ export function suspendManually(id, actor) {
     const sub = await getSubscriptionOr404(db, id)
     const state = (await loadServiceStates(db, [sub])).get(id)
     if (!state.apps.some((a) => !a.suspendedMode)) throw createError({ statusCode: 409, statusMessage: 'Tidak ada aplikasi berjalan yang bisa ditangguhkan' })
-    const r = await applySuspend(db, clientOrThrow(await getSettings()), sub, state, 'manual')
+    const r = await applySuspend(db, await getSettings(), sub, state, 'manual')
     if (r.done) await addServiceLog(db, id, 'suspend', `${r.done} aplikasi · manual`, actor)
     if (r.errors.length) await addServiceLog(db, id, 'error', `Gagal menangguhkan ${r.errors.join('; ')}`.slice(0, 500), actor)
     throwIfFailed(r)
@@ -227,7 +253,7 @@ export function resumeManually(id, actor) {
     const state = (await loadServiceStates(db, [sub], today)).get(id)
     if (!state.apps.some((a) => a.suspendedMode)) throw createError({ statusCode: 409, statusMessage: 'Layanan sudah aktif' })
     const until = state.lateDays >= state.config.warnDays ? addDays(today, TEMP_ACTIVE_DAYS) : null
-    const r = await applyResume(db, clientOrThrow(await getSettings()), sub, state)
+    const r = await applyResume(db, await getSettings(), sub, state)
     if (r.done && until && (!sub.blockExemptUntil || sub.blockExemptUntil < until)) {
       await db.update(schema.subscriptions).set({ blockExemptUntil: until }).where(eq(schema.subscriptions.id, id))
     }
@@ -254,4 +280,14 @@ export async function listServiceLogs(db, id, limit = 20) {
 export async function actorName(event) {
   const [u] = await useDb().select({ username: schema.users.username }).from(schema.users).where(eq(schema.users.id, event.context.auth.id))
   return u?.username || 'admin'
+}
+
+// Status langsung untuk halaman detail: kondisi di Coolify, atau hasil membuka domainnya bila dibelokkan.
+export async function liveAppStatus(app, settings) {
+  try {
+    if (app.suspendedMode === 'traefik') return { ...app, notice: await checkNotice(app.domains?.[0]) }
+    return { ...app, live: (await coolifyFromSettings(settings, secret()).getApplication(app.uuid)).status }
+  } catch (e) {
+    return { ...app, liveError: e.message }
+  }
 }

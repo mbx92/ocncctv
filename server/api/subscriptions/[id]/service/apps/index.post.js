@@ -5,6 +5,7 @@ import { logAudit } from '../../../../../utils/audit.js'
 import { idParam } from '../../../../../utils/systemProjects.js'
 import { getSettings } from '../../../../../utils/settings.js'
 import { getSubscriptionOr404 } from '../../../../../utils/subscriptionBilling.js'
+import { findServerId } from '../../../../../utils/traefikServers.js'
 import { clientOrThrow } from '../../../../../utils/subscriptionService.js'
 
 export default defineEventHandler(async (event) => {
@@ -16,13 +17,16 @@ export default defineEventHandler(async (event) => {
   const sub = await getSubscriptionOr404(db, id)
   const settings = await getSettings()
   let app
+  let serverId = null
   try {
-    app = await clientOrThrow(settings).getApplication(uuid)
+    const client = clientOrThrow(settings)
+    app = await client.getApplication(uuid)
+    serverId = await findServerId(db, client, uuid)
   } catch (e) {
     if (e.statusCode) throw e
     throw createError({ statusCode: 502, statusMessage: 'Coolify gagal', data: { message: e.message } })
   }
-  const [row] = await db.insert(schema.subscriptionApps).values({ subscriptionId: id, uuid, name: app.name, domain: app.domain })
+  const [row] = await db.insert(schema.subscriptionApps).values({ subscriptionId: id, uuid, name: app.name, domain: app.domain, domains: app.domains, serverId })
     .onConflictDoNothing().returning()
   if (!row) throw createError({ statusCode: 409, statusMessage: 'Aplikasi ini sudah terhubung ke langganan' })
   // Default Pengaturan disalin saat pertama kali dihubungkan.
