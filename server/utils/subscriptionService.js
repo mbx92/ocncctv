@@ -3,9 +3,10 @@ import { useDb, schema } from '../db/index.js'
 import { getSettings } from './settings.js'
 import { localDateStr } from './dates.js'
 import { coolifyFromSettings } from './coolify.js'
-import { checkNotice, hostOf } from './traefikServers.js'
+import { checkNotice, hostOf, siteToken } from './traefikServers.js'
 import { getSubscriptionOr404 } from './subscriptionBilling.js'
 import { serviceState, BLOCK_MODES, TEMP_ACTIVE_DAYS } from '../../utils/serviceBlock.js'
+import { GRACE_PATH } from '../../utils/traefikRoutes.js'
 import { addDays } from '../../utils/subscriptions.js'
 
 // Pelaksana blokir otomatis langganan lewat Coolify. Aturannya di utils/serviceBlock.js.
@@ -16,7 +17,8 @@ export function blockConfig(sub, settings) {
     warnDays: sub.blockWarnDays ?? settings.coolifyWarnDays,
     suspendDays: sub.blockSuspendDays ?? settings.coolifySuspendDays,
     mode: BLOCK_MODES[sub.blockMode] ? sub.blockMode : settings.coolifyMode,
-    exemptUntil: sub.blockExemptUntil
+    exemptUntil: sub.blockExemptUntil,
+    graceNotice: sub.graceNotice
   }
 }
 
@@ -61,6 +63,22 @@ export async function loadServiceStates(db, subs, today = localDateStr()) {
     })
   }
   return map
+}
+
+// Pengunjung melihat halaman masa tenggang hanya bila tanggal jedanya memang akan dijalankan.
+export const inGrace = (state, settings) => state.config.graceNotice && state.key === 'warning' && !!state.suspendOn && !settings.coolifyDryRun
+
+// Aplikasi di satu server yang sedang masa tenggang, untuk aturan Traefik.
+export async function graceEntries(db, serverId, settings, secret) {
+  if (settings.coolifyDryRun) return []
+  const rows = await db.select({ app: schema.subscriptionApps, sub: schema.subscriptions }).from(schema.subscriptionApps)
+    .innerJoin(schema.subscriptions, eq(schema.subscriptions.id, schema.subscriptionApps.subscriptionId))
+    .where(and(eq(schema.subscriptionApps.serverId, serverId), eq(schema.subscriptions.graceNotice, true)))
+  if (!rows.length) return []
+  const today = localDateStr()
+  const states = await loadServiceStates(db, [...new Map(rows.map((r) => [r.sub.id, r.sub])).values()], today)
+  return rows.filter((r) => inGrace(states.get(r.sub.id), settings))
+    .map(({ app }) => ({ key: `g${app.id}`, domains: app.domains, path: `${GRACE_PATH}/${siteToken(app.id, secret)}`, graceDay: today }))
 }
 
 // Satu tindakan pada satu waktu: jadwal, pembayaran, dan tombol manual tidak boleh bertabrakan.

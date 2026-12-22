@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildTraefikConfig, explainRedirect, parseAppDomains, parseDomain, traefikCommandLine } from '../../utils/traefikRoutes.js'
-import { normalizeNotice, renderNotice } from '../../utils/suspendedNotice.js'
+import { appIdFromSite, siteToken } from '../../server/utils/traefikServers.js'
+import { graceDays, normalizeNotice, renderGrace, renderNotice } from '../../utils/suspendedNotice.js'
 
 test('parseDomain menolak nilai yang bisa merusak aturan Traefik', () => {
   assert.deepEqual(parseDomain('https://A.com/api/'), { scheme: 'https', host: 'a.com', path: '/api' })
@@ -40,4 +41,39 @@ test('explainRedirect membedakan pengalihan OCN dan aplikasi', () => {
   const a = explainRedirect({ ...base, location: '/login?token=x' })
   assert.equal(a.reason, 'app'); assert.match(a.detail, /https:\/\/kasir\.id\/login,/); assert.ok(!a.detail.includes('token'))
   assert.match(explainRedirect({ ...base, location: '/login', cloudflare: true }).detail, /Tunnel/)
+})
+
+test('masa tenggang: hanya pembukaan halaman di browser tanpa cookie hari ini', () => {
+  const c = buildTraefikConfig({ entries: [{ key: 'g3', domains: ['http://a.com'], path: '/api/public/grace/3-x', graceDay: '2026-12-26' }, { key: 4, domains: ['http://b.com'] }], publicUrl: 'https://o.id' }).http
+  const r = c.routers['ocn-g3-0-http']
+  for (const part of ['Host(`a.com`)', 'Method(`GET`)', 'Sec-Fetch-Dest', 'ocn_jeda=2026-12-26(;|$)']) assert.ok(r.rule.includes(part), part)
+  assert.equal(c.routers['ocn-4-0-http'].rule, 'Host(`b.com`)')
+  assert.equal(c.middlewares['ocn-page-g3'].replacePathRegex.replacement, '/api/public/grace/3-x')
+  assert.equal(c.middlewares['ocn-page-4'].replacePathRegex.replacement, '/api/public/suspended')
+  assert.deepEqual(r.middlewares, ['ocn-page-g3', 'ocn-headers'])
+})
+
+test('batang masa tenggang & kalimat sisa hari', () => {
+  const at = (today, over) => ({ today, suspendOn: '2026-12-29', suspendDays: 7, site: 'a.com', ...over })
+  assert.deepEqual([graceDays(at('2026-12-26')).left, graceDays(at('2026-12-26')).days.length, graceDays(at('2026-12-26')).days[0]], [3, 7, '2026-12-22'])
+  assert.equal(graceDays(at('2026-12-26', { suspendDays: 60 })).days.length, 14)
+  const n = normalizeNotice({ provider: 'A & <b>', wa: '0812 3456 7890' })
+  const h3 = renderGrace(n, at('2026-12-26'))
+  assert.match(h3, /dijeda dalam 3 hari/); assert.match(h3, /sampai Senin, 28 Desember 2026/); assert.match(h3, /Dijeda Selasa, 29 Desember 2026/)
+  assert.equal(h3.match(/class="past"/g).length, 4); assert.match(h3, /A &#38; &#60;b&#62;/)
+  assert.match(renderGrace(n, at('2026-12-28')), /akan dijeda besok/)
+  assert.match(renderGrace(n, at('2026-12-29')), /akan dijeda hari ini/)
+  assert.ok(!/invoice|tagihan|\bRp\b/i.test(h3))
+})
+
+test('teks bawaan lama diganti yang baru, teks sendiri dipertahankan', () => {
+  assert.equal(normalizeNotice({ title: 'Layanan sementara ditangguhkan' }).title, 'Layanan ini sedang dijeda')
+  assert.equal(normalizeNotice({ title: 'Punya saya' }).title, 'Punya saya')
+  assert.match(renderNotice(normalizeNotice({}), { site: 'a.com', since: '2026-12-29' }), /Dijeda sejak 29 Desember 2026/)
+})
+
+test('penanda situs tidak bisa ditebak', () => {
+  const t = siteToken(12, 'rahasia')
+  assert.equal(appIdFromSite(t, 'rahasia'), 12)
+  for (const bad of [t.replace('12-', '13-'), '12-', '12', '', undefined, t + 'a']) assert.equal(appIdFromSite(bad, 'rahasia'), null)
 })

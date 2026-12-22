@@ -23,8 +23,9 @@ export default defineEventHandler(async (event) => {
     blockSuspendDays: days.suspendDays,
     blockMode: body.mode,
     blockExemptUntil: exemptUntil,
+    graceNotice: body.graceNotice === true,
     updatedAt: new Date()
   }).where(eq(schema.subscriptions.id, id))
-  await logAudit(event, { action: 'update', entity: 'subscription', entityId: id, summary: `Blokir otomatis "${sub.name}" ${body.enabled !== false ? `aktif H+${days.warnDays}/H+${days.suspendDays}` : 'dimatikan'}${exemptUntil ? ` · dikecualikan sampai ${exemptUntil}` : ''}` })
+  await logAudit(event, { action: 'update', entity: 'subscription', entityId: id, summary: `Blokir otomatis "${sub.name}" ${body.enabled !== false ? `aktif H+${days.warnDays}/H+${days.suspendDays}` : 'dimatikan'}${exemptUntil ? ` · dikecualikan sampai ${exemptUntil}` : ''}${body.graceNotice === true ? ' · halaman masa tenggang menyala' : ''}` })
   return { ok: true }
 })
