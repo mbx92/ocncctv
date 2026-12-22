@@ -1,6 +1,6 @@
 <script setup>
 import { BanknotesIcon, ShareIcon, ArrowTopRightOnSquareIcon, XMarkIcon, ArrowUturnLeftIcon, DocumentTextIcon } from '@heroicons/vue/24/outline'
-import { SUB_INVOICE_STATUSES, PAY_METHODS } from '~/utils/subscriptions.js'
+import { SUB_INVOICE_STATUSES } from '~/utils/subscriptions.js'
 
 // Tagihan langganan (gabungan per klien per jatuh tempo).
 const emit = defineEmits(['changed'])
@@ -12,25 +12,12 @@ const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const { busy: shareBusy, share } = useSystemShare()
 const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd } = usePagination(invoices)
 
+// Invoice yang sedang dicatat pembayarannya.
 const payForm = ref(null)
-const saving = ref(false)
-function openPay(inv) {
-  payForm.value = { invoice: inv, date: new Date().toISOString().slice(0, 10), method: 'transfer' }
-}
-async function savePay() {
-  saving.value = true
-  try {
-    const { invoice, ...body } = payForm.value
-    const r = await $fetch(`/api/subscription-invoices/${invoice.id}/pay`, { method: 'POST', body })
-    payForm.value = null
-    useToast().success(`Lunas · kwitansi ${r.receiptNumber}`)
-    await refresh()
-    emit('changed')
-  } catch (e) {
-    useToast().error(e.data?.statusMessage || 'Gagal mencatat pembayaran')
-  } finally {
-    saving.value = false
-  }
+async function onPaid() {
+  payForm.value = null
+  await refresh()
+  emit('changed')
 }
 async function post(inv, path, message, done) {
   const opts = { title: path === 'void' ? 'Batalkan invoice' : 'Batalkan pembayaran', confirmText: 'Ya, batalkan', variant: 'warning' }
@@ -117,7 +104,7 @@ function shareDoc(inv, kind, mode) {
                     <button v-if="isAdmin" type="button" class="btn-action-danger" title="Batalkan pembayaran" @click="post(inv, 'unpay', `Batalkan pembayaran ${inv.number}? Nomor kwitansi tetap dicadangkan.`, 'Pembayaran dibatalkan')"><ArrowUturnLeftIcon class="w-4 h-4" /></button>
                   </template>
                   <template v-if="inv.status === 'unpaid'">
-                    <button type="button" class="btn-action" title="Catat bayar" @click="openPay(inv)"><BanknotesIcon class="w-4 h-4" /></button>
+                    <button type="button" class="btn-action" title="Catat bayar" @click="payForm = inv"><BanknotesIcon class="w-4 h-4" /></button>
                     <button type="button" class="btn-action-danger" title="Batalkan invoice" @click="post(inv, 'void', `Batalkan invoice ${inv.number}? Periodenya tidak akan ditagih ulang otomatis.`, 'Invoice dibatalkan')"><XMarkIcon class="w-4 h-4" /></button>
                   </template>
                 </div>
@@ -139,21 +126,6 @@ function shareDoc(inv, kind, mode) {
       />
     </div>
 
-    <AppModal v-if="payForm" title="Catat pembayaran" @close="payForm = null">
-      <form class="space-y-3" @submit.prevent="savePay">
-        <p class="text-sm text-ink-600">{{ payForm.invoice.number }} · {{ payForm.invoice.customerName }} · <b class="num">{{ formatIDR(payForm.invoice.total) }}</b></p>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="label">Tanggal bayar</label><DateInput v-model="payForm.date" /></div>
-          <div>
-            <label class="label">Metode</label>
-            <AppSelect v-model="payForm.method" :options="PAY_METHODS" />
-          </div>
-        </div>
-        <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="payForm = null">Batal</button>
-          <button type="submit" class="btn-primary" :disabled="saving"><BanknotesIcon class="w-4 h-4" />Lunas</button>
-        </div>
-      </form>
-    </AppModal>
+    <SubscriptionPayModal v-if="payForm" :invoice="payForm" @close="payForm = null" @paid="onPaid" />
   </div>
 </template>
