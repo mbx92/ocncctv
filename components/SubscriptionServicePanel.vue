@@ -70,7 +70,7 @@ async function resumeNow() {
 const config = ref(null)
 function openConfig() {
   const c = sv.value.config
-  config.value = { enabled: c.enabled, warnDays: c.warnDays, suspendDays: c.suspendDays, mode: c.mode, exemptUntil: c.exemptUntil || '' }
+  config.value = { enabled: c.enabled, warnDays: c.warnDays, suspendDays: c.suspendDays, mode: c.mode, exemptUntil: c.exemptUntil || '', graceNotice: c.graceNotice }
 }
 async function saveConfig() {
   if (await act(() => $fetch(base.value, { method: 'PUT', body: config.value }), 'Pengaturan blokir disimpan')) config.value = null
@@ -161,6 +161,7 @@ const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
           <template v-else-if="sv.key === 'warning'">
             <b>{{ sv.invoice.number }} telat {{ sv.lateDays }} hari.</b>
             <template v-if="sv.suspendOn">{{ sv.dryRun ? ' Mode uji aktif, jadi aplikasi tidak akan benar-benar ditangguhkan.' : ` Ditangguhkan otomatis ${formatDate(sv.suspendOn)}.` }}</template>
+            <template v-if="sv.graceShown"> Pengunjung situs melihat halaman masa tenggang sekali sehari.</template>
           </template>
           <template v-else>Dikecualikan dari blokir sampai <b>{{ formatDate(sv.config.exemptUntil) }}</b>.</template>
         </div>
@@ -207,7 +208,7 @@ const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <p class="text-xs text-ink-500">
-          <template v-if="sv.config.enabled">Peringatan H+{{ sv.config.warnDays }}, tangguhkan H+{{ sv.config.suspendDays }} · {{ BLOCK_MODES[sv.config.mode].label }}</template>
+          <template v-if="sv.config.enabled">Peringatan H+{{ sv.config.warnDays }}, tangguhkan H+{{ sv.config.suspendDays }} · {{ BLOCK_MODES[sv.config.mode].label }}{{ sv.config.graceNotice ? ' · Halaman masa tenggang menyala' : '' }}</template>
           <template v-else>Blokir otomatis dimatikan untuk langganan ini</template>
         </p>
         <div v-if="isAdmin" class="flex flex-wrap gap-2">
@@ -260,6 +261,7 @@ const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
           <DateInput v-model="config.exemptUntil" />
           <p v-if="suspended && sv.autoResume && sv.suspendedBy === 'auto' && config.exemptUntil >= sv.today" class="text-xs text-ink-500 mt-1">Layanan yang sedang ditangguhkan akan dibuka pada pengecekan berikutnya.</p>
         </div>
+        <AppSwitch v-model="config.graceNotice" :disabled="!config.enabled" label="Halaman masa tenggang" hint="Sejak hari peringatan, semua pengunjung situs melihat hitungan hari sekali sehari, lalu bisa lanjut. Perlu Traefik di servernya, dan tidak tampil selama mode uji." />
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="config = null">Batal</button>
           <button type="submit" class="btn-primary" :disabled="busy">Simpan</button>

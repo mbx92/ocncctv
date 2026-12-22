@@ -2,7 +2,13 @@
 // Nama entry point http/https adalah bawaan Coolify.
 
 const PRIORITY = 1_000_000
-const NOTICE_PATH = '/api/public/suspended'
+export const NOTICE_PATH = '/api/public/suspended'
+export const GRACE_PATH = '/api/public/grace'
+export const GRACE_COOKIE = 'ocn_jeda'
+
+// Masa tenggang hanya mencegat orang yang membuka halaman di browser dan belum melihatnya hari ini.
+// API, form, iframe, aplikasi HP, dan mesin pencari tetap langsung ke aplikasi.
+const graceRule = (day) => ` && Method(\`GET\`) && Header(\`Sec-Fetch-Dest\`, \`document\`) && !HeaderRegexp(\`User-Agent\`, \`(?i)bot|crawl|spider|slurp\`) && !HeaderRegexp(\`Cookie\`, \`(^|; )${GRACE_COOKIE}=${day}(;|$)\`)`
 
 // "https://a.com/api" → { scheme, host, path }; null bila tidak aman dipakai di aturan Traefik.
 export function parseDomain(value) {
@@ -27,19 +33,22 @@ export function parseAppDomains(app) {
   return [...new Set(out)]
 }
 
-// entries: [{ key, domains }] → konfigurasi untuk satu server.
+// entries: [{ key, domains, path, graceDay }] → konfigurasi untuk satu server.
+// path: halaman OCN yang ditampilkan; graceDay (YYYY-MM-DD): masa tenggang, bukan blokir.
 export function buildTraefikConfig({ entries = [], publicUrl, certResolver = 'letsencrypt' }) {
   const routers = {}
-  for (const { key, domains } of entries) {
+  const middlewares = {}
+  for (const { key, domains, path = NOTICE_PATH, graceDay } of entries) {
     for (const [i, value] of (domains || []).entries()) {
       const d = parseDomain(value)
       if (!d) continue
       const router = {
-        rule: `Host(\`${d.host}\`)${d.path ? ` && PathPrefix(\`${d.path}\`)` : ''}`,
+        rule: `Host(\`${d.host}\`)${d.path ? ` && PathPrefix(\`${d.path}\`)` : ''}${graceDay ? graceRule(graceDay) : ''}`,
         priority: PRIORITY,
         service: 'ocn-notice',
-        middlewares: ['ocn-notice']
+        middlewares: [`ocn-page-${key}`, 'ocn-headers']
       }
+      middlewares[`ocn-page-${key}`] = { replacePathRegex: { regex: '^/.*', replacement: path } }
       routers[`ocn-${key}-${i}-http`] = { ...router, entryPoints: ['http'] }
       if (d.scheme === 'https') routers[`ocn-${key}-${i}-https`] = { ...router, entryPoints: ['https'], tls: certResolver ? { certResolver } : {} }
     }
@@ -48,7 +57,11 @@ export function buildTraefikConfig({ entries = [], publicUrl, certResolver = 'le
   return {
     http: {
       routers,
-      middlewares: { 'ocn-notice': { replacePathRegex: { regex: '^/.*', replacement: NOTICE_PATH } } },
+      middlewares: {
+        ...middlewares,
+        // Nilai kosong = hapus: login pengunjung tidak ikut terkirim ke OCN, dan Cloudflare bisa menolak CF-Connecting-IP kiriman.
+        'ocn-headers': { headers: { customRequestHeaders: { 'CF-Connecting-IP': '', 'CF-Connecting-IPv6': '', 'CF-Ray': '', 'CF-Visitor': '', Cookie: '', Authorization: '' } } }
+      },
       services: { 'ocn-notice': { loadBalancer: { passHostHeader: false, servers: [{ url: publicUrl }] } } }
     }
   }
@@ -59,13 +72,14 @@ export function traefikCommandLine(publicUrl, token) {
 }
 
 // Jelaskan jawaban pengalihan (3xx) saat memeriksa domain yang seharusnya dibelokkan.
-export function explainRedirect({ url, location, publicUrl, status }) {
+export function explainRedirect({ url, location, publicUrl, status, cloudflare }) {
   let to
   try { to = new URL(location, url) } catch { return { reason: 'unknown', detail: `menjawab ${status}, belum dibelokkan` } }
   const target = `${to.origin}${to.pathname}`
   const ocn = parseDomain(publicUrl)
-  if (to.pathname === NOTICE_PATH || (ocn && to.hostname === ocn.host)) {
-    return { reason: 'ocn', detail: `sudah dibelokkan, tapi alamat publik OCN mengalihkan lagi ke ${to.origin}. Ganti Alamat publik OCN di Pengaturan menjadi ${to.pathname === NOTICE_PATH ? to.origin : 'alamat akhirnya'}` }
+  if (to.pathname.startsWith(NOTICE_PATH) || (ocn && to.hostname === ocn.host)) {
+    return { reason: 'ocn', detail: `sudah dibelokkan, tapi alamat publik OCN mengalihkan lagi ke ${to.origin}. Ganti Alamat publik OCN di Pengaturan menjadi ${to.pathname.startsWith(NOTICE_PATH) ? to.origin : 'alamat akhirnya'}` }
   }
-  return { reason: 'app', detail: `menjawab ${status} ke ${target}. Yang menjawab masih aplikasinya atau layanan di depannya (mis. Cloudflare), belum dibelokkan` }
+  const hint = cloudflare ? 'Domain ini lewat Cloudflare: bila memakai Tunnel, arahkan ke Traefik (port 80/443), bukan langsung ke port aplikasi' : 'Periksa apakah domain ini dilayani Traefik di server ini'
+  return { reason: 'app', detail: `menjawab ${status} ke ${target}, masih dari aplikasinya. ${hint}` }
 }
