@@ -1,4 +1,5 @@
 import { dispatchPushReminders } from '../utils/reminders.js'
+import { runServiceChecksQuietly } from '../utils/subscriptionService.js'
 
 const TIME_ZONE = 'Asia/Jakarta'
 const DISPATCH_HOUR = 7
@@ -22,6 +23,8 @@ function jakartaParts(date = new Date()) {
 }
 
 async function dispatchQuietly(reason) {
+  // Blokir otomatis dulu supaya peringatan/penangguhan hari ini ikut di push.
+  await runServiceChecksQuietly(reason)
   try {
     const result = await dispatchPushReminders()
     console.log(

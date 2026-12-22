@@ -195,6 +195,8 @@ const RATE_STATUS = {
       </div>
     </div>
 
+    <SubscriptionServicePanel :subscription="sub" @changed="refresh" />
+
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <div class="lg:col-span-2 space-y-4">
         <div class="panel">

@@ -3,6 +3,7 @@ import { useDb, schema } from '../../../db/index.js'
 import { logAudit } from '../../../utils/audit.js'
 import { idParam } from '../../../utils/systemProjects.js'
 import { getSubInvoiceOr404 } from '../../../utils/subscriptionBilling.js'
+import { recheckInvoiceServices } from '../../../utils/subscriptionService.js'
 
 // Batalkan invoice yang belum dibayar. Periodenya tidak ditagih ulang otomatis
 // (mis. dibebaskan / ditagih manual di luar sistem).
@@ -16,5 +17,6 @@ export default defineEventHandler(async (event) => {
     await tx.delete(schema.systemShareLinks).where(and(inArray(schema.systemShareLinks.kind, ['sub_invoice', 'sub_receipt']), eq(schema.systemShareLinks.refId, id)))
   })
   await logAudit(event, { action: 'update', entity: 'subscription_invoice', entityId: id, summary: `Batalkan invoice ${inv.number}` })
+  recheckInvoiceServices(id)
   return { ok: true }
 })

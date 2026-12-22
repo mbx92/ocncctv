@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, inArray } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
+import { loadServiceStates } from '../../utils/subscriptionService.js'
 import { loadItemsBySub, presentSubscription } from '../../utils/subscriptionBilling.js'
 
 export default defineEventHandler(async () => {
@@ -43,10 +44,12 @@ export default defineEventHandler(async () => {
     v.count = v.invoiceIds.size
     delete v.invoiceIds
   }
+  const service = await loadServiceStates(db, subs.map((s) => s.sub))
   return subs.map(({ sub, projectName }) => ({
     ...presentSubscription(sub, items.get(sub.id)),
     projectName,
     scheduledChange: scheduled.find((c) => c.subscriptionId === sub.id) || null,
-    openInvoice: openBySub.get(sub.id) || null
+    openInvoice: openBySub.get(sub.id) || null,
+    service: service.get(sub.id)
   }))
 })

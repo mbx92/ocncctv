@@ -5,6 +5,7 @@ import { allocateReceiptNumber } from '../../../utils/receipts.js'
 import { idParam } from '../../../utils/systemProjects.js'
 import { ymdOrToday, PAYMENT_METHOD_LABEL } from '../../../utils/systemExecution.js'
 import { getSubInvoiceOr404 } from '../../../utils/subscriptionBilling.js'
+import { recheckInvoiceServices } from '../../../utils/subscriptionService.js'
 
 export default defineEventHandler(async (event) => {
   const id = idParam(event)
@@ -24,5 +25,7 @@ export default defineEventHandler(async (event) => {
     return updated
   })
   await logAudit(event, { action: 'update', entity: 'subscription_invoice', entityId: id, summary: `Invoice ${row.number} lunas · ${row.receiptNumber}` })
+  // Aktifkan lagi aplikasi klien di latar belakang; kalau Coolify gagal, jadwal berikutnya mencoba lagi.
+  recheckInvoiceServices(id)
   return row
 })

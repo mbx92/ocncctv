@@ -638,6 +638,20 @@
       "when": 1797693006668,
       "tag": "0090_expense_category_commission",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797922333843,
+      "tag": "0091_coolify_service_block",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797927385271,
+      "tag": "0092_traefik_routes",
+      "breakpoints": true
     }
   ]
 }

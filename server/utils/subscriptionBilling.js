@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, like, lte, ne, sql } from 'drizzle-orm'
+import { listServers } from './traefikServers.js'
+import { and, asc, desc, eq, gte, inArray, like, lte, ne, sql } from 'drizzle-orm'
 import { useDb, schema } from '../db/index.js'
 import { getSettings } from './settings.js'
 import { localDateStr } from './dates.js'
@@ -387,6 +388,34 @@ export async function subscriptionReminderItems(db, today = localDateStr()) {
     if (r && r.reviewDate === today) {
       items.push({ id: `sub-review:${s.id}`, kind: 'sub_review', entityId: s.id, tag: `sub:${s.id}:review`, title: 'Review tarif langganan (H-45)', body: `${s.name} · ${s.customerName} · ulang tahun kontrak ${r.anniversary}. Kirim surat pemberitahuan ≥ 30 hari sebelum berlaku.`, url: `/subscriptions/${s.id}`, day: today, urgent: false })
     }
+  }
+  // Kejadian blokir otomatis hari ini (Coolify). Tindakan manual tidak perlu push.
+  const SERVICE_TITLES = {
+    warn: 'Peringatan: layanan klien akan ditangguhkan',
+    suspend: 'Layanan klien ditangguhkan otomatis',
+    resume: 'Layanan klien aktif lagi',
+    simulate: 'Mode uji: layanan ini seharusnya ditangguhkan',
+    error: 'Coolify gagal — perlu dicek'
+  }
+  const events = await db.select({
+    action: schema.subscriptionServiceLogs.action,
+    detail: schema.subscriptionServiceLogs.detail,
+    subscriptionId: schema.subscriptionServiceLogs.subscriptionId,
+    customerName: schema.subscriptions.customerName
+  })
+    .from(schema.subscriptionServiceLogs)
+    .innerJoin(schema.subscriptions, eq(schema.subscriptions.id, schema.subscriptionServiceLogs.subscriptionId))
+    .where(and(eq(schema.subscriptionServiceLogs.actor, 'Sistem'), gte(schema.subscriptionServiceLogs.createdAt, new Date(`${today}T00:00:00`))))
+  const seen = new Set()
+  for (const e of events) {
+    const key = `${e.action}:${e.subscriptionId}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    items.push({ id: `sub-service-${key}`, kind: `sub_service_${e.action}`, entityId: e.subscriptionId, tag: `sub:${e.subscriptionId}:${e.action}`, title: SERVICE_TITLES[e.action] || 'Layanan langganan', body: `${e.customerName} · ${e.detail}`, url: `/subscriptions/${e.subscriptionId}#server`, day: today, urgent: e.action !== 'resume' })
+  }
+  for (const s of await listServers(db)) {
+    if (s.status !== 'down') continue
+    items.push({ id: `coolify-server-${s.id}`, kind: 'coolify_server_down', entityId: s.id, tag: `coolify-server:${s.id}`, title: `Traefik di ${s.name} terputus`, body: 'Penangguhan dan pengaktifan kembali belum berlaku di server ini.', url: '/settings?tab=integrasi', day: today, urgent: true })
   }
   return items
 }
