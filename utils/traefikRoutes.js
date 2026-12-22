@@ -57,3 +57,15 @@ export function buildTraefikConfig({ entries = [], publicUrl, certResolver = 'le
 export function traefikCommandLine(publicUrl, token) {
   return `- '--providers.http.endpoint=${publicUrl}/api/public/traefik/${token}'`
 }
+
+// Jelaskan jawaban pengalihan (3xx) saat memeriksa domain yang seharusnya dibelokkan.
+export function explainRedirect({ url, location, publicUrl, status }) {
+  let to
+  try { to = new URL(location, url) } catch { return { reason: 'unknown', detail: `menjawab ${status}, belum dibelokkan` } }
+  const target = `${to.origin}${to.pathname}`
+  const ocn = parseDomain(publicUrl)
+  if (to.pathname === NOTICE_PATH || (ocn && to.hostname === ocn.host)) {
+    return { reason: 'ocn', detail: `sudah dibelokkan, tapi alamat publik OCN mengalihkan lagi ke ${to.origin}. Ganti Alamat publik OCN di Pengaturan menjadi ${to.pathname === NOTICE_PATH ? to.origin : 'alamat akhirnya'}` }
+  }
+  return { reason: 'app', detail: `menjawab ${status} ke ${target}. Yang menjawab masih aplikasinya atau layanan di depannya (mis. Cloudflare), belum dibelokkan` }
+}

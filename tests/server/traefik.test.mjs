@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTraefikConfig, parseAppDomains, parseDomain, traefikCommandLine } from '../../utils/traefikRoutes.js'
+import { buildTraefikConfig, explainRedirect, parseAppDomains, parseDomain, traefikCommandLine } from '../../utils/traefikRoutes.js'
 import { normalizeNotice, renderNotice } from '../../utils/suspendedNotice.js'
 
 test('parseDomain menolak nilai yang bisa merusak aturan Traefik', () => {
@@ -31,4 +31,12 @@ test('halaman pemberitahuan: bawaan & escape HTML', () => {
   assert.match(renderNotice(n), /wa\.me\/6281234567890/)
   const x = renderNotice(normalizeNotice({ title: '<script>1</script>', wa: '' }, { wa: '0812 3456 7890' }))
   assert.ok(!x.includes('<script>') && !x.includes('wa.me'))
+})
+
+test('explainRedirect membedakan pengalihan OCN dan aplikasi', () => {
+  const base = { url: 'https://kasir.id', publicUrl: 'http://ocn.id', status: 302 }
+  const o = explainRedirect({ ...base, location: 'https://ocn.id/api/public/suspended' })
+  assert.equal(o.reason, 'ocn'); assert.match(o.detail, /menjadi https:\/\/ocn\.id$/)
+  const a = explainRedirect({ ...base, location: '/login?token=x' })
+  assert.equal(a.reason, 'app'); assert.match(a.detail, /https:\/\/kasir\.id\/login\./); assert.ok(!a.detail.includes('token'))
 })

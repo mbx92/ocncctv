@@ -5,7 +5,7 @@ import { logAudit } from '../../../../utils/audit.js'
 import { idParam } from '../../../../utils/systemProjects.js'
 import { getSettings } from '../../../../utils/settings.js'
 import { clientOrThrow } from '../../../../utils/subscriptionService.js'
-import { TEST_MINUTES, getServerOr404, hostOf } from '../../../../utils/traefikServers.js'
+import { TEST_MINUTES, checkNotice, getServerOr404, hostOf } from '../../../../utils/traefikServers.js'
 
 // Belokkan satu aplikasi beberapa menit untuk memastikan rute & HTTPS berfungsi. uuid kosong = hentikan uji.
 export default defineEventHandler(async (event) => {
@@ -18,6 +18,9 @@ export default defineEventHandler(async (event) => {
     return { ok: true }
   }
   const settings = await getSettings()
+  // Alamat publik harus langsung menampilkan halaman pemberitahuan, tanpa pengalihan (mis. http → https).
+  const self = await checkNotice(`${settings.coolifyPublicUrl}/api/public/suspended`, settings.coolifyPublicUrl)
+  if (self.reason) throw createError({ statusCode: 400, statusMessage: 'Alamat publik OCN mengalihkan', data: { message: `Alamat publik OCN ${self.detail.replace(/^sudah dibelokkan, tapi alamat publik OCN /, '')}` } })
   const client = clientOrThrow(settings)
   let app
   try {
