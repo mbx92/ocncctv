@@ -38,5 +38,6 @@ test('explainRedirect membedakan pengalihan OCN dan aplikasi', () => {
   const o = explainRedirect({ ...base, location: 'https://ocn.id/api/public/suspended' })
   assert.equal(o.reason, 'ocn'); assert.match(o.detail, /menjadi https:\/\/ocn\.id$/)
   const a = explainRedirect({ ...base, location: '/login?token=x' })
-  assert.equal(a.reason, 'app'); assert.match(a.detail, /https:\/\/kasir\.id\/login\./); assert.ok(!a.detail.includes('token'))
+  assert.equal(a.reason, 'app'); assert.match(a.detail, /https:\/\/kasir\.id\/login,/); assert.ok(!a.detail.includes('token'))
+  assert.match(explainRedirect({ ...base, location: '/login', cloudflare: true }).detail, /Tunnel/)
 })

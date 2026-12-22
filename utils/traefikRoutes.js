@@ -38,7 +38,7 @@ export function buildTraefikConfig({ entries = [], publicUrl, certResolver = 'le
         rule: `Host(\`${d.host}\`)${d.path ? ` && PathPrefix(\`${d.path}\`)` : ''}`,
         priority: PRIORITY,
         service: 'ocn-notice',
-        middlewares: ['ocn-notice']
+        middlewares: ['ocn-notice', 'ocn-headers']
       }
       routers[`ocn-${key}-${i}-http`] = { ...router, entryPoints: ['http'] }
       if (d.scheme === 'https') routers[`ocn-${key}-${i}-https`] = { ...router, entryPoints: ['https'], tls: certResolver ? { certResolver } : {} }
@@ -48,7 +48,11 @@ export function buildTraefikConfig({ entries = [], publicUrl, certResolver = 'le
   return {
     http: {
       routers,
-      middlewares: { 'ocn-notice': { replacePathRegex: { regex: '^/.*', replacement: NOTICE_PATH } } },
+      middlewares: {
+        'ocn-notice': { replacePathRegex: { regex: '^/.*', replacement: NOTICE_PATH } },
+        // Nilai kosong = hapus: login pengunjung tidak ikut terkirim ke OCN, dan Cloudflare bisa menolak CF-Connecting-IP kiriman.
+        'ocn-headers': { headers: { customRequestHeaders: { 'CF-Connecting-IP': '', 'CF-Connecting-IPv6': '', 'CF-Ray': '', 'CF-Visitor': '', Cookie: '', Authorization: '' } } }
+      },
       services: { 'ocn-notice': { loadBalancer: { passHostHeader: false, servers: [{ url: publicUrl }] } } }
     }
   }
@@ -59,7 +63,7 @@ export function traefikCommandLine(publicUrl, token) {
 }
 
 // Jelaskan jawaban pengalihan (3xx) saat memeriksa domain yang seharusnya dibelokkan.
-export function explainRedirect({ url, location, publicUrl, status }) {
+export function explainRedirect({ url, location, publicUrl, status, cloudflare }) {
   let to
   try { to = new URL(location, url) } catch { return { reason: 'unknown', detail: `menjawab ${status}, belum dibelokkan` } }
   const target = `${to.origin}${to.pathname}`
@@ -67,5 +71,6 @@ export function explainRedirect({ url, location, publicUrl, status }) {
   if (to.pathname === NOTICE_PATH || (ocn && to.hostname === ocn.host)) {
     return { reason: 'ocn', detail: `sudah dibelokkan, tapi alamat publik OCN mengalihkan lagi ke ${to.origin}. Ganti Alamat publik OCN di Pengaturan menjadi ${to.pathname === NOTICE_PATH ? to.origin : 'alamat akhirnya'}` }
   }
-  return { reason: 'app', detail: `menjawab ${status} ke ${target}. Yang menjawab masih aplikasinya atau layanan di depannya (mis. Cloudflare), belum dibelokkan` }
+  const hint = cloudflare ? 'Domain ini lewat Cloudflare: bila memakai Tunnel, arahkan ke Traefik (port 80/443), bukan langsung ke port aplikasi' : 'Periksa apakah domain ini dilayani Traefik di server ini'
+  return { reason: 'app', detail: `menjawab ${status} ke ${target}, masih dari aplikasinya. ${hint}` }
 }

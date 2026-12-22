@@ -119,7 +119,7 @@ export async function checkNotice(domain, publicUrl) {
     await res.body?.cancel()
     const ok = res.status === 503 && res.headers.get('x-ocn-suspended') === '1'
     const location = res.headers.get('location')
-    if (!ok && location && res.status >= 300 && res.status < 400) return { ok, ...explainRedirect({ url: domain, location, publicUrl, status: res.status }) }
+    if (!ok && location && res.status >= 300 && res.status < 400) return { ok, ...explainRedirect({ url: domain, location, publicUrl, status: res.status, cloudflare: res.headers.get('server') === 'cloudflare' }) }
     return { ok, detail: ok ? 'halaman pemberitahuan tampil' : `menjawab ${res.status}, belum dibelokkan` }
   } catch (e) {
     const code = e?.cause?.code || e?.name || ''
