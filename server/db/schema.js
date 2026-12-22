@@ -1392,6 +1392,8 @@ export const subscriptions = pgTable(
     blockSuspendDays: integer('block_suspend_days'),
     blockMode: text('block_mode'),
     blockExemptUntil: date('block_exempt_until'),
+    // Tampilkan halaman masa tenggang ke pengunjung situs klien (lewat Traefik).
+    graceNotice: boolean('grace_notice').notNull().default(false),
     // Invoice terlama yang sudah diperingatkan; penangguhan wajib didahului peringatan.
     warnedInvoiceId: integer('warned_invoice_id'),
     warnedOn: date('warned_on'),

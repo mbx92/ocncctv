@@ -4,7 +4,7 @@ import { getSettings } from '../../../../utils/settings.js'
 import { localDateStr } from '../../../../utils/dates.js'
 import { getSubscriptionOr404 } from '../../../../utils/subscriptionBilling.js'
 import { listServers } from '../../../../utils/traefikServers.js'
-import { listServiceLogs, liveAppStatus, loadServiceStates } from '../../../../utils/subscriptionService.js'
+import { inGrace, listServiceLogs, liveAppStatus, loadServiceStates } from '../../../../utils/subscriptionService.js'
 
 // ?live=1 menambah status aplikasi langsung dari Coolify.
 export default defineEventHandler(async (event) => {
@@ -19,5 +19,5 @@ export default defineEventHandler(async (event) => {
   let apps = state.apps
   if (getQuery(event).live && configured) apps = await Promise.all(apps.map((app) => liveAppStatus(app, settings)))
   apps = apps.map((app) => ({ ...app, server: servers.find((s) => s.id === app.serverId) || null }))
-  return { ...state, apps, logs, configured, today: localDateStr(), dryRun: settings.coolifyDryRun, autoResume: settings.coolifyAutoResume }
+  return { ...state, graceShown: inGrace(state, settings) && apps.some((a) => a.server), apps, logs, configured, today: localDateStr(), dryRun: settings.coolifyDryRun, autoResume: settings.coolifyAutoResume }
 })

@@ -1,8 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm'
 import { schema } from '../db/index.js'
 import { sealSecret } from './secretBox.js'
-import { buildTraefikConfig, explainRedirect, parseDomain } from '../../utils/traefikRoutes.js'
+import { NOTICE_PATH, buildTraefikConfig, explainRedirect, parseDomain } from '../../utils/traefikRoutes.js'
 
 // Server Coolify yang Traefik-nya mengambil daftar domain ditangguhkan dari OCN.
 export const DOWN_AFTER_MS = 5 * 60_000
@@ -11,6 +11,18 @@ const SAVE_EVERY_MS = 30_000
 
 export const hostOf = (url) => parseDomain(url)?.host || null
 export const hashToken = (token) => createHash('sha256').update(String(token)).digest('hex')
+
+// Penanda aplikasi di alamat halaman publik; ditandatangani supaya daftar klien tidak bisa ditebak.
+export function siteToken(appId, secret) {
+  return `${appId}-${createHmac('sha256', `ocn-site:${secret}`).update(String(appId)).digest('hex').slice(0, 24)}`
+}
+export function appIdFromSite(site, secret) {
+  const id = Number(String(site).split('-')[0])
+  if (!Number.isInteger(id) || id < 1) return null
+  const a = Buffer.from(String(site))
+  const b = Buffer.from(siteToken(id, secret))
+  return a.length === b.length && timingSafeEqual(a, b) ? id : null
+}
 
 export function newServerToken(secret) {
   const token = randomBytes(24).toString('base64url')
@@ -57,12 +69,13 @@ export function forgetServer(id) {
 }
 
 // Dipanggil Traefik. Mengembalikan konfigurasi dan mencatat bahwa perubahan sudah diambil.
-export async function serveTraefikConfig(db, server, settings) {
+export async function serveTraefikConfig(db, server, settings, { secret, grace = [] }) {
   const now = new Date()
   const apps = await db.select().from(schema.subscriptionApps).where(eq(schema.subscriptionApps.serverId, server.id))
   const own = hostOf(settings.coolifyPublicUrl)
   const safe = (domains) => (domains || []).filter((d) => hostOf(d) !== own)
-  const entries = apps.filter((a) => a.suspendedMode === 'traefik').map((a) => ({ key: a.id, domains: safe(a.domains) }))
+  const entries = apps.filter((a) => a.suspendedMode === 'traefik').map((a) => ({ key: a.id, domains: safe(a.domains), path: `${NOTICE_PATH}/${siteToken(a.id, secret)}` }))
+  for (const g of grace) entries.push({ ...g, domains: safe(g.domains) })
   if (server.testUntil && server.testUntil > now) entries.push({ key: 'test', domains: safe(server.testDomains) })
   const config = settings.coolifyPublicUrl ? buildTraefikConfig({ entries, publicUrl: settings.coolifyPublicUrl, certResolver: server.certResolver }) : {}
 
@@ -119,7 +132,7 @@ export async function checkNotice(domain, publicUrl) {
     await res.body?.cancel()
     const ok = res.status === 503 && res.headers.get('x-ocn-suspended') === '1'
     const location = res.headers.get('location')
-    if (!ok && location && res.status >= 300 && res.status < 400) return { ok, ...explainRedirect({ url: domain, location, publicUrl, status: res.status }) }
+    if (!ok && location && res.status >= 300 && res.status < 400) return { ok, ...explainRedirect({ url: domain, location, publicUrl, status: res.status, cloudflare: res.headers.get('server') === 'cloudflare' }) }
     return { ok, detail: ok ? 'halaman pemberitahuan tampil' : `menjawab ${res.status}, belum dibelokkan` }
   } catch (e) {
     const code = e?.cause?.code || e?.name || ''
