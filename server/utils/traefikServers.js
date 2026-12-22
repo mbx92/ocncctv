@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { and, asc, eq, gte, inArray, isNull, lte } from 'drizzle-orm'
 import { schema } from '../db/index.js'
 import { sealSecret } from './secretBox.js'
-import { buildTraefikConfig, parseDomain } from '../../utils/traefikRoutes.js'
+import { buildTraefikConfig, explainRedirect, parseDomain } from '../../utils/traefikRoutes.js'
 
 // Server Coolify yang Traefik-nya mengambil daftar domain ditangguhkan dari OCN.
 export const DOWN_AFTER_MS = 5 * 60_000
@@ -112,12 +112,14 @@ export async function getServerOr404(db, id) {
 }
 
 // Buka domain seperti pengunjung, lalu pastikan yang menjawab halaman pemberitahuan OCN.
-export async function checkNotice(domain) {
+export async function checkNotice(domain, publicUrl) {
   if (!domain) return { ok: false, detail: 'tidak punya domain' }
   try {
     const res = await fetch(domain, { redirect: 'manual', headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(8000) })
     await res.body?.cancel()
     const ok = res.status === 503 && res.headers.get('x-ocn-suspended') === '1'
+    const location = res.headers.get('location')
+    if (!ok && location && res.status >= 300 && res.status < 400) return { ok, ...explainRedirect({ url: domain, location, publicUrl, status: res.status }) }
     return { ok, detail: ok ? 'halaman pemberitahuan tampil' : `menjawab ${res.status}, belum dibelokkan` }
   } catch (e) {
     const code = e?.cause?.code || e?.name || ''

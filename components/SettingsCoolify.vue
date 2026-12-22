@@ -15,6 +15,7 @@ const form = ref(toForm(saved.value))
 // Bawaan: alamat yang sedang dipakai admin membuka OCN.
 onMounted(() => { if (!form.value.publicUrl) form.value.publicUrl = window.location.origin })
 const localUrl = computed(() => /^https?:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(form.value.publicUrl))
+const plainHttp = computed(() => /^http:\/\//i.test(form.value.publicUrl.trim()))
 const busy = ref('')
 const test = ref(null)
 const errorText = (e) => e.data?.data?.message || e.data?.statusMessage || 'Gagal'
@@ -124,7 +125,7 @@ async function copyCode() {
       <div v-if="form.mode === 'traefik'">
         <label class="label" for="ocn-url">Alamat publik OCN</label>
         <input id="ocn-url" v-model="form.publicUrl" class="input" placeholder="https://ocn.domain-anda.com" autocomplete="off" />
-        <p class="text-xs mt-1" :class="localUrl ? 'text-red-600' : 'text-ink-400'">{{ localUrl ? 'Alamat lokal tidak bisa dibuka dari server klien. Isi domain publik OCN.' : 'Dibuka Traefik di server klien untuk mengambil daftar blokir dan menampilkan halaman pemberitahuan.' }}</p>
+        <p class="text-xs mt-1" :class="localUrl || plainHttp ? 'text-red-600' : 'text-ink-400'">{{ localUrl ? 'Alamat lokal tidak bisa dibuka dari server klien. Isi domain publik OCN.' : plainHttp ? 'Pakai https://. Alamat http biasanya dialihkan ke https, sehingga halaman pemberitahuan tidak tampil.' : 'Dibuka Traefik di server klien untuk mengambil daftar blokir dan menampilkan halaman pemberitahuan.' }}</p>
       </div>
       <p class="text-xs text-ink-500">Hari dan cara memblokir adalah bawaan untuk langganan yang baru dihubungkan. Yang sudah terhubung diatur di halaman langganannya.</p>
 
