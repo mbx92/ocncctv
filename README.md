@@ -84,6 +84,21 @@ Margin bersih penjualan = `(harga jual × (1 − fee marketplace%) − HPP) × q
 - Rate limit login: in-memory, tanpa Redis (cukup untuk single-instance). Maks 5 percobaan gagal per 15 menit per kombinasi IP+username, dan maks 20 per 15 menit per IP (cegah iterasi banyak username dari satu sumber). Reset otomatis setelah window lewat atau saat login berhasil. **Catatan**: karena in-memory, counter ini hilang saat proses dev di-restart, dan pada deployment multi-instance/serverless tiap instance punya counter terpisah (tidak dibagi) — cukup untuk single-instance, butuh store bersama (mis. Redis) kalau nanti di-scale horizontal.
 - Search di halaman Material & Produk: filter client-side (nama/supplier, nama/deskripsi) — cukup untuk skala katalog UMKM, tidak butuh full-text search di database.
 
+## Sambungkan Claude (MCP)
+
+OCN menyediakan server MCP di `/mcp`, jadi Claude bisa membaca dan mencatat data OCN dari percakapan. Tidak perlu service atau variabel environment tambahan. Domain harus HTTPS dan bisa dibuka dari internet.
+
+- **claude.ai / aplikasi Claude**: Settings → Connectors → Add custom connector, isi `https://<domain-ocn>/mcp`.
+- **Claude Code**: `claude mcp add --transport http ocn https://<domain-ocn>/mcp`, lalu jalankan `/mcp` untuk login.
+
+Login memakai akun OCN (admin atau staff), lalu pilih **Baca saja** atau **Baca dan catat**. Sambungan bisa diputus di Pengaturan → Integrasi; mengganti password atau menghapus user juga memutuskannya.
+
+- `server/utils/mcpTools.js` — daftar tool. Tiap tool memanggil endpoint `/api` sebagai user yang login, jadi RBAC, validasi, dan audit log tetap berlaku (ditandai "via Claude"). Tidak ada tool hapus.
+- `server/utils/mcpConnections.js` — pemeriksaan koneksi Coolify, Traefik, MinIO, ERP, dan katalog (`ocn_periksa_koneksi`).
+- `server/routes/oauth/`, `server/routes/.well-known/` — OAuth 2.1 (PKCE, pendaftaran client dinamis). Hanya claude.ai, claude.com, dan aplikasi lokal (localhost) yang bisa mendaftar.
+- `mcp_grants` — izin aktif; token disimpan sebagai hash. Access token berlaku 1 jam, refresh token 60 hari sejak terakhir dipakai.
+- Tes: `npm run test:server`, dan `npm run test:mcp` terhadap server lokal yang berjalan (menulis data contoh).
+
 ## Deploy di Coolify (app saja)
 
 Postgres dan MinIO tidak ikut di-compose — pakai server yang sudah ada. Template env: `.env.coolify.example`.

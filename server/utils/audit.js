@@ -23,6 +23,8 @@ export async function logAudit(event, { action, entity, entityId = null, summary
   const auth = event.context.auth
   if (!auth) return
   const db = useDb()
+  // Mutasi lewat tool MCP (server/utils/mcpTools.js) ditandai supaya terlihat di Log Aktivitas.
+  const viaClaude = event.node?.req?.headers?.['x-ocn-via'] === 'claude'
   const rows = await db.select({ username: schema.users.username }).from(schema.users).where(eq(schema.users.id, auth.id))
   await db.insert(schema.auditLogs).values({
     userId: auth.id,
@@ -30,6 +32,6 @@ export async function logAudit(event, { action, entity, entityId = null, summary
     action,
     entity,
     entityId,
-    summary
+    summary: viaClaude ? `${summary} · via Claude` : summary
   })
 }

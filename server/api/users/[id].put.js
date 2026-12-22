@@ -46,6 +46,7 @@ export default defineEventHandler(async (event) => {
         createdAt: schema.users.createdAt
       })
     if (!rows.length) throw createError({ statusCode: 404, statusMessage: 'User tidak ditemukan' })
+    if (body.password) await db.delete(schema.mcpGrants).where(eq(schema.mcpGrants.userId, id))
     await logAudit(event, {
       action: 'update',
       entity: 'user',

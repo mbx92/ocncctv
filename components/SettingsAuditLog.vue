@@ -16,7 +16,8 @@ const entityLabel = {
   settings: 'Pengaturan',
   user: 'User',
   expense: 'Pengeluaran',
-  sale: 'Penjualan'
+  sale: 'Penjualan',
+  mcp_grant: 'Sambungan Claude'
 }
 const actionBadge = {
   create: 'bg-green-100 text-green-700',
