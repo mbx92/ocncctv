@@ -666,6 +666,13 @@
       "when": 1797946020891,
       "tag": "0094_mcp_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797948792074,
+      "tag": "0095_coolify_monitor",
+      "breakpoints": true
     }
   ]
 }

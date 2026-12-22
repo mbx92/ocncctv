@@ -1432,6 +1432,25 @@ export const coolifyServers = pgTable(
   })
 )
 
+// Aplikasi Coolify milik sendiri (OCN, demo): tidak dihitung "belum ditagih".
+export const coolifyOwnApps = pgTable('coolify_own_apps', {
+  uuid: text('uuid').primaryKey(),
+  createdAt: timestamp('created_at').notNull().defaultNow()
+})
+
+// Tindakan manual dari halaman Server Coolify. action: start | stop | restart
+export const coolifyAppLogs = pgTable(
+  'coolify_app_logs',
+  {
+    id: serial('id').primaryKey(),
+    uuid: text('uuid').notNull(),
+    action: text('action').notNull(),
+    actor: text('actor').notNull(),
+    createdAt: timestamp('created_at').notNull().defaultNow()
+  },
+  (t) => ({ uuidIdx: pgIndex('coolify_app_logs_uuid_idx').on(t.uuid, t.id) })
+)
+
 // Aplikasi Coolify milik langganan. Satu aplikasi hanya boleh milik satu langganan.
 // suspendedMode: null = berjalan, 'traefik' | 'env' | 'stop' = cara saat ditangguhkan.
 export const subscriptionApps = pgTable(

@@ -2,6 +2,7 @@
 const { data: logs } = await useFetch('/api/audit-logs')
 
 const entityLabel = {
+  coolify: 'Server Coolify',
   auth: 'Login',
   material: 'Perlengkapan',
   machine: 'Peralatan',
