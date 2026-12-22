@@ -6,6 +6,7 @@ import {
 } from '../../server/utils/mcpOAuth.js'
 import { cleanForMcp, detailOf, matchesQuery, MCP_CHAR_LIMIT, pageOf } from '../../server/utils/mcpFormat.js'
 import { resolveRabLines } from '../../server/utils/mcpRab.js'
+import { checkConnections } from '../../server/utils/mcpConnections.js'
 
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback'
 
@@ -79,4 +80,19 @@ test('baris RAB: harga dari katalog, kabel per meter, jasa dari daftar', () => {
   assert.deepEqual([svc.lineType, svc.salePrice, svc.name], ['service', 75000, 'Pasang'])
   assert.throws(() => resolveRabLines([{ katalog_id: 2, qty: 1, satuan: 'roll' }], lookup, settings), /per meter/)
   assert.throws(() => resolveRabLines([{ katalog_id: 9, qty: 1 }], lookup, settings), /tidak ditemukan/)
+})
+
+test('periksa koneksi: satu gagal tidak menggagalkan yang lain', async () => {
+  const api = async (path) => {
+    if (path === '/api/coolify/settings') return { configured: true, baseUrl: 'https://c.test' }
+    if (path === '/api/coolify/test') return { ok: false, error: 'Token Coolify ditolak (401)' }
+    if (path === '/api/coolify/servers') throw Object.assign(new Error('Aksi ini khusus admin'), { status: 403 })
+    if (path === '/api/system/minio-status') return new Promise(() => {})
+    if (path === '/api/catalog') return { lastSyncedAt: '2026-01-01T00:00:00Z', supplierName: 'S' }
+    if (path === '/api/settings') return {}
+    throw Object.assign(new Error('Isi URL ERP dan API key.'), { status: 400 })
+  }
+  const rows = await checkConnections(api, ['coolify', 'traefik', 'minio', 'erp', 'katalog'], 30)
+  assert.deepEqual(rows.map((r) => r.status), ['gagal', 'tanpa_izin', 'gagal', 'belum_diatur', 'ok'])
+  assert.match(rows[0].keterangan, /401/)
 })

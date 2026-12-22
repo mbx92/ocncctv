@@ -4,6 +4,7 @@ import { getSettings } from './settings.js'
 import { mapStoredCatalogItem, searchCatalogItems } from './supplierCatalog.js'
 import { normalizeProductStatus } from './projectStatus.js'
 import { loadRabLookup, presentCatalogItem, resolveRabLines } from './mcpRab.js'
+import { CONNECTION_CHECKS, checkConnections } from './mcpConnections.js'
 import { detailOf, matchesQuery, pageOf, pickFields } from './mcpFormat.js'
 
 // Daftar tool MCP. Tiap tool memanggil endpoint /api yang sama dengan halaman OCN
@@ -302,6 +303,38 @@ export const MCP_TOOLS = [
     description: 'Rincian satu proyek sistem: termin pembayaran, modul dan progres, change request, pengeluaran, penawaran, langganan, dan aktivitas terakhir.',
     input: { id: id('proyek sistem dari ocn_cari_proyek_sistem') },
     run: async (a, { api }) => detailOf(await api(`/api/system-projects/${a.id}`))
+  },
+  {
+    name: 'ocn_periksa_koneksi',
+    title: 'Periksa koneksi layanan',
+    description: 'Tes koneksi OCN ke layanan lain: coolify (panel dan token), traefik (server klien yang mengambil daftar blokir), minio (penyimpanan file), erp (sinkron proyek), katalog (waktu sinkron terakhir). Hanya membaca. Coolify, traefik, dan erp khusus admin.',
+    external: true,
+    input: {
+      layanan: z.array(z.enum(Object.keys(CONNECTION_CHECKS))).min(1).optional().describe('Kosong = periksa semua')
+    },
+    run: async (a, { api }) => detailOf(await checkConnections(api, [...new Set(a.layanan || Object.keys(CONNECTION_CHECKS))]))
+  },
+  {
+    name: 'ocn_aplikasi_coolify',
+    title: 'Status aplikasi di Coolify',
+    description: 'Daftar aplikasi di Coolify dengan status langsung (mis. running:healthy, exited) dan domainnya. linked = terhubung ke langganan OCN. Khusus admin.',
+    external: true,
+    input: { ...search, hanya_bermasalah: z.boolean().default(false).describe('Hanya yang statusnya bukan running atau unhealthy'), ...paging },
+    async run(a, { api }) {
+      const healthy = (s) => /^running/.test(s || '') && !/unhealthy/.test(s)
+      const rows = (await api('/api/coolify/applications'))
+        .map((r) => pickFields(r, ['uuid', 'name', 'domain', 'status', 'linked']))
+        .filter((r) => (!a.hanya_bermasalah || !healthy(r.status)) && matchesQuery(r, a.cari, ['name', 'domain']))
+      return pageOf(rows, a)
+    }
+  },
+  {
+    name: 'ocn_layanan_langganan',
+    title: 'Layanan satu langganan',
+    description: 'Status blokir dan aplikasi milik satu langganan, termasuk status langsung dari Coolify, server Traefik, dan riwayat penangguhan.',
+    external: true,
+    input: { id: id('langganan dari ocn_cari_langganan') },
+    run: async (a, { api }) => detailOf(await api(`/api/subscriptions/${a.id}/service`, { query: { live: 1 } }))
   },
 
   // ---------- Mencatat ----------

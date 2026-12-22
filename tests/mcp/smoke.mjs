@@ -100,8 +100,11 @@ for (const t of readTools) {
   const need = t.inputSchema.required || []
   if (need.includes('id')) continue
   const args = need.includes('jenis') ? t.inputSchema.properties.jenis.enum.map((jenis) => ({ jenis })) : need.includes('cari') ? [{ cari: 'ca' }] : [{}]
+  if (t.name === 'ocn_aplikasi_coolify') continue // butuh Coolify sungguhan
   for (const a of args) await ok(t.name, a)
 }
+const checks = await ok('ocn_periksa_koneksi')
+assert.deepEqual(checks.map((c) => c.layanan), ['coolify', 'traefik', 'minio', 'erp', 'katalog'])
 const project = (await ok('ocn_cari_proyek', { limit: 1 })).data[0]
 if (project) await ok('ocn_detail_proyek', { id: project.id })
 

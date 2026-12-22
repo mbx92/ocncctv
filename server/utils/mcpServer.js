@@ -23,11 +23,13 @@ function createApi(user) {
       return await $fetch(path, { method, query, body, headers, retry: 0 })
     } catch (e) {
       const status = e.statusCode || e.status || 500
-      if (status >= 500) {
+      // 502 = layanan luar (Coolify, ERP) yang gagal; pesannya memang ditulis untuk user.
+      const message = e.data?.data?.message || e.data?.statusMessage || e.statusMessage
+      if (status >= 500 && !(status === 502 && message)) {
         console.error(`[OCN] MCP ${method} ${path}:`, e.message || e)
         throw new Error('OCN gagal memproses permintaan ini. Periksa lagi ID dan isian, lalu coba lagi.')
       }
-      throw new Error(e.data?.statusMessage || e.statusMessage || `Permintaan ditolak (${status})`)
+      throw Object.assign(new Error(message || `Permintaan ditolak (${status})`), { status })
     }
   }
 }
@@ -51,7 +53,7 @@ export function createOcnMcpServer({ authInfo }) {
           readOnlyHint: !tool.write,
           destructiveHint: !!tool.overwrites,
           idempotentHint: !tool.write,
-          openWorldHint: false
+          openWorldHint: !!tool.external
         }
       },
       async (args) => {

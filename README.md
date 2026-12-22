@@ -94,6 +94,7 @@ OCN menyediakan server MCP di `/mcp`, jadi Claude bisa membaca dan mencatat data
 Login memakai akun OCN (admin atau staff), lalu pilih **Baca saja** atau **Baca dan catat**. Sambungan bisa diputus di Pengaturan → Integrasi; mengganti password atau menghapus user juga memutuskannya.
 
 - `server/utils/mcpTools.js` — daftar tool. Tiap tool memanggil endpoint `/api` sebagai user yang login, jadi RBAC, validasi, dan audit log tetap berlaku (ditandai "via Claude"). Tidak ada tool hapus.
+- `server/utils/mcpConnections.js` — pemeriksaan koneksi Coolify, Traefik, MinIO, ERP, dan katalog (`ocn_periksa_koneksi`).
 - `server/routes/oauth/`, `server/routes/.well-known/` — OAuth 2.1 (PKCE, pendaftaran client dinamis). Hanya claude.ai, claude.com, dan aplikasi lokal (localhost) yang bisa mendaftar.
 - `mcp_grants` — izin aktif; token disimpan sebagai hash. Access token berlaku 1 jam, refresh token 60 hari sejak terakhir dipakai.
 - Tes: `npm run test:server`, dan `npm run test:mcp` terhadap server lokal yang berjalan (menulis data contoh).
