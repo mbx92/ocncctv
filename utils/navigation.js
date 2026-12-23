@@ -13,7 +13,8 @@ import {
   WalletIcon,
   Cog6ToothIcon,
   CodeBracketSquareIcon,
-  ArrowPathRoundedSquareIcon
+  ArrowPathRoundedSquareIcon,
+  ServerStackIcon
 } from '@heroicons/vue/24/outline'
 import { OPS_ROLES, USER_ROLES } from '~/utils/roles.js'
 
@@ -44,7 +45,8 @@ export const navigationGroups = [
     label: 'Proyek Sistem',
     items: [
       { to: '/system-projects', label: 'Proyek Sistem', icon: CodeBracketSquareIcon, roles: OPS_ROLES },
-      { to: '/subscriptions', label: 'Langganan', icon: ArrowPathRoundedSquareIcon, roles: OPS_ROLES }
+      { to: '/subscriptions', label: 'Langganan', icon: ArrowPathRoundedSquareIcon, roles: OPS_ROLES },
+      { to: '/coolify', label: 'Server Coolify', icon: ServerStackIcon, roles: ['admin'], keywords: 'aplikasi backup deploy cpu ram disk' }
     ]
   },
   {

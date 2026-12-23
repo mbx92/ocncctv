@@ -1,5 +1,6 @@
 import { openSecret } from './secretBox.js'
 import { parseAppDomains } from '../../utils/traefikRoutes.js'
+import { normalizeMetrics } from '../../utils/coolifyMonitor.js'
 
 // Klien kecil API Coolify v4 (Pengaturan → Integrasi).
 export const SUSPEND_ENV_KEY = 'SUSPENDED'
@@ -22,13 +23,13 @@ export function createCoolifyClient({ baseUrl, token, fetchImpl = fetch }) {
   if (!baseUrl) throw fail('URL Coolify belum diisi di Pengaturan')
   if (!token) throw fail('Token Coolify belum diisi atau tidak terbaca. Isi ulang di Pengaturan.')
 
-  async function request(method, path, body) {
+  async function request(method, path, body, prefix = '/api/v1') {
     let res
     try {
-      res = await fetchImpl(`${baseUrl}/api/v1${path}`, {
+      res = await fetchImpl(`${baseUrl}${prefix}${path}`, {
         method,
         redirect: 'error',
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: `Bearer ${token}`, Accept: prefix ? 'application/json' : 'application/json, text/event-stream', ...(body ? { 'Content-Type': 'application/json' } : {}) },
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(TIMEOUT_MS)
       })
@@ -87,12 +88,47 @@ export function createCoolifyClient({ baseUrl, token, fetchImpl = fetch }) {
     },
     async listServers() {
       const rows = await request('GET', '/servers')
-      return (Array.isArray(rows) ? rows : []).map((s) => ({ uuid: String(s.uuid), name: String(s.name || s.uuid) }))
+      return (Array.isArray(rows) ? rows : []).map((s) => ({
+        uuid: String(s.uuid), name: String(s.name || s.uuid), reachable: typeof s.is_reachable === 'boolean' ? s.is_reachable : null
+      }))
     },
     // UUID semua aplikasi/layanan di satu server.
     async serverResources(uuid) {
       const rows = await request('GET', `/servers/${encodeURIComponent(uuid)}/resources`)
       return new Set((Array.isArray(rows) ? rows : []).map((r) => String(r.uuid)))
+    },
+    async listDatabases() {
+      const rows = await request('GET', '/databases')
+      return (Array.isArray(rows) ? rows : []).map(presentDatabase)
+    },
+    // Backup berhasil terakhir satu jadwal, dipakai saat backup terbarunya gagal.
+    async lastBackupSuccess(dbUuid, backupUuid) {
+      const r = await request('GET', `/databases/${encodeURIComponent(dbUuid)}/backups/${encodeURIComponent(backupUuid)}/executions`)
+      return presentRun((r?.executions || []).find((x) => x?.status === 'success'))
+    },
+    async deployments(uuid, take = 5) {
+      const r = await request('GET', `/deployments${app(uuid)}?take=${take}`)
+      return (Array.isArray(r?.deployments) ? r.deployments : []).slice(0, take).map(presentDeployment)
+    },
+    control: (uuid, action) => control(uuid, action),
+    // Coolify 4.7 hanya memberi pemakaian server lewat server MCP-nya, bukan REST.
+    async serverMetrics(uuid, minutes) {
+      let r
+      try {
+        r = await request('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_server_metrics', arguments: { server_uuid: uuid, minutes } } }, '')
+      } catch (e) {
+        // MCP mati untuk panel = 404, mati untuk tim = 403 dengan pesan ini.
+        if (e.coolifyStatus === 404 || (e.coolifyStatus === 403 && /MCP server is disabled/i.test(e.message))) throw Object.assign(fail('Server MCP Coolify belum dinyalakan', e.coolifyStatus), { metricsOff: 'mcp' })
+        throw e
+      }
+      const text = r?.result?.content?.find?.((c) => c?.type === 'text')?.text || ''
+      if (r?.result?.isError) {
+        if (/not enabled/i.test(text)) throw Object.assign(fail('Metrics belum dinyalakan di server ini'), { metricsOff: 'server' })
+        throw fail(`Coolify: ${text.slice(0, 200) || 'metrik tidak terbaca'}`)
+      }
+      let data
+      try { data = JSON.parse(text).data } catch { throw fail('Jawaban metrik Coolify tidak dikenali') }
+      return normalizeMetrics(data)
     },
     async suspend(uuid, mode) {
       if (mode === 'stop') return control(uuid, 'stop')
@@ -117,7 +153,43 @@ export function createCoolifyClient({ baseUrl, token, fetchImpl = fetch }) {
 export function presentApplication(a) {
   const domains = parseAppDomains(a)
   const domain = (domains[0] || '').replace(/^https?:\/\//, '')
-  return { domains, uuid: String(a?.uuid || ''), name: String(a?.name || a?.uuid || ''), domain: domain || null, status: a?.status ? String(a.status) : null }
+  return {
+    domains,
+    uuid: String(a?.uuid || ''),
+    name: String(a?.name || a?.uuid || ''),
+    domain: domain || null,
+    status: a?.status ? String(a.status) : null,
+    environmentId: Number(a?.environment_id) || null,
+    // "0" di Coolify berarti tanpa batas.
+    limits: { memory: limit(a?.limits_memory), cpus: limit(a?.limits_cpus) }
+  }
+}
+const limit = (v) => (v && String(v) !== '0' ? String(v).slice(0, 20) : null)
+
+const presentRun = (x) => (x ? { status: String(x.status || ''), createdAt: x.created_at || null, size: Number(x.size) || null } : null)
+
+function presentDatabase(d) {
+  return {
+    uuid: String(d?.uuid || ''),
+    name: String(d?.name || d?.uuid || ''),
+    engine: String(d?.database_type || '').replace(/^standalone-/, ''),
+    status: d?.status ? String(d.status) : null,
+    environmentId: Number(d?.environment_id) || null,
+    backups: (Array.isArray(d?.backup_configs) ? d.backup_configs : []).map((b) => ({ uuid: String(b?.uuid || ''), enabled: !!b?.enabled, latest: presentRun(b?.latest_log) }))
+  }
+}
+
+function presentDeployment(d) {
+  return {
+    uuid: String(d?.deployment_uuid || ''),
+    status: String(d?.status || ''),
+    message: String(d?.commit_message || '').split('\n')[0].slice(0, 140) || null,
+    commit: /^[0-9a-f]{7,40}$/i.test(d?.commit || '') ? d.commit.slice(0, 7) : null,
+    restartOnly: !!d?.restart_only,
+    createdAt: d?.created_at || null,
+    // Alamat halaman di panel, hanya path-nya: /project/…/application/…/deployment/…
+    path: /^\/project\/[\w/-]+$/.test(d?.deployment_url || '') ? d.deployment_url : null
+  }
 }
 
 export function coolifyFromSettings(settings, secret) {
