@@ -831,7 +831,7 @@ void main() {
     await go(tester, '/projects');
     await tester.tap(find.byKey(const ValueKey('project-row-9')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('project-tab-files')));
+    await tapVisible(tester, find.byKey(const Key('project-tab-files')));
     await tester.pumpAndSettle();
     expect(find.text('1 foto'), findsOneWidget);
     expect(find.text('denah-lobby.pdf'), findsOneWidget);

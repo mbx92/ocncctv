@@ -229,7 +229,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-search')), findsNothing);
     for (final tab in ['items', 'revenue', 'info']) {
-      await tester.tap(find.byKey(Key('project-tab-$tab')));
+      await tapVisible(tester, find.byKey(Key('project-tab-$tab')));
       await tester.pumpAndSettle();
     }
     await tester.tap(find.byKey(const Key('header-back')));

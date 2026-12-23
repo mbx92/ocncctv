@@ -435,9 +435,13 @@ class PageHeader extends StatelessWidget {
                               children: [
                                 Icon(HeroiconsOutline.chevronLeft, size: 14, color: t.primaryText),
                                 const SizedBox(width: 2),
-                                Text(
-                                  back!,
-                                  style: AppFonts.sans(weight: FontWeight.w500, color: t.primaryText),
+                                Flexible(
+                                  child: Text(
+                                    back!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppFonts.sans(weight: FontWeight.w500, color: t.primaryText),
+                                  ),
                                 ),
                               ],
                             ),
@@ -696,7 +700,7 @@ class TabStrip<T> extends StatelessWidget {
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       children: [
         for (final i in items)
-          if (expand) Expanded(child: tab(i)) else tab(i),
+          if (expand) Expanded(child: tab(i)) else _KeepInView(active: i.value == value, child: tab(i)),
       ],
     );
     final box = Container(
@@ -711,6 +715,40 @@ class TabStrip<T> extends StatelessWidget {
     );
     return expand ? box : Align(alignment: Alignment.centerLeft, widthFactor: 1, heightFactor: 1, child: box);
   }
+}
+
+/// Tab yang sedang dipilih digulir supaya terlihat di layar sempit.
+class _KeepInView extends StatefulWidget {
+  const _KeepInView({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_KeepInView> createState() => _KeepInViewState();
+}
+
+class _KeepInViewState extends State<_KeepInView> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active) _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_KeepInView old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _reveal();
+  }
+
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (box != null) Scrollable.maybeOf(context, axis: Axis.horizontal)?.position.ensureVisible(box, alignment: 0.5);
+  });
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Pilihan lepas yang bisa turun baris (kategori, merek).

@@ -476,10 +476,15 @@ String randomPassword([int length = 12]) {
 }
 
 /// Tautan WhatsApp; nomor 08 ditulis 628. Tanpa nomor, pengirim memilih kontak sendiri.
-Uri whatsappUri(String phone, String text) {
-  var d = phone.split(RegExp('[,/;]')).first.replaceAll(RegExp(r'\D'), '');
-  if (d.startsWith('0')) d = '62${d.substring(1)}';
-  return Uri.parse('https://wa.me/${d.length >= 9 ? d : ''}?text=${Uri.encodeComponent(text)}');
+Uri whatsappUri(String phone, String text) =>
+    Uri.parse('https://wa.me/${waNumber(phone) ?? ''}?text=${Uri.encodeComponent(text)}');
+
+/// Nomor WhatsApp dari kontak bebas, misalnya "Bu Ratna, 0812 3456 7890". null bila tidak ada.
+String? waNumber(String contact) {
+  final m = RegExp(r'(?:\+?62|0)[\d\s().-]{7,}').firstMatch(contact);
+  if (m == null) return null;
+  final d = m[0]!.replaceAll(RegExp(r'\D'), '').replaceFirst(RegExp('^0'), '62');
+  return d.length >= 10 && d.length <= 15 ? d : null;
 }
 
 /// "24 Nov", dengan tahun bila bukan tahun ini.

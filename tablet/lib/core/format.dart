@@ -160,5 +160,5 @@ String relativeDay(DateTime d, [DateTime? now]) {
   };
 }
 
-/// Catatan lama memakai "·" dan "→"; di layar ditulis dengan koma.
-String plainText(String? s) => (s ?? '').replaceAll(RegExp(' [·→] '), ', ');
+/// Catatan lama memakai "·", "→", dan garis panjang; di layar ditulis dengan koma.
+String plainText(String? s) => (s ?? '').replaceAll(RegExp(' [·→–—] '), ', ');

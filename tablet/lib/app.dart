@@ -17,6 +17,12 @@ import 'features/finance/finance_screen.dart';
 import 'features/packages/package_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/stock/stock_screen.dart';
+import 'features/subscriptions/subscription_detail_screen.dart';
+import 'features/subscriptions/subscription_list_screen.dart';
+import 'features/system/system_detail_screen.dart';
+import 'features/system/system_list_screen.dart';
+import 'features/system/system_quote_screen.dart';
+import 'features/system/system_templates_screen.dart';
 import 'features/technician/technician_screens.dart';
 import 'features/projects/projects_screen.dart';
 import 'features/rab/rab_editor_screen.dart';
@@ -128,6 +134,43 @@ final routerProvider = Provider<GoRouter>((ref) {
             pageBuilder: (_, s) => page(_withId(s, (id) => SalesScreen(key: const ValueKey('sales'), selectedId: id))),
           ),
           GoRoute(path: '/access', pageBuilder: (_, _) => page(const AccessScreen())),
+          GoRoute(path: '/system-projects', pageBuilder: (_, _) => page(const SystemListScreen())),
+          GoRoute(path: '/system-projects/templates', pageBuilder: (_, _) => page(const SystemTemplatesScreen())),
+          GoRoute(
+            path: '/system-projects/quotes/:id',
+            onExit: (context, _) => confirmLeaveQuote(context, ref),
+            pageBuilder: (_, s) => page(_withId(s, (id) => SystemQuoteScreen(key: ValueKey('quote-$id'), id: id))),
+          ),
+          GoRoute(
+            path: '/system-projects/:id',
+            pageBuilder: (_, s) => page(
+              _withId(
+                s,
+                (id) =>
+                    SystemDetailScreen(key: ValueKey('system-$id'), id: id, initialTab: s.uri.queryParameters['tab']),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/subscriptions',
+            pageBuilder: (_, s) {
+              final tab = s.uri.queryParameters['tab'];
+              return page(SubscriptionListScreen(key: ValueKey('subs-$tab'), initialTab: tab));
+            },
+          ),
+          GoRoute(
+            path: '/subscriptions/:id',
+            pageBuilder: (_, s) => page(
+              _withId(
+                s,
+                (id) => SubscriptionDetailScreen(
+                  key: ValueKey('sub-$id'),
+                  id: id,
+                  initialTab: s.uri.queryParameters['tab'],
+                ),
+              ),
+            ),
+          ),
           GoRoute(path: '/stock', pageBuilder: (_, _) => page(const StockScreen())),
           GoRoute(path: '/catalog', pageBuilder: (_, _) => page(const CatalogScreen())),
           GoRoute(path: '/finance', pageBuilder: (_, _) => page(const FinanceScreen())),
