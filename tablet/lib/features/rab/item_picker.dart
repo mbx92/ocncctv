@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
@@ -13,7 +14,42 @@ import 'rab_dialogs.dart';
 // ---------------------------------------------------------------------------
 // Pilih item dari katalog supplier, stok gudang, atau master jasa (dipakai T1 & item tambahan proyek).
 
-enum _Source { catalog, stock, service }
+/// Dialog pilih item; mengembalikan daftar baris baru, atau null bila batal.
+Future<List<RabLine>?> pickItems(BuildContext context, {required String title, required List<RabLine> lines}) {
+  var draft = lines;
+  return showDialog<List<RabLine>>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (dialogContext, setLocal) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 520,
+          height: 560,
+          child: ItemPicker(lines: draft, onChanged: (l) => setLocal(() => draft = l)),
+        ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Batal')),
+          FilledButton(
+            key: const Key('pick-done'),
+            onPressed: () => Navigator.pop(dialogContext, draft),
+            child: const Text('Selesai'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+enum _Source {
+  catalog('Katalog'),
+  stock('Stok'),
+  service('Jasa');
+
+  const _Source(this.label);
+
+  final String label;
+}
 
 class ItemPicker extends ConsumerStatefulWidget {
   const ItemPicker({super.key, required this.lines, required this.onChanged});
@@ -59,78 +95,62 @@ class _ItemPickerState extends ConsumerState<ItemPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     ref.watch(pricingProvider); // muat lebih awal untuk harga jual otomatis
-    return ColoredBox(
-      color: t.surface,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              key: const Key('pick-search'),
-              controller: _search,
-              onChanged: _onQuery,
-              decoration: InputDecoration(
-                hintText: switch (_source) {
-                  _Source.catalog => 'Cari katalog supplier (kode / nama)…',
-                  _Source.stock => 'Cari stok gudang…',
-                  _Source.service => 'Cari jasa…',
-                },
-                prefixIcon: const Icon(Icons.search, size: 18),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Hapus pencarian',
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () {
-                          _search.clear();
-                          _onQuery('');
-                        },
-                      ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final (src, label) in [
-                  (_Source.catalog, 'Katalog'),
-                  (_Source.stock, 'Stok gudang'),
-                  (_Source.service, 'Jasa'),
-                ])
-                  PillChip(
-                    key: Key('pick-src-${src.name}'),
-                    label: label,
-                    selected: _source == src,
-                    onTap: () => setState(() => _source = src),
-                  ),
-              ],
-            ),
-            if (_source == _Source.catalog) ...[
-              const SizedBox(height: 12),
-              _SheetDropdown(value: _sheetKey, onChanged: (v) => setState(() => _sheetKey = v)),
-            ],
-            const SizedBox(height: 12),
-            Expanded(
-              child: switch (_source) {
-                _Source.catalog => _catalogResults(),
-                _Source.stock => _stockResults(),
-                _Source.service => _serviceResults(),
-              },
-            ),
-          ],
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedTabs<_Source>(
+            values: _Source.values,
+            value: _source,
+            label: (s) => s.label,
+            keyPrefix: 'pick-src',
+            onChanged: (s) => setState(() => _source = s),
+          ),
         ),
-      ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('pick-search'),
+          controller: _search,
+          onChanged: _onQuery,
+          decoration: InputDecoration(
+            hintText: switch (_source) {
+              _Source.catalog => 'Kode atau nama barang',
+              _Source.stock => 'Nama barang stok',
+              _Source.service => 'Nama jasa',
+            },
+            prefixIcon: const Icon(HeroiconsOutline.magnifyingGlass, size: 18),
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Hapus pencarian',
+                    icon: const Icon(HeroiconsOutline.xMark, size: 18),
+                    onPressed: () {
+                      _search.clear();
+                      _onQuery('');
+                    },
+                  ),
+          ),
+        ),
+        if (_source == _Source.catalog) ...[
+          const SizedBox(height: 12),
+          _SheetDropdown(value: _sheetKey, onChanged: (v) => setState(() => _sheetKey = v)),
+        ],
+        const SizedBox(height: 4),
+        switch (_source) {
+          _Source.catalog => _catalogResults(),
+          _Source.stock => _stockResults(),
+          _Source.service => _serviceResults(),
+        },
+      ],
     );
   }
 
   Widget _catalogResults() {
     if (_sheetKey.isEmpty && _catalogQuery.trim().length < 2) {
       return const _Hint(
-        icon: Icons.manage_search,
+        icon: HeroiconsOutline.documentMagnifyingGlass,
         text: 'Ketik minimal 2 huruf atau pilih merek untuk mencari di katalog supplier.',
       );
     }
@@ -146,14 +166,13 @@ class _ItemPickerState extends ConsumerState<ItemPicker> {
             : _pricing.salePriceFor(item.supplierPrice);
         return _PickCard(
           keyName: 'cat-${item.id ?? item.code}',
-          icon: item.isCable ? Icons.cable_outlined : LineType.catalog.icon,
           title: item.name,
           subtitle: [
             if (item.brand.isNotEmpty) item.brand,
             if (item.code.isNotEmpty) item.code,
-            if (item.isCable) '1 roll = ${item.metersPerRoll} m',
-          ].join(' · '),
-          price: item.isCable ? '${formatIDR(sale)} /m' : formatIDR(sale),
+            if (item.isCable) '1 roll ${item.metersPerRoll} m',
+          ].join(', '),
+          price: item.isCable ? '${formatIDR(sale)} per meter' : formatIDR(sale),
           line: line,
           onAdd: () => _emit(addOrBump(_l, i, catalogLine(item, _pricing))),
           onQty: (q) => _emit(setQuantity(_l, i, q)),
@@ -173,9 +192,8 @@ class _ItemPickerState extends ConsumerState<ItemPicker> {
         final i = indexOfStock(widget.lines, item);
         return _PickCard(
           keyName: 'stock-${item.id}',
-          icon: LineType.product.icon,
           title: item.name,
-          subtitle: item.stock > 0 ? 'stok ${formatNumber(item.stock)} ${item.unit}' : 'stok habis',
+          subtitle: item.stock > 0 ? 'Stok ${formatNumber(item.stock)} ${item.unit}' : 'Stok habis',
           subtitleColor: item.stock > 0 ? null : Palette.red600,
           price: formatIDR(_pricing.salePriceFor(item.price)),
           line: i >= 0 ? widget.lines[i] : null,
@@ -192,24 +210,23 @@ class _ItemPickerState extends ConsumerState<ItemPicker> {
       async,
       empty: 'Belum ada jasa yang cocok.',
       footer: Padding(
-        padding: const EdgeInsets.only(top: 4, bottom: 16),
+        padding: const EdgeInsets.only(top: 12),
         child: OutlinedButton.icon(
           key: const Key('pick-custom-service'),
           onPressed: () async {
             final r = await showLineDialog(context);
             if (r?.line != null) _emit([..._l, r!.line!]);
           },
-          icon: const Icon(Icons.edit_outlined, size: 18),
-          label: const Text('Ketik jasa lain…'),
+          icon: const Icon(HeroiconsOutline.pencilSquare, size: 18),
+          label: const Text('Ketik jasa lain'),
         ),
       ),
       build: (item) {
         final i = indexOfService(widget.lines, item);
         return _PickCard(
           keyName: 'svc-${item.id}',
-          icon: LineType.service.icon,
           title: item.name,
-          subtitle: 'per ${item.unit}',
+          subtitle: 'Per ${item.unit}',
           price: formatIDR(item.salePrice),
           line: i >= 0 ? widget.lines[i] : null,
           onAdd: () => _emit(addOrBump(_l, i, serviceLine(item))),
@@ -226,11 +243,11 @@ class _ItemPickerState extends ConsumerState<ItemPicker> {
     Widget? footer,
   }) {
     return switch (async) {
-      AsyncValue(:final value?) => ListView(
-        padding: EdgeInsets.only(bottom: footer == null ? 16 : 0),
+      AsyncValue(:final value?) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (value.isEmpty) _Hint(icon: Icons.search_off, text: empty),
-          for (final item in value) Padding(padding: const EdgeInsets.only(bottom: 8), child: build(item)),
+          if (value.isEmpty) _Hint(icon: HeroiconsOutline.magnifyingGlass, text: empty),
+          for (final item in value) build(item),
           ?footer,
         ],
       ),
@@ -252,7 +269,7 @@ class _SheetDropdown extends ConsumerWidget {
     return AppSelect<String>(
       key: const Key('pick-sheet'),
       value: value,
-      prefixIcon: Icons.sell_outlined,
+      prefixIcon: HeroiconsOutline.tag,
       options: [const SelectOption('', 'Semua merek'), for (final s in sheets) SelectOption(s.key, s.label)],
       onChanged: (v) => onChanged(v ?? ''),
     );
@@ -285,11 +302,10 @@ class _Hint extends StatelessWidget {
   }
 }
 
-/// Kartu item di panel kiri: "+ Tambah", atau stepper qty bila sudah ada di RAB.
+/// Baris item: tombol tambah, atau stepper qty bila sudah ada di daftar.
 class _PickCard extends StatelessWidget {
   const _PickCard({
     required this.keyName,
-    required this.icon,
     required this.title,
     required this.subtitle,
     required this.price,
@@ -300,7 +316,6 @@ class _PickCard extends StatelessWidget {
   });
 
   final String keyName;
-  final IconData icon;
   final String title;
   final String subtitle;
   final String price;
@@ -315,21 +330,12 @@ class _PickCard extends StatelessWidget {
     final l = line;
     return Container(
       key: Key('pick-$keyName'),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
-        color: t.surface,
-        borderRadius: BorderRadius.circular(t.radiusPanel),
-        border: Border.all(color: l != null ? t.primary : t.border, width: l != null ? 1.5 : 1),
+        border: Border(bottom: BorderSide(color: t.border)),
       ),
       child: Row(
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(color: t.surfaceMuted, borderRadius: BorderRadius.circular(t.radiusControl)),
-            child: Icon(icon, size: 24, color: t.textMuted),
-          ),
-          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,96 +344,50 @@ class _PickCard extends StatelessWidget {
                   title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: AppFonts.sans(size: 15, weight: FontWeight.w600, color: t.text),
+                  style: AppFonts.sans(weight: FontWeight.w600, color: t.text),
                 ),
-                if (subtitle.isNotEmpty) ...[
-                  const SizedBox(height: 2),
+                if (subtitle.isNotEmpty)
                   Text(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppFonts.sans(size: 12, color: subtitleColor ?? t.textMuted),
+                    style: AppFonts.sans(size: 12, color: subtitleColor ?? t.textMuted, height: 1.4),
                   ),
-                ],
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        price,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppFonts.mono(size: 15, weight: FontWeight.w600, color: t.text),
-                      ),
-                    ),
-                    if (l == null)
-                      FilledButton.tonalIcon(
-                        key: Key('add-$keyName'),
-                        onPressed: onAdd,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: t.primarySoft,
-                          foregroundColor: t.primaryText,
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(t.radiusControl)),
-                        ),
-                        icon: const Icon(Icons.add, size: 18),
-                        label: const Text('Tambah'),
-                      )
-                    else
-                      _Stepper(keyName: keyName, line: l, onQty: onQty),
-                  ],
+                Text(
+                  price,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(size: 12, weight: FontWeight.w600, color: t.text, height: 1.4),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stepper extends StatelessWidget {
-  const _Stepper({required this.keyName, required this.line, required this.onQty});
-
-  final String keyName;
-  final RabLine line;
-  final ValueChanged<int> onQty;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final step = line.unit == 'meter' && line.step > 1 ? line.step : 1;
-    return Container(
-      height: 40,
-      decoration: BoxDecoration(color: t.surfaceMuted, borderRadius: BorderRadius.circular(20)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            key: Key('minus-$keyName'),
-            tooltip: 'Kurangi',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => onQty(line.quantity - step),
-            icon: Icon(line.quantity <= step ? Icons.delete_outline : Icons.remove, size: 18, color: t.primaryText),
-          ),
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 36),
-            child: Text(
-              formatNumber(line.quantity),
-              textAlign: TextAlign.center,
-              style: AppFonts.mono(size: 15, weight: FontWeight.w600, color: t.text),
+          const SizedBox(width: 12),
+          if (l == null)
+            OutlinedButton(
+              key: Key('add-$keyName'),
+              onPressed: onAdd,
+              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48), padding: EdgeInsets.zero),
+              child: Icon(HeroiconsOutline.plus, size: 18, semanticLabel: 'Tambah $title'),
+            )
+          else
+            QtyStepper(
+              width: 136,
+              minusKey: Key('minus-$keyName'),
+              plusKey: Key('plus-$keyName'),
+              removes: l.quantity <= lineStep(l),
+              onMinus: () => onQty(l.quantity - lineStep(l)),
+              onPlus: () => onQty(l.quantity + lineStep(l)),
+              child: Text(
+                formatNumber(l.quantity),
+                style: AppFonts.sans(weight: FontWeight.w600, color: t.text),
+              ),
             ),
-          ),
-          IconButton(
-            key: Key('plus-$keyName'),
-            tooltip: 'Tambah',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => onQty(line.quantity + step),
-            icon: Icon(Icons.add, size: 18, color: t.primaryText),
-          ),
         ],
       ),
     );
   }
 }
+
+/// Kabel per meter bertambah satu roll sekali ketuk, lainnya satu.
+int lineStep(RabLine l) => l.unit == 'meter' && l.step > 1 ? l.step : 1;

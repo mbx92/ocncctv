@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/format.dart';
 import '../../core/providers.dart';
+import '../../widgets/schedule_board.dart';
 
 num _n(Object? v) => v is num ? v : num.tryParse('${v ?? ''}') ?? 0;
 int _i(Object? v) => _n(v).round();
@@ -65,6 +66,11 @@ class DashboardData {
     required this.topProjects,
     required this.expenseCategories,
     required this.restock,
+    this.schedule = const [],
+    this.running = const [],
+    this.actions = const [],
+    this.receivable = 0,
+    this.overdueCount = 0,
   });
 
   /// Batas stok produk "menipis" — sama dengan PACKAGING_LOW_STOCK di server.
@@ -88,7 +94,7 @@ class DashboardData {
       for (final p in _l(j['lowPackaging']))
         RestockItem(
           name: '${p['name']}',
-          detail: 'sisa ${formatNumber(_n(p['stockQuantity']))} ${p['unit'] ?? 'pcs'} · batas $productLowStock',
+          detail: 'sisa ${formatNumber(_n(p['stockQuantity']))} ${p['unit'] ?? 'pcs'}',
           empty: _n(p['stockQuantity']) <= 0,
         ),
     ]..sort((a, b) => a.empty == b.empty ? a.name.compareTo(b.name) : (a.empty ? -1 : 1));
@@ -121,6 +127,11 @@ class DashboardData {
           ),
       ],
       restock: restock,
+      schedule: [for (final s in _l(j['schedule'])) ScheduleItem.fromJson(s)],
+      running: [for (final r in _l(j['running'])) RunningProject.fromJson(r)],
+      actions: [for (final a in _l(j['actions'])) DashboardAction.fromJson(a)],
+      receivable: _i(_m(j['receivables'])['total']),
+      overdueCount: _i(_m(j['receivables'])['overdueCount']),
     );
   }
 
@@ -140,6 +151,51 @@ class DashboardData {
   final List<TopProject> topProjects;
   final List<ExpenseCategory> expenseCategories;
   final List<RestockItem> restock;
+  final List<ScheduleItem> schedule;
+  final List<RunningProject> running;
+  final List<DashboardAction> actions;
+  final int receivable;
+  final int overdueCount;
+}
+
+/// Proyek CCTV atau sistem yang sedang dikerjakan.
+class RunningProject {
+  RunningProject.fromJson(Map<String, dynamic> j)
+    : name = '${j['name'] ?? ''}',
+      customer = '${j['customer'] ?? j['type'] ?? ''}',
+      since = parseYmd(j['since']),
+      value = _i(j['value']),
+      paid = _i(j['paid']),
+      to = '${j['to'] ?? '/projects'}';
+
+  final String name;
+  final String customer;
+  final DateTime? since;
+  final int value;
+  final int paid;
+  final String to;
+
+  double get paidShare => value <= 0 ? 0 : paid / value;
+}
+
+/// Baris "Perlu tindakan": tagihan terlambat, penawaran belum dibalas, stok habis.
+class DashboardAction {
+  DashboardAction.fromJson(Map<String, dynamic> j)
+    : group = '${j['group'] ?? ''}',
+      title = '${j['title'] ?? ''}',
+      body = '${j['body'] ?? ''}'.replaceAll(' · ', ', '),
+      amount = j['amount'] == null ? null : _i(j['amount']),
+      cta = '${j['cta'] ?? 'Buka'}',
+      tone = '${j['tone'] ?? 'ink'}',
+      to = '${j['to'] ?? '/'}';
+
+  final String group;
+  final String title;
+  final String body;
+  final int? amount;
+  final String cta;
+  final String tone;
+  final String to;
 }
 
 /// Item `GET /api/reminders` (jadwal hari ini/besok, rencana proyek, tagihan jatuh tempo).

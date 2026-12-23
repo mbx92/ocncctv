@@ -1,132 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../widgets/common.dart';
 import '../projects/project_data.dart';
+import '../rab/rab_detail_data.dart' show errorText;
 import 'sales_data.dart';
 
 enum _PayStatus { unpaid, paid }
-
-/// Panel dari kanan (desain K9).
-Future<T?> showSideSheet<T>(BuildContext context, {required Widget child, double width = 460}) {
-  return showGeneralDialog<T>(
-    context: context,
-    barrierDismissible: true,
-    barrierLabel: 'Tutup',
-    barrierColor: const Color(0x8015181C),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (context, _, _) => Align(
-      alignment: Alignment.centerRight,
-      child: Material(
-        color: context.tokens.surface,
-        elevation: 12,
-        child: SizedBox(
-          width: width,
-          height: double.infinity,
-          child: SafeArea(left: false, child: child),
-        ),
-      ),
-    ),
-    transitionBuilder: (context, anim, _, child) => SlideTransition(
-      position: Tween(
-        begin: const Offset(1, 0),
-        end: Offset.zero,
-      ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-      child: child,
-    ),
-  );
-}
-
-/// Kerangka isi side sheet: judul, isi bergulir, tombol Batal/Simpan di bawah.
-class SheetScaffold extends StatelessWidget {
-  const SheetScaffold({
-    super.key,
-    required this.title,
-    this.subtitle,
-    required this.children,
-    required this.onSave,
-    this.saving = false,
-    this.saveLabel = 'Simpan',
-    this.saveKey,
-  });
-
-  final String title;
-  final String? subtitle;
-  final List<Widget> children;
-  final VoidCallback onSave;
-  final bool saving;
-  final String saveLabel;
-  final Key? saveKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 12, 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: AppFonts.sans(size: 19, weight: FontWeight.w600, color: t.textTitle),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 4),
-                      Text(subtitle!, style: AppFonts.sans(size: 13, color: t.textMuted)),
-                    ],
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Tutup',
-                onPressed: () => Navigator.pop(context),
-                icon: Icon(Icons.close, color: t.primaryText),
-              ),
-            ],
-          ),
-        ),
-        const Divider(),
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(24, 20, 24, 20), children: children),
-        ),
-        const Divider(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              OutlinedButton(
-                onPressed: saving ? null : () => Navigator.pop(context),
-                style: OutlinedButton.styleFrom(minimumSize: const Size(100, 44)),
-                child: const Text('Batal'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(
-                key: saveKey,
-                onPressed: saving ? null : onSave,
-                style: FilledButton.styleFrom(minimumSize: const Size(140, 44)),
-                child: Text(saving ? 'Menyimpan…' : saveLabel),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-Widget _label(String text) => Padding(padding: const EdgeInsets.only(top: 18, bottom: 8), child: SmallLabel(text));
 
 class _DateField extends StatelessWidget {
   const _DateField({super.key, required this.value, required this.onChanged, this.help});
@@ -136,33 +21,20 @@ class _DateField extends StatelessWidget {
   final String? help;
 
   @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return OutlinedButton(
-      onPressed: () async {
-        final d = await showDatePicker(
-          context: context,
-          initialDate: value,
-          firstDate: DateTime(2020),
-          lastDate: DateTime(DateTime.now().year + 2, 12, 31),
-          helpText: help,
-        );
-        if (d != null) onChanged(d);
-      },
-      style: OutlinedButton.styleFrom(
-        minimumSize: const Size(0, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(formatDate(value), style: AppFonts.sans(size: 14, color: t.text)),
-          ),
-          Icon(Icons.calendar_today_outlined, size: 16, color: t.textMuted),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PickerField(
+    text: formatDate(value),
+    icon: HeroiconsOutline.calendar,
+    onTap: () async {
+      final d = await showDatePicker(
+        context: context,
+        initialDate: value,
+        firstDate: DateTime(2020),
+        lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+        helpText: help,
+      );
+      if (d != null) onChanged(d);
+    },
+  );
 }
 
 List<TextInputFormatter> get _money => [
@@ -175,8 +47,10 @@ List<TextInputFormatter> get _money => [
 // K9 · Catat pembayaran
 
 /// Mengembalikan true bila tersimpan.
-Future<bool?> showPaymentSheet(BuildContext context, Sale sale) =>
-    showSideSheet<bool>(context, child: _PaymentSheet(sale: sale));
+Future<bool?> showPaymentSheet(BuildContext context, Sale sale) => showDialog<bool>(
+  context: context,
+  builder: (_) => _PaymentSheet(sale: sale),
+);
 
 class _PaymentSheet extends ConsumerStatefulWidget {
   const _PaymentSheet({required this.sale});
@@ -228,7 +102,7 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e is Exception ? e.toString() : '$e';
+          _error = errorText(e);
         });
       }
     }
@@ -242,100 +116,97 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
     final net = s.gross - discount;
     final due = (net - s.downPayment).clamp(0, net);
     final paid = _status == _PayStatus.paid;
-    return SheetScaffold(
-      title: 'Catat pembayaran',
-      subtitle: [s.customerName ?? s.title, ?s.invoiceNumber].join(' · '),
+    return FormDialog(
+      title: s.paid ? 'Ubah pembayaran' : 'Catat pembayaran',
+      subtitle: [?s.invoiceNumber, s.customerName ?? s.title].join(', '),
       saving: _saving,
       saveKey: const Key('pay-save'),
+      saveLabel: 'Simpan pembayaran',
       onSave: _save,
+      error: _error,
       children: [
+        TabStrip<_PayStatus>(
+          expand: true,
+          items: const [
+            TabItem(_PayStatus.paid, 'Lunas', key: Key('pay-status-paid')),
+            TabItem(_PayStatus.unpaid, 'Belum bayar', key: Key('pay-status-unpaid')),
+          ],
+          value: _status,
+          onChanged: (v) => setState(() => _status = v),
+        ),
+        const SizedBox(height: 16),
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(color: t.surfaceMuted, borderRadius: BorderRadius.circular(t.radiusControl)),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          child: Column(
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SmallLabel('Sisa tagihan'),
-                    const SizedBox(height: 6),
-                    Text(
-                      formatIDR(due),
-                      key: const Key('pay-due'),
-                      style: AppFonts.mono(size: 19, weight: FontWeight.w600, color: t.text),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                [
-                  'Nilai ${formatNumber(s.gross)}',
-                  if (discount > 0) '− diskon ${formatNumber(discount)}',
-                  if (s.downPayment > 0) '− DP ${formatNumber(s.downPayment)}',
-                ].join('\n'),
-                textAlign: TextAlign.right,
-                style: AppFonts.sans(size: 12, color: t.textMuted),
+              SumRow('Nilai invoice', formatIDR(s.gross)),
+              if (discount > 0) SumRow('Diskon', '- ${formatIDR(discount)}'),
+              if (s.downPayment > 0) SumRow('DP', '- ${formatIDR(s.downPayment)}'),
+              SumRow(
+                paid ? 'Jumlah diterima' : 'Sisa tagihan',
+                formatIDR(due),
+                strong: true,
+                valueKey: const Key('pay-due'),
               ),
             ],
           ),
         ),
-        _label('Status bayar'),
-        SegmentedTabs<_PayStatus>(
-          values: _PayStatus.values,
-          value: _status,
-          label: (v) => v == _PayStatus.paid ? 'Lunas' : 'Belum bayar',
-          onChanged: (v) => setState(() => _status = v),
-          keyPrefix: 'pay-status',
-          height: 40,
-        ),
-        if (paid) ...[
-          _label('Tanggal bayar'),
-          _DateField(
-            key: const Key('pay-date'),
-            value: _date,
-            help: 'Tanggal bayar',
-            onChanged: (d) => setState(() => _date = d),
+        const SizedBox(height: 16),
+        if (paid)
+          FieldPair(
+            leftFlex: 2,
+            rightFlex: 3,
+            Labeled(
+              'Tanggal bayar',
+              _DateField(
+                key: const Key('pay-date'),
+                value: _date,
+                help: 'Tanggal bayar',
+                onChanged: (d) => setState(() => _date = d),
+              ),
+            ),
+            Labeled(
+              'Cara bayar',
+              SegmentedTabs<PayMethod>(
+                expand: true,
+                values: PayMethod.values,
+                value: _method,
+                label: (m) => m.label,
+                onChanged: (m) => setState(() => _method = m),
+                keyPrefix: 'pay-method',
+              ),
+            ),
+          )
+        else
+          Labeled(
+            'Jatuh tempo',
+            _DateField(
+              key: const Key('pay-due-date'),
+              value: _dueDate,
+              help: 'Jatuh tempo',
+              onChanged: (d) => setState(() => _dueDate = d),
+            ),
           ),
-          _label('Metode'),
-          SegmentedTabs<PayMethod>(
-            values: PayMethod.values,
-            value: _method,
-            label: (m) => m.label,
-            onChanged: (m) => setState(() => _method = m),
-            keyPrefix: 'pay-method',
-            height: 40,
-          ),
-        ] else ...[
-          _label('Jatuh tempo'),
-          _DateField(
-            key: const Key('pay-due-date'),
-            value: _dueDate,
-            help: 'Jatuh tempo',
-            onChanged: (d) => setState(() => _dueDate = d),
-          ),
-        ],
-        _label('Diskon (opsional)'),
+        const FieldLabel('Diskon'),
         TextField(
           key: const Key('pay-discount'),
           controller: _discount,
           keyboardType: TextInputType.number,
           inputFormatters: _money,
           onChanged: (_) => setState(() {}),
-          style: AppFonts.mono(size: 14, color: t.text),
           decoration: const InputDecoration(prefixText: 'Rp ', hintText: '0'),
         ),
-        _label('Catatan pembayaran'),
+        const FieldLabel('Catatan'),
         TextField(
           key: const Key('pay-notes'),
           controller: _notes,
-          decoration: const InputDecoration(hintText: 'mis. Transfer BCA a.n. PT Tunjungan'),
+          decoration: const InputDecoration(hintText: 'Transfer BCA dari PT Tunjungan'),
         ),
-        if (_error != null) ...[
-          const SizedBox(height: 14),
-          Text(_error!, style: AppFonts.sans(size: 13, color: Palette.red600)),
-        ],
+        const SizedBox(height: 16),
+        paid
+            ? const NoteBox('Setelah disimpan invoice ini lunas dan kwitansi pelunasannya dibuat.', tone: Tone.green)
+            : const NoteBox('Invoice ditandai belum lunas dan masuk daftar tagihan.', tone: Tone.amber),
       ],
     );
   }
@@ -345,8 +216,10 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
 // Catat penjualan (dari proyek yang belum punya penjualan)
 
 /// Mengembalikan id penjualan baru.
-Future<int?> showCreateSaleSheet(BuildContext context, {int? projectId}) =>
-    showSideSheet<int>(context, child: _CreateSheet(projectId: projectId));
+Future<int?> showCreateSaleSheet(BuildContext context, {int? projectId}) => showDialog<int>(
+  context: context,
+  builder: (_) => _CreateSheet(projectId: projectId),
+);
 
 class _CreateSheet extends ConsumerStatefulWidget {
   const _CreateSheet({this.projectId});
@@ -410,7 +283,7 @@ class _CreateSheetState extends ConsumerState<_CreateSheet> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = '$e';
+          _error = errorText(e);
         });
       }
     }
@@ -432,67 +305,49 @@ class _CreateSheetState extends ConsumerState<_CreateSheet> {
     }
     final price = parseDigits(_price.text);
     final dp = p == null ? 0 : p.downPaymentTotal.clamp(0, price);
-    return SheetScaffold(
+    return FormDialog(
       title: 'Catat penjualan',
-      subtitle: 'Satu proyek dicatat sekali; invoice dibuat otomatis.',
+      subtitle: 'Satu proyek dicatat sekali. Invoicenya dibuat otomatis.',
       saving: _saving,
       saveKey: const Key('sale-save'),
+      saveLabel: 'Simpan penjualan',
       onSave: _save,
+      error: _error,
       children: [
-        _label('Proyek'),
+        const FieldLabel('Proyek', first: true),
         switch (projects) {
-          AsyncValue(:final error?) when !projects.hasValue => Text(
-            '$error',
-            style: AppFonts.sans(size: 13, color: Palette.red600),
-          ),
+          AsyncValue(:final error?) when !projects.hasValue => NoteBox(errorText(error), tone: Tone.red),
           AsyncValue(hasValue: false) => const LinearProgressIndicator(),
-          _ when sellable.isEmpty => Text(
-            'Semua proyek sudah punya catatan penjualan.',
-            style: AppFonts.sans(size: 13, color: t.textMuted),
-          ),
+          _ when sellable.isEmpty => const NoteBox('Semua proyek sudah punya catatan penjualan.', tone: Tone.gray),
           _ => AppSelect<int>(
             key: const Key('sale-project'),
             value: p?.id,
             options: [
               for (final x in sellable)
-                SelectOption(x.id, x.name, subtitle: [?x.customerName, x.status.label].join(' · ')),
+                SelectOption(x.id, x.name, subtitle: [?x.customerName, x.status.label].join(', ')),
             ],
             onChanged: (id) => _pick(sellable.firstWhere((x) => x.id == id)),
           ),
         },
-        _label('Pelanggan'),
+        const FieldLabel('Pelanggan'),
         TextField(key: const Key('sale-customer'), controller: _customer, textCapitalization: TextCapitalization.words),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _label('Tanggal'),
-                  _DateField(value: _date, help: 'Tanggal penjualan', onChanged: (d) => setState(() => _date = d)),
-                ],
-              ),
+        const SizedBox(height: 16),
+        FieldPair(
+          Labeled(
+            'Tanggal',
+            _DateField(value: _date, help: 'Tanggal penjualan', onChanged: (d) => setState(() => _date = d)),
+          ),
+          Labeled(
+            'Nilai penjualan',
+            TextField(
+              key: const Key('sale-price'),
+              controller: _price,
+              keyboardType: TextInputType.number,
+              inputFormatters: _money,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(prefixText: 'Rp '),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _label('Nilai penjualan'),
-                  TextField(
-                    key: const Key('sale-price'),
-                    controller: _price,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: _money,
-                    onChanged: (_) => setState(() {}),
-                    style: AppFonts.mono(size: 14, color: t.text),
-                    decoration: const InputDecoration(prefixText: 'Rp '),
-                  ),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
         if (p != null) ...[
           const SizedBox(height: 8),
@@ -500,39 +355,48 @@ class _CreateSheetState extends ConsumerState<_CreateSheet> {
             [
               'Nilai proyek ${formatIDR(p.grossRevenue > 0 ? p.grossRevenue : p.revenue)}',
               if (dp > 0) 'DP ${formatIDR(dp)} otomatis dipotong di invoice',
-            ].join(' · '),
-            style: AppFonts.sans(size: 12, color: t.textMuted),
+            ].join(', '),
+            style: AppFonts.sans(size: 13, color: t.textMuted),
           ),
         ],
-        _label('Status bayar'),
-        SegmentedTabs<_PayStatus>(
-          values: _PayStatus.values,
-          value: _status,
-          label: (v) => v == _PayStatus.paid ? 'Lunas' : 'Belum bayar',
-          onChanged: (v) => setState(() => _status = v),
-          keyPrefix: 'sale-status',
-          height: 40,
+        const SizedBox(height: 16),
+        FieldPair(
+          leftFlex: 4,
+          rightFlex: 5,
+          Labeled(
+            'Status bayar',
+            SegmentedTabs<_PayStatus>(
+              expand: true,
+              values: _PayStatus.values,
+              value: _status,
+              label: (v) => v == _PayStatus.paid ? 'Lunas' : 'Belum bayar',
+              onChanged: (v) => setState(() => _status = v),
+              keyPrefix: 'sale-status',
+            ),
+          ),
+          _status == _PayStatus.paid
+              ? Labeled(
+                  'Cara bayar',
+                  SegmentedTabs<PayMethod>(
+                    expand: true,
+                    values: PayMethod.values,
+                    value: _method,
+                    label: (m) => m.label,
+                    onChanged: (m) => setState(() => _method = m),
+                    keyPrefix: 'sale-method',
+                  ),
+                )
+              : Labeled(
+                  'Jatuh tempo',
+                  _DateField(value: _dueDate, help: 'Jatuh tempo', onChanged: (d) => setState(() => _dueDate = d)),
+                ),
         ),
-        if (_status == _PayStatus.paid) ...[
-          _label('Metode'),
-          SegmentedTabs<PayMethod>(
-            values: PayMethod.values,
-            value: _method,
-            label: (m) => m.label,
-            onChanged: (m) => setState(() => _method = m),
-            keyPrefix: 'sale-method',
-            height: 40,
-          ),
-        ] else ...[
-          _label('Jatuh tempo'),
-          _DateField(value: _dueDate, help: 'Jatuh tempo', onChanged: (d) => setState(() => _dueDate = d)),
-        ],
-        _label('Catatan'),
-        TextField(key: const Key('sale-notes'), controller: _notes),
-        if (_error != null) ...[
-          const SizedBox(height: 14),
-          Text(_error!, style: AppFonts.sans(size: 13, color: Palette.red600)),
-        ],
+        const FieldLabel('Catatan'),
+        TextField(
+          key: const Key('sale-notes'),
+          controller: _notes,
+          decoration: const InputDecoration(hintText: 'Opsional'),
+        ),
       ],
     );
   }

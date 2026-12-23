@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
@@ -9,11 +10,10 @@ import '../../widgets/common.dart';
 import '../projects/project_data.dart';
 import '../rab/rab_detail_data.dart' show errorText;
 import '../rab/rab_share.dart';
-import '../sales/sale_dialogs.dart' show SheetScaffold, showSideSheet;
 import '../sales/sales_data.dart' show PayMethod;
 import 'receipt_data.dart';
 
-/// Buat/ambil tautan publik kwitansi lalu buka dialog Bagikan (PDF · Salin · WhatsApp).
+/// Buat/ambil tautan publik kwitansi lalu buka dialog Bagikan (PDF, Salin, WhatsApp).
 Future<void> shareReceipt(
   BuildContext context,
   WidgetRef ref,
@@ -38,40 +38,24 @@ Future<void> shareReceipt(
   }
 }
 
-/// Tombol nomor kwitansi: ketuk untuk membagikan.
+/// Tombol kwitansi: ketuk untuk membagikan.
 class ReceiptButton extends ConsumerWidget {
-  const ReceiptButton({super.key, required this.receipt, required this.customer, this.label, this.iconOnly = false});
+  const ReceiptButton({super.key, required this.receipt, required this.customer, this.label});
 
   final ReceiptRef receipt;
   final String customer;
   final String? label;
 
-  /// Hanya ikon (bar atas yang sempit); nomor tampil di tooltip.
-  final bool iconOnly;
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    void share() => shareReceipt(context, ref, receipt, customer: customer);
-    if (iconOnly) {
-      return Tooltip(
-        message: 'Kwitansi ${receipt.number}',
-        child: OutlinedButton(
-          onPressed: share,
-          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 40), padding: EdgeInsets.zero),
-          child: const Icon(Icons.receipt_outlined, size: 18),
-        ),
-      );
-    }
-    return OutlinedButton.icon(
-      onPressed: share,
-      icon: const Icon(Icons.receipt_outlined, size: 18),
-      label: Text(label ?? receipt.number, style: AppFonts.mono(size: 13, weight: FontWeight.w600)),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => OutlinedButton.icon(
+    onPressed: () => shareReceipt(context, ref, receipt, customer: customer),
+    icon: const Icon(HeroiconsOutline.documentText),
+    label: Text(label ?? 'Kwitansi'),
+  );
 }
 
 // ===========================================================================
-// Bagian "Uang muka (DP)" di tab Info proyek
+// Panel "Uang muka dan kwitansi" di tab Invoice proyek
 
 class DownPaymentSection extends ConsumerStatefulWidget {
   const DownPaymentSection({super.key, required this.p, required this.canEdit});
@@ -106,7 +90,7 @@ class _DownPaymentSectionState extends ConsumerState<DownPaymentSection> {
   }
 
   Future<void> _add() async {
-    final dp = await showSideSheet<DownPayment>(context, child: const _DownPaymentSheet());
+    final dp = await showDialog<DownPayment>(context: context, builder: (_) => const _DownPaymentDialog());
     if (dp == null || !mounted) return;
     final before = {for (final d in p.downPayments) d.id};
     final saved = await _save([...p.downPayments, dp], 'DP dicatat');
@@ -124,6 +108,7 @@ class _DownPaymentSectionState extends ConsumerState<DownPaymentSection> {
         if (dp.receipt != null) 'Kwitansi ${dp.receipt!.number} akan dibatalkan.',
       ].join('\n'),
       confirmText: 'Hapus',
+      danger: true,
     );
     if (!ok || !mounted) return;
     await _save([
@@ -150,100 +135,84 @@ class _DownPaymentSectionState extends ConsumerState<DownPaymentSection> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final list = p.downPayments;
-    return Column(
+    return Panel(
       key: const Key('dp-section'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: 36,
-          child: Row(
-            children: [
-              const Expanded(child: SmallLabel('Uang muka (DP) & kwitansi')),
-              if (widget.canEdit)
-                TextButton.icon(
-                  key: const Key('dp-add'),
-                  onPressed: _busy ? null : _add,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Catat DP'),
-                ),
-            ],
-          ),
-        ),
-        if (list.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
+      title: 'Uang muka dan kwitansi',
+      badge: list.isEmpty ? null : const StatusBadge('DP diterima', tone: Tone.green),
+      trailing: widget.canEdit
+          ? OutlinedButton.icon(
+              key: const Key('dp-add'),
+              onPressed: _busy ? null : _add,
+              icon: const Icon(HeroiconsOutline.plus),
+              label: const Text('Catat DP'),
+            )
+          : null,
+      child: list.isEmpty
+          ? Text(
               'Belum ada DP. Kwitansi terbit otomatis saat DP dicatat.',
-              style: AppFonts.sans(size: 14, color: t.textMuted),
-            ),
-          ),
-        for (final (i, dp) in list.indexed)
-          Container(
-            key: Key('dp-row-$i'),
-            constraints: const BoxConstraints(minHeight: 56),
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: InkColor.c100)),
-            ),
-            child: Row(
+              style: AppFonts.sans(color: context.tokens.textMuted),
+            )
+          : Column(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        formatIDR(dp.amount),
-                        style: AppFonts.mono(size: 15, weight: FontWeight.w600, color: t.text),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [formatDate(dp.date), dp.method.label, ?dp.notes].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppFonts.sans(size: 13, color: t.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                if (dp.receipt != null)
-                  ReceiptButton(key: Key('dp-receipt-$i'), receipt: dp.receipt!, customer: _customer)
-                else if (widget.canEdit && dp.id != null)
-                  TextButton(
-                    key: Key('dp-issue-$i'),
-                    onPressed: _busy ? null : () => _issue(dp),
-                    child: const Text('Terbitkan kwitansi'),
-                  )
-                else
-                  Text('Belum ada kwitansi', style: AppFonts.sans(size: 13, color: t.textMuted)),
-                if (widget.canEdit)
-                  IconButton(
-                    key: Key('dp-delete-$i'),
-                    tooltip: 'Hapus DP',
-                    onPressed: _busy ? null : () => _delete(dp),
-                    icon: Icon(Icons.delete_outline, color: t.textMuted),
+                for (final (i, dp) in list.indexed)
+                  ListLine(
+                    key: Key('dp-row-$i'),
+                    title: formatIDR(dp.amount),
+                    subtitle: [
+                      formatDate(dp.date),
+                      dp.method.label.toLowerCase(),
+                      if (dp.notes != null) plainText(dp.notes!),
+                      dp.receipt?.number ?? 'belum ada kwitansi',
+                    ].join(', '),
+                    last: i == list.length - 1,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (dp.receipt != null)
+                          ReceiptButton(
+                            key: Key('dp-receipt-$i'),
+                            receipt: dp.receipt!,
+                            customer: _customer,
+                            label: 'Kirim kwitansi',
+                          )
+                        else if (widget.canEdit && dp.id != null)
+                          OutlinedButton(
+                            key: Key('dp-issue-$i'),
+                            onPressed: _busy ? null : () => _issue(dp),
+                            child: const Text('Terbitkan kwitansi'),
+                          ),
+                        if (widget.canEdit) ...[
+                          const SizedBox(width: 4),
+                          LinkAction(
+                            'Hapus DP',
+                            key: Key('dp-delete-$i'),
+                            danger: true,
+                            onTap: () {
+                              if (!_busy) _delete(dp);
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
               ],
             ),
-          ),
-      ],
     );
   }
 }
 
 // ===========================================================================
-// Side sheet "Catat DP"
+// Dialog "Catat DP"
 
-class _DownPaymentSheet extends StatefulWidget {
-  const _DownPaymentSheet();
+class _DownPaymentDialog extends StatefulWidget {
+  const _DownPaymentDialog();
 
   @override
-  State<_DownPaymentSheet> createState() => _DownPaymentSheetState();
+  State<_DownPaymentDialog> createState() => _DownPaymentDialogState();
 }
 
-class _DownPaymentSheetState extends State<_DownPaymentSheet> {
+class _DownPaymentDialogState extends State<_DownPaymentDialog> {
   DateTime _date = DateUtils.dateOnly(DateTime.now());
   PayMethod _method = PayMethod.transfer;
   final _amount = TextEditingController();
@@ -270,76 +239,69 @@ class _DownPaymentSheetState extends State<_DownPaymentSheet> {
     );
   }
 
-  Widget _label(String text) => Padding(padding: const EdgeInsets.only(top: 18, bottom: 8), child: SmallLabel(text));
-
   @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return SheetScaffold(
-      title: 'Catat DP',
-      subtitle: 'Kwitansi terbit otomatis setelah disimpan',
-      saveKey: const Key('dp-save'),
-      saveLabel: 'Simpan & terbitkan',
-      onSave: _save,
-      children: [
-        _label('Jumlah'),
-        TextField(
-          key: const Key('dp-amount'),
-          controller: _amount,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
-            LengthLimitingTextInputFormatter(12),
-            ThousandsFormatter(),
-          ],
-          style: AppFonts.mono(size: 15, color: t.text),
-          decoration: const InputDecoration(prefixText: 'Rp ', hintText: '0'),
-        ),
-        _label('Tanggal terima'),
-        OutlinedButton(
-          key: const Key('dp-date'),
-          onPressed: () async {
-            final d = await showDatePicker(
-              context: context,
-              initialDate: _date,
-              firstDate: DateTime(2020),
-              lastDate: DateTime(DateTime.now().year + 2, 12, 31),
-              helpText: 'Tanggal terima DP',
-            );
-            if (d != null) setState(() => _date = d);
-          },
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 44),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-          ),
-          child: Row(
-            children: [
-              Expanded(child: Text(formatDate(_date), style: AppFonts.sans(size: 14, color: t.text))),
-              Icon(Icons.calendar_today_outlined, size: 16, color: t.textMuted),
-            ],
-          ),
-        ),
-        _label('Cara bayar'),
-        SegmentedTabs<PayMethod>(
-          values: PayMethod.values,
-          value: _method,
-          label: (m) => m.label,
-          onChanged: (m) => setState(() => _method = m),
-          keyPrefix: 'dp-method',
-          height: 40,
-        ),
-        _label('Catatan (opsional)'),
-        TextField(
-          key: const Key('dp-notes'),
-          controller: _notes,
-          decoration: const InputDecoration(hintText: 'mis. Transfer BCA a.n. Hotel Tunjungan'),
-        ),
-        if (_error != null) ...[
-          const SizedBox(height: 14),
-          Text(_error!, key: const Key('dp-error'), style: AppFonts.sans(size: 13, color: Palette.red600)),
+  Widget build(BuildContext context) => FormDialog(
+    title: 'Catat DP',
+    subtitle: 'Kwitansi terbit otomatis setelah disimpan.',
+    saveKey: const Key('dp-save'),
+    saveLabel: 'Simpan dan terbitkan',
+    onSave: _save,
+    error: _error,
+    errorKey: const Key('dp-error'),
+    children: [
+      const FieldLabel('Jumlah diterima', first: true),
+      TextField(
+        key: const Key('dp-amount'),
+        controller: _amount,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(12),
+          ThousandsFormatter(),
         ],
-      ],
-    );
-  }
+        decoration: const InputDecoration(prefixText: 'Rp ', hintText: '0'),
+      ),
+      const SizedBox(height: 16),
+      FieldPair(
+        leftFlex: 2,
+        rightFlex: 3,
+        Labeled(
+          'Tanggal terima',
+          PickerField(
+            key: const Key('dp-date'),
+            text: formatDate(_date),
+            icon: HeroiconsOutline.calendar,
+            onTap: () async {
+              final d = await showDatePicker(
+                context: context,
+                initialDate: _date,
+                firstDate: DateTime(2020),
+                lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+                helpText: 'Tanggal terima DP',
+              );
+              if (d != null) setState(() => _date = d);
+            },
+          ),
+        ),
+        Labeled(
+          'Cara bayar',
+          SegmentedTabs<PayMethod>(
+            expand: true,
+            values: PayMethod.values,
+            value: _method,
+            label: (m) => m.label,
+            onChanged: (m) => setState(() => _method = m),
+            keyPrefix: 'dp-method',
+          ),
+        ),
+      ),
+      const FieldLabel('Catatan'),
+      TextField(
+        key: const Key('dp-notes'),
+        controller: _notes,
+        decoration: const InputDecoration(hintText: 'Transfer BCA dari Hotel Tunjungan'),
+      ),
+    ],
+  );
 }

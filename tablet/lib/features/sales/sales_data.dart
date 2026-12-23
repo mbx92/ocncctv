@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show DateTimeRange;
+import 'package:flutter/material.dart' show DateTimeRange, DateUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_client.dart';
@@ -32,7 +32,7 @@ enum PayMethod {
   };
 }
 
-/// Filter daftar K8: Semua · Belum bayar · Lunas.
+/// Filter daftar: Semua, Belum bayar, Lunas.
 enum SaleFilter {
   all('Semua'),
   unpaid('Belum bayar'),
@@ -63,7 +63,8 @@ class Sale {
     required this.dueDate,
     required this.goodsCost,
     required this.paymentNotes,
-  });
+    int? margin,
+  }) : margin = margin ?? net - goodsCost;
 
   factory Sale.fromJson(Map<String, dynamic> j) => Sale(
     id: _int(j['id']),
@@ -82,6 +83,7 @@ class Sale {
     due: _int(j['dueAmount']),
     dueDate: parseYmd(j['dueDate']),
     goodsCost: _int(j['totalHpp']),
+    margin: j['netMargin'] == null ? null : _int(j['netMargin']),
     paymentNotes: _str(j['paymentNotes']),
   );
 
@@ -107,6 +109,9 @@ class Sale {
   final int due;
   final DateTime? dueDate;
   final int goodsCost;
+
+  /// Nilai setelah diskon dan modal barang.
+  final int margin;
   final String? paymentNotes;
 
   /// Yang masih harus dibayar pelanggan.
@@ -115,8 +120,23 @@ class Sale {
   /// Yang sudah masuk: lunas = semua, belum lunas = DP saja.
   int get received => paid ? net : downPayment;
 
-  Tone get tone => paid ? Tone.green : Tone.amber;
-  String get statusLabel => paid ? 'Lunas' : 'Belum bayar';
+  bool isLate([DateTime? now]) =>
+      !paid && due > 0 && dueDate != null && dueDate!.isBefore(DateUtils.dateOnly(now ?? DateTime.now()));
+
+  Tone get tone => paid
+      ? Tone.green
+      : isLate()
+      ? Tone.red
+      : downPayment > 0
+      ? Tone.sky
+      : Tone.amber;
+  String get statusLabel => paid
+      ? 'Lunas'
+      : isLate()
+      ? 'Terlambat'
+      : downPayment > 0
+      ? 'DP masuk'
+      : 'Belum bayar';
 
   bool matches(String query) {
     final q = query.trim().toLowerCase();
@@ -140,6 +160,9 @@ class SalesTotals {
     required this.net,
     required this.received,
     required this.outstanding,
+    required this.margin,
+    required this.unpaid,
+    required this.late,
   });
 
   factory SalesTotals.of(List<Sale> rows) => SalesTotals(
@@ -148,6 +171,9 @@ class SalesTotals {
     net: rows.fold(0, (s, r) => s + r.net),
     received: rows.fold(0, (s, r) => s + r.received),
     outstanding: rows.fold(0, (s, r) => s + r.remaining),
+    margin: rows.fold(0, (s, r) => s + r.margin),
+    unpaid: rows.where((r) => r.remaining > 0).length,
+    late: rows.where((r) => r.isLate()).length,
   );
 
   final int count;
@@ -155,6 +181,9 @@ class SalesTotals {
   final int net;
   final int received;
   final int outstanding;
+  final int margin;
+  final int unpaid;
+  final int late;
 }
 
 // ---------------------------------------------------------------------------
@@ -247,15 +276,18 @@ class InvoiceOfficial {
 
 /// Kwitansi aktif proyek di invoice (`receipts`): uang muka lalu pelunasan.
 class InvoiceReceipt {
-  const InvoiceReceipt({required this.number, required this.dp, required this.date, required this.amount});
+  const InvoiceReceipt({required this.number, required this.dp, required this.date, required this.amount, this.id});
 
   factory InvoiceReceipt.fromJson(Map<String, dynamic> j) => InvoiceReceipt(
     number: '${j['number'] ?? ''}',
     dp: j['kind'] == 'dp',
     date: parseYmd(j['date']),
     amount: _int(j['amount']),
+    id: j['id'] == null ? null : _int(j['id']),
   );
 
+  /// Kosong bila kwitansinya tidak ditemukan di server.
+  final int? id;
   final String number;
   final bool dp;
   final DateTime? date;
@@ -308,10 +340,10 @@ class Invoice {
     ];
     return Invoice(
       id: _int(j['id']),
-      invoiceNumber: _str(j['invoiceNumber']) ?? '—',
+      invoiceNumber: _str(j['invoiceNumber']) ?? '-',
       date: parseYmd(j['date']) ?? DateTime.now(),
       title: _str(j['title']),
-      customerName: _str(j['customerName']) ?? '—',
+      customerName: _str(j['customerName']) ?? '-',
       paid: j['paymentStatus'] == 'paid',
       paymentMethodLabel: _str(j['paymentMethodLabel']),
       paidAt: parseYmd(j['paidAt']),
@@ -346,7 +378,8 @@ class Invoice {
       downPaymentLabel: _str(j['downPaymentLabel']),
       settlementReceipt: ReceiptRef.fromJson(j['settlementReceipt']),
       receipts: [
-        for (final r in (j['receipts'] as List? ?? const []).whereType<Map<String, dynamic>>()) InvoiceReceipt.fromJson(r),
+        for (final r in (j['receipts'] as List? ?? const []).whereType<Map<String, dynamic>>())
+          InvoiceReceipt.fromJson(r),
       ],
       city: _str(j['city']) ?? 'Denpasar',
     );

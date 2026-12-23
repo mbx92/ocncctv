@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/app_update.dart';
-import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../auth/auth.dart';
@@ -95,43 +95,28 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
       canPop: canLater,
       child: AlertDialog(
         key: const Key('update-dialog'),
-        titlePadding: EdgeInsets.zero,
-        contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
-        title: Container(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 18),
-          decoration: BoxDecoration(
-            color: t.navBg,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: t.navActiveBg, borderRadius: BorderRadius.circular(12)),
-                child: Image.asset('assets/logo-mark.png'),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s.mandatory ? 'Pembaruan wajib' : 'Versi baru tersedia',
-                      style: AppFonts.sans(size: 18, weight: FontWeight.w600, color: Palette.white),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${s.current?.name ?? '?'}  →  ${r?.versionName ?? '?'}',
-                      key: const Key('update-versions'),
-                      style: AppFonts.mono(size: 13, color: t.navText),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              busy
+                  ? 'Mengunduh pembaruan'
+                  : s.mandatory
+                  ? 'Pembaruan wajib'
+                  : 'Versi baru tersedia',
+            ),
+            const SizedBox(height: 4),
+            Text(
+              [
+                'OCN Tablet ${r?.versionName ?? ''}',
+                if (r != null && r.sizeBytes > 0) formatBytes(r.sizeBytes),
+                if (s.current != null) 'terpasang ${s.current!.name}',
+              ].join(', '),
+              key: const Key('update-versions'),
+              style: AppFonts.sans(color: t.textMuted),
+            ),
+          ],
         ),
         content: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 440, minWidth: 380),
@@ -139,28 +124,29 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                [
-                  if (r?.sizeBytes != null && r!.sizeBytes > 0) 'Ukuran ${formatBytes(r.sizeBytes)}',
-                  if (r?.createdAt != null) 'dirilis ${formatDate(r!.createdAt!)}',
-                ].join(' · '),
-                style: AppFonts.sans(size: 12, color: t.textMuted),
-              ),
-              if (r != null && r.notes.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  'Yang baru',
-                  style: AppFonts.sans(size: 13, weight: FontWeight.w600, color: t.text),
-                ),
-                const SizedBox(height: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 180),
-                  child: SingleChildScrollView(
-                    child: Text(r.notes, style: AppFonts.sans(size: 13, color: t.text, height: 1.45)),
+              if (r != null && r.notes.isNotEmpty && !busy) ...[
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(color: t.surfaceMuted, borderRadius: BorderRadius.circular(12)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Yang baru',
+                        style: AppFonts.sans(weight: FontWeight.w600, color: t.text),
+                      ),
+                      const SizedBox(height: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 180),
+                        child: SingleChildScrollView(
+                          child: Text(r.notes, style: AppFonts.sans(color: t.textMuted, height: 1.45)),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 16),
               ],
-              const SizedBox(height: 16),
               if (busy || installing) ...[
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -168,34 +154,34 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
                     key: const Key('update-progress'),
                     value: installing ? 1 : s.progress,
                     minHeight: 8,
-                    backgroundColor: t.surfaceMuted,
+                    backgroundColor: t.track,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   installing
                       ? 'Unduhan selesai. Ketuk "Perbarui" di layar penginstal Android.'
-                      : 'Mengunduh… ${(s.progress * 100).round()}%',
-                  style: AppFonts.sans(size: 12, color: t.textMuted),
+                      : '${(s.progress * 100).round()}% terunduh. Setelah selesai, ketuk Perbarui di layar penginstal Android.',
+                  style: AppFonts.sans(color: t.textMuted, height: 1.4),
                 ),
               ] else if (_needsPermission) ...[
                 _Note(
-                  icon: Icons.shield_outlined,
+                  icon: HeroiconsOutline.shieldCheck,
                   text: 'Izinkan aplikasi OCN memasang pembaruan: buka pengaturan, aktifkan "Izinkan dari sumber ini", lalu kembali dan ketuk Perbarui.',
                 ),
               ] else if (s.phase == UpdatePhase.error && s.error != null) ...[
-                _Note(icon: Icons.error_outline, text: s.error!, error: true),
+                _Note(icon: HeroiconsOutline.exclamationCircle, text: s.error!, error: true),
               ] else
                 Text(
                   'Data tidak hilang: pembaruan hanya mengganti aplikasi. Sesi login tetap tersimpan.',
-                  style: AppFonts.sans(size: 12, color: t.textMuted),
+                  style: AppFonts.sans(color: t.textMuted, height: 1.4),
                 ),
             ],
           ),
         ),
         actions: [
           if (canLater)
-            TextButton(
+            OutlinedButton(
               key: const Key('update-later'),
               onPressed: () {
                 ctrl.dismiss();
@@ -204,18 +190,18 @@ class _UpdateDialogState extends ConsumerState<UpdateDialog> {
               child: const Text('Nanti'),
             ),
           if (s.phase == UpdatePhase.downloading)
-            TextButton(onPressed: ctrl.cancelDownload, child: const Text('Batal')),
+            OutlinedButton(onPressed: ctrl.cancelDownload, child: const Text('Batal')),
           if (_needsPermission && !busy)
             OutlinedButton.icon(
               key: const Key('update-permission'),
               onPressed: () => ref.read(platformBridgeProvider).openInstallSettings(),
-              icon: const Icon(Icons.settings_outlined, size: 18),
+              icon: const Icon(HeroiconsOutline.cog6Tooth, size: 18),
               label: const Text('Buka pengaturan'),
             ),
           FilledButton.icon(
             key: const Key('update-now'),
             onPressed: busy ? null : _update,
-            icon: const Icon(Icons.system_update_alt, size: 18),
+            icon: const Icon(HeroiconsOutline.arrowDownTray, size: 18),
             label: Text(
               installing
                   ? 'Pasang lagi'

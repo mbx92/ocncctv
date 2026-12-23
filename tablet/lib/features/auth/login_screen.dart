@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/providers.dart';
@@ -64,20 +65,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Alamat aplikasi web OCN, mis. https://ocn.usahaanda.id'),
+              const Text('Alamat aplikasi web OCN, misalnya https://ocn.usahaanda.id'),
               const SizedBox(height: 12),
               TextField(
                 controller: controller,
                 autofocus: true,
                 keyboardType: TextInputType.url,
-                decoration: const InputDecoration(hintText: 'https://…'),
+                decoration: const InputDecoration(hintText: 'https://ocn.usahaanda.id'),
                 onSubmitted: (v) => Navigator.pop(ctx, v),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           FilledButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Simpan')),
         ],
       ),
@@ -112,34 +113,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               onTogglePassword: () => setState(() => _showPassword = !_showPassword),
               onSubmit: _submit,
               onEditServer: _editServer,
-              onToggleTheme: () {
-                final next = t.name == OcnTokens.workshop.name ? OcnTokens.professional : OcnTokens.workshop;
-                ref.read(themeProvider.notifier).set(next);
-              },
             );
-            return SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: c.maxHeight),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: wide ? 96 : 32, vertical: 32),
-                  child: wide
-                      ? Row(
-                          children: [
-                            const Expanded(child: _Hero()),
-                            const SizedBox(width: 48),
-                            SizedBox(width: 424, child: card),
-                          ],
-                        )
-                      : Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const _Brand(),
-                            const SizedBox(height: 32),
-                            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: card),
-                          ],
-                        ),
-                ),
+            final form = Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(32),
+                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 380), child: card),
               ),
+            );
+            if (wide) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Expanded(flex: 7, child: _Hero()),
+                  Expanded(
+                    flex: 9,
+                    child: ColoredBox(color: t.surface, child: form),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Papan ketik terbuka di potret: sisakan ruang untuk formulir.
+                if (MediaQuery.viewInsetsOf(context).bottom == 0) const SizedBox(height: 300, child: _Hero()),
+                Expanded(
+                  child: ColoredBox(color: t.surface, child: form),
+                ),
+              ],
             );
           },
         ),
@@ -148,62 +149,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 }
 
-class _Brand extends StatelessWidget {
-  const _Brand();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Image.asset('assets/logo-mark.png', width: 56, height: 56),
-        const SizedBox(width: 16),
-        Text(
-          'OCN',
-          style: AppFonts.sans(size: 24, weight: FontWeight.w700, color: Palette.white, letterSpacing: 1),
-        ),
-      ],
-    );
-  }
-}
-
 class _Hero extends StatelessWidget {
   const _Hero();
 
   @override
-  Widget build(BuildContext context) {
-    final mono = AppFonts.mono(size: 12, weight: FontWeight.w500, color: InkColor.c500);
-    return Column(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(48),
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _Brand(),
-        const SizedBox(height: 88),
+        Image.asset('assets/logo-mark.png', width: 72, height: 72),
+        const Spacer(),
         Text(
-          'RUANG KERJA OCN',
-          style: AppFonts.sans(size: 12, weight: FontWeight.w600, color: const Color(0xFF4FC7C0), letterSpacing: 1.2),
+          'Semua pekerjaan lapangan, tagihan, dan stok di satu tempat.',
+          style: AppFonts.sans(size: 28, weight: FontWeight.w600, color: Palette.white, height: 1.2),
         ),
-        const SizedBox(height: 16),
-        Text(
-          'Menghubungkan perangkat.\nMenggerakkan usaha.',
-          style: AppFonts.sans(size: 40, weight: FontWeight.w700, color: Palette.white, height: 1.15),
-        ),
-        const SizedBox(height: 32),
-        Text(
-          'Kelola penawaran, instalasi CCTV, dan pekerjaan networking\ndalam satu ruang operasional.',
-          style: AppFonts.sans(size: 16, color: InkColor.c300, height: 1.5),
-        ),
-        const SizedBox(height: 120),
-        Wrap(
-          spacing: 64,
-          children: [
-            Text('01 / CCTV', style: mono),
-            Text('02 / NETWORKING', style: mono),
-            Text('03 / INSTALASI', style: mono),
-          ],
-        ),
+        const SizedBox(height: 10),
+        Text('OCN, CCTV & Networking', style: AppFonts.sans(color: NightPanel.muted)),
       ],
-    );
-  }
+    ),
+  );
 }
 
 class _LoginCard extends StatelessWidget {
@@ -218,7 +183,6 @@ class _LoginCard extends StatelessWidget {
     required this.onTogglePassword,
     required this.onSubmit,
     required this.onEditServer,
-    required this.onToggleTheme,
   });
 
   final TextEditingController username;
@@ -231,55 +195,25 @@ class _LoginCard extends StatelessWidget {
   final VoidCallback onTogglePassword;
   final VoidCallback onSubmit;
   final VoidCallback onEditServer;
-  final VoidCallback onToggleTheme;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final host = Uri.tryParse(serverUrl)?.authority ?? serverUrl;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(32, 28, 32, 24),
-      decoration: BoxDecoration(color: t.surface, borderRadius: BorderRadius.circular(t.radiusPanel)),
-      child: AutofillGroup(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                Image.asset('assets/logo-mark.png', width: 28, height: 28, color: t.text),
-                const SizedBox(width: 10),
-                Text(
-                  'OCN',
-                  style: AppFonts.sans(size: 18, weight: FontWeight.w700, color: t.text),
-                ),
-                const Spacer(),
-                Tooltip(
-                  message: 'Ganti tema',
-                  child: InkWell(
-                    onTap: onToggleTheme,
-                    borderRadius: BorderRadius.circular(4),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Text(
-                        t.name.toUpperCase(),
-                        style: AppFonts.sans(size: 11, weight: FontWeight.w500, color: t.textMuted, letterSpacing: 1.2),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 32),
-            Text(
-              'Selamat datang kembali.',
-              style: AppFonts.sans(size: 22, weight: FontWeight.w600, color: t.textTitle),
-            ),
-            const SizedBox(height: 6),
-            Text('Masuk dengan akun operasional Anda.', style: AppFonts.sans(size: 14, color: t.textMuted)),
-            const SizedBox(height: 28),
-            const SmallLabel('Username'),
-            const SizedBox(height: 6),
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'Masuk ke OCN',
+            style: AppFonts.sans(size: 28, weight: FontWeight.w600, color: t.textTitle),
+          ),
+          const SizedBox(height: 4),
+          Text('Pakai akun operasional Anda', style: AppFonts.sans(color: t.textMuted)),
+          const SizedBox(height: 24),
+          Labeled(
+            'Username',
             TextField(
               key: const Key('login-username'),
               controller: username,
@@ -287,12 +221,12 @@ class _LoginCard extends StatelessWidget {
               textInputAction: TextInputAction.next,
               autocorrect: false,
               enabled: !busy,
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.person_outline, size: 18)),
               onSubmitted: (_) => passwordFocus.requestFocus(),
             ),
-            const SizedBox(height: 16),
-            const SmallLabel('Password'),
-            const SizedBox(height: 6),
+          ),
+          const SizedBox(height: 16),
+          Labeled(
+            'Password',
             TextField(
               key: const Key('login-password'),
               controller: password,
@@ -304,55 +238,53 @@ class _LoginCard extends StatelessWidget {
               decoration: InputDecoration(
                 suffixIcon: IconButton(
                   tooltip: showPassword ? 'Sembunyikan password' : 'Tampilkan password',
-                  icon: Icon(showPassword ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18),
+                  icon: Icon(showPassword ? HeroiconsOutline.eyeSlash : HeroiconsOutline.eye, size: 18),
                   onPressed: onTogglePassword,
                 ),
               ),
               onSubmitted: (_) => onSubmit(),
             ),
-            if (error != null) ...[
-              const SizedBox(height: 16),
-              Container(
-                key: const Key('login-error'),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                decoration: BoxDecoration(color: Palette.red100, borderRadius: BorderRadius.circular(t.radiusControl)),
-                child: Text(error!, style: AppFonts.sans(size: 13, color: Palette.red700)),
-              ),
-            ],
-            const SizedBox(height: 24),
-            SizedBox(
-              height: 48,
-              child: FilledButton.icon(
-                key: const Key('login-submit'),
-                onPressed: busy ? null : onSubmit,
-                icon: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Palette.white),
-                      )
-                    : const Icon(Icons.chevron_right, size: 18),
-                label: Text(busy ? 'Memeriksa…' : 'Masuk'),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Icon(Icons.dns_outlined, size: 14, color: t.textMuted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    host,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppFonts.mono(size: 12, color: t.textMuted),
-                  ),
-                ),
-                TextButton(onPressed: busy ? null : onEditServer, child: const Text('Ubah server')),
-              ],
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 16),
+            Container(
+              key: const Key('login-error'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(color: Palette.red100, borderRadius: BorderRadius.circular(t.radiusControl)),
+              child: Text(error!, style: AppFonts.sans(size: 13, color: Palette.red700)),
             ),
           ],
-        ),
+          const SizedBox(height: 24),
+          SizedBox(
+            height: 48,
+            child: FilledButton.icon(
+              key: const Key('login-submit'),
+              onPressed: busy ? null : onSubmit,
+              icon: busy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Palette.white),
+                    )
+                  : null,
+              label: Text(busy ? 'Memeriksa' : 'Masuk'),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Server: $host',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(color: t.textMuted),
+                ),
+              ),
+              TextButton(onPressed: busy ? null : onEditServer, child: const Text('Ubah server')),
+            ],
+          ),
+        ],
       ),
     );
   }

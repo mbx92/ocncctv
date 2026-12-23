@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +7,6 @@ import 'package:ocn_tablet/core/format.dart';
 import 'package:ocn_tablet/features/auth/auth.dart';
 import 'package:ocn_tablet/features/calendar/calendar_data.dart';
 import 'package:ocn_tablet/features/catalog/catalog_data.dart';
-import 'package:ocn_tablet/features/dashboard/dashboard_screen.dart' show KpiCard;
 import 'package:ocn_tablet/features/finance/finance_data.dart';
 import 'package:ocn_tablet/features/projects/project_data.dart';
 import 'package:ocn_tablet/features/projects/project_files_tab.dart';
@@ -17,7 +15,8 @@ import 'package:ocn_tablet/features/settings/settings_screen.dart';
 import 'package:ocn_tablet/features/shell/app_shell.dart' show railMetrics;
 import 'package:ocn_tablet/features/stock/stock_data.dart';
 import 'package:ocn_tablet/features/technician/technician_data.dart';
-import 'package:ocn_tablet/widgets/common.dart' show StatTile;
+import 'package:ocn_tablet/widgets/common.dart' show StatStrip;
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import 'helpers.dart';
 
@@ -374,6 +373,17 @@ class FakeTechnicianRepository implements TechnicianRepository {
       },
     ],
   });
+
+  @override
+  Future<TechProjectDetail> project(int id) async => TechProjectDetail.fromJson(id, {
+    'project': {
+      'crew': ['Pande', 'Komang'],
+      'scope': [
+        {'name': 'Kamera IP 4MP', 'quantity': 12, 'unit': 'unit'},
+      ],
+      'files': [],
+    },
+  });
 }
 
 class FakeProjectFileRepository implements ProjectFileRepository {
@@ -393,7 +403,7 @@ class FakeProjectFileRepository implements ProjectFileRepository {
   ];
 
   @override
-  Future<Uint8List> bytes(int fileId) async => Uint8List(0);
+  Future<Uint8List> bytes(String url) async => Uint8List(0);
 
   @override
   Future<String> download(ProjectFile f) async => '/cache/${f.filename}';
@@ -501,7 +511,7 @@ void main() {
       expect(updates.checks, 1);
       expect(find.byKey(const Key('update-dialog')), findsOneWidget);
       expect(find.text('Versi baru tersedia'), findsOneWidget);
-      expect(find.text('0.2.0  →  0.3.0'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'OCN Tablet 0\.3\.0.*terpasang 0\.2\.0')), findsOneWidget);
       expect(find.text('- Menu Katalog supplier'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('update-later')));
@@ -566,9 +576,7 @@ void main() {
       expect(find.byKey(const Key('nav-update-dot')), findsNothing);
 
       await go(tester, '/settings');
-      await tester.tap(find.byKey(const Key('settings-app')));
-      await tester.pumpAndSettle();
-      expect(find.text('Versi 0.2.0 (build 2)'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('settings-version'))).data, contains('0.2.0'));
       expect(find.text('Sudah versi terbaru'), findsOneWidget);
 
       updates.latest = release(code: 4, name: '0.4.0');
@@ -576,7 +584,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(updates.checks, 2);
       expect(find.byKey(const Key('update-dialog')), findsOneWidget);
-      expect(find.text('0.2.0  →  0.4.0'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'OCN Tablet 0\.4\.0.*terpasang 0\.2\.0')), findsOneWidget);
     });
   });
 
@@ -587,7 +595,7 @@ void main() {
     final strip = tester.getSize(find.byKey(const Key('status-bar-strip')));
     expect(strip.height, 24);
     // Logo rail & judul halaman berada di bawah pita status bar.
-    expect(tester.getTopLeft(find.text('Dashboard')).dy, greaterThan(24));
+    expect(tester.getTopLeft(find.text('Buat RAB')).dy, greaterThan(24));
     expect(tester.getTopLeft(find.byKey(const Key('nav-/'))).dy, greaterThan(24));
   });
 
@@ -596,11 +604,12 @@ void main() {
     await tester.tap(find.byKey(const Key('nav-avatar')));
     await tester.pumpAndSettle();
     expect(find.text('wayan'), findsOneWidget);
-    expect(find.text('Admin'), findsOneWidget);
-    expect(find.text('Terhubung ke 10.0.2.2'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('theme-Professional')));
+    expect(find.text('Admin, terhubung ke 10.0.2.2'), findsOneWidget);
+    final light = Theme.of(tester.element(find.byKey(const Key('profile-panel')))).brightness;
+    expect(light, Brightness.light);
+    await tester.tap(find.text('Gelap'));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(Theme.of(tester.element(find.byKey(const Key('profile-panel')))).brightness, Brightness.dark);
     await tester.tap(find.byKey(const Key('profile-settings')));
     await tester.pumpAndSettle();
     expect(find.text('Akun, tampilan, aplikasi, dan data usaha'), findsOneWidget);
@@ -626,13 +635,12 @@ void main() {
     );
     await go(tester, '/catalog');
 
-    expect(find.text('Katalog Supplier'), findsOneWidget);
-    expect(find.text('PT Sumber Kamera · sync 28 Nov 2026 06.00'), findsOneWidget);
+    expect(find.textContaining('PT Sumber Kamera'), findsOneWidget);
+    expect(find.textContaining('sinkron 28 Nov 2026'), findsOneWidget);
     expect(find.text('Kamera IP 4MP ColorVu'), findsOneWidget);
     expect(find.text('Rp 700.000'), findsOneWidget);
-    expect(find.text('Rp 650.000'), findsOneWidget); // harga sebelumnya
-    expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
-    expect(find.text('/roll · 305 m'), findsOneWidget);
+    expect(find.text('Naik 7,7%'), findsOneWidget); // dari 650.000
+    expect(find.textContaining('1 roll berisi 305 meter'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('catalog-search')), 'kabel');
     await tester.pump(const Duration(milliseconds: 400));
@@ -645,7 +653,7 @@ void main() {
     await tester.tap(find.byKey(const Key('catalog-sheet-ezviz')));
     await tester.pumpAndSettle();
     expect(find.text('Ezviz C6N'), findsOneWidget);
-    expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
+    expect(find.textContaining('Turun'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('catalog-e1')));
     await tester.pumpAndSettle();
@@ -682,9 +690,9 @@ void main() {
     final now = DateTime.now();
     expect(find.text('${monthNamesLong[now.month - 1]} ${now.year}'), findsOneWidget);
     expect(find.text('2 agenda hari ini'), findsOneWidget);
-    expect(find.text(formatLongDate(now)), findsOneWidget);
-    expect(find.text('Pak Budi'), findsOneWidget);
-    expect(find.text('Jam 10 pagi'), findsOneWidget);
+    expect(find.text('2 agenda'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('calendar-selected'))).data, formatDayLong(now));
+    expect(find.text('Pak Budi, Jam 10 pagi'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('calendar-add')));
     await tester.pumpAndSettle();
@@ -703,7 +711,7 @@ void main() {
     // Filter Proyek menyembunyikan jadwal.
     await tester.tap(find.byKey(const Key('calendar-filter-projects')));
     await tester.pumpAndSettle();
-    expect(find.text('Pak Budi'), findsNothing);
+    expect(find.textContaining('Pak Budi'), findsNothing);
 
     await tester.tap(find.byKey(const Key('calendar-next')));
     await tester.pumpAndSettle();
@@ -722,7 +730,7 @@ void main() {
     await go(tester, '/stock');
 
     expect(find.text('Kamera IP 4MP'), findsOneWidget);
-    expect(find.text('1 roll = 305 meter'), findsOneWidget);
+    expect(find.text('1 roll berisi 305 meter'), findsOneWidget);
     expect(find.text('Rp 6.500.000'), findsOneWidget); // nilai stok 8×700rb + 1×900rb
     await tester.tap(find.byKey(const Key('stock-level-empty')));
     await tester.pumpAndSettle();
@@ -756,7 +764,7 @@ void main() {
     await go(tester, '/finance');
 
     expect(find.text('Rp 84.250.000'), findsWidgets);
-    expect(find.text('margin 25,4%'), findsOneWidget);
+    expect(find.text('25,4%'), findsOneWidget);
     expect(find.text('Upah teknisi'), findsOneWidget); // batang kategori
     expect(find.text('Rp 46.900.000'), findsOneWidget); // estimasi kas
 
@@ -781,7 +789,7 @@ void main() {
     await tester.tap(find.byKey(const Key('finance-tab-capital')));
     await tester.pumpAndSettle();
     expect(find.text('Modal awal'), findsOneWidget);
-    expect(find.text('+ Rp 50.000.000'), findsOneWidget);
+    expect(find.text('Rp 50.000.000'), findsWidgets);
     expect(find.byKey(const Key('capital-add')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -825,9 +833,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-tab-files')));
     await tester.pumpAndSettle();
-    expect(find.text('Foto (1)'.toUpperCase()), findsOneWidget);
+    expect(find.text('1 foto'), findsOneWidget);
     expect(find.text('denah-lobby.pdf'), findsOneWidget);
-    await tester.tap(find.text('denah-lobby.pdf'));
+    await tapVisible(tester, find.text('Buka'));
     await tester.pumpAndSettle();
     expect(bridge.opened, ['/cache/denah-lobby.pdf']);
   });
@@ -853,8 +861,6 @@ void main() {
     await go(tester, '/settings');
     await tester.tap(find.byKey(const Key('settings-business')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('settings-app')));
-    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
@@ -865,34 +871,36 @@ void main() {
     await go(tester, '/projects');
     await tester.tap(find.byKey(const ValueKey('tech-project-9')));
     await tester.pumpAndSettle();
-    expect(find.text('Daftar proyek'), findsOneWidget);
+    expect(find.byKey(const Key('header-back')), findsOneWidget);
     await go(tester, '/wages');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('kartu statistik sama tinggi walau tanpa keterangan', (tester) async {
-    double h(String label) => tester
-        .getSize(find.ancestor(of: find.text(label), matching: find.byType(StatTile)).first)
-        .height;
-    await pumpApp(tester, user: admin, overrides: moduleOverrides());
-    await go(tester, '/finance');
-    await tester.tap(find.byKey(const Key('finance-tab-capital')));
-    await tester.pumpAndSettle();
-    // Baris 1 (berikon, sebagian tanpa keterangan) & baris 2 (tanpa ikon, campuran).
-    final heights = {
-      for (final l in ['Estimasi kas', 'Modal bersih', 'Aset peralatan', 'Total setoran', 'Penjualan masuk'])
-        h(l.toUpperCase()),
-    };
-    expect(heights, hasLength(1));
+  testWidgets('angka statistik satu baris sejajar dan sama tinggi', (tester) async {
+    /// Posisi atas dan tinggi tiap angka di kartu ringkasan pertama, dikelompokkan per baris.
+    void sejajar(int perRow) {
+      final strip = find.byType(StatStrip).first;
+      final items = tester.widget<StatStrip>(strip).items;
+      expect(items.length, greaterThan(1));
+      for (var i = 0; i < items.length; i += perRow) {
+        final rects = [
+          for (final s in items.skip(i).take(perRow))
+            tester.getRect(find.descendant(of: strip, matching: find.text(s.label)).first),
+        ];
+        expect({for (final r in rects) r.top}, hasLength(1));
+        expect({for (final r in rects) r.height}, hasLength(1));
+      }
+    }
 
+    await pumpApp(tester, user: admin, overrides: moduleOverrides());
+    await go(tester, '/sales');
+    sejajar(4);
     await go(tester, '/stock');
-    expect(h('JENIS BARANG'), h('NILAI STOK'));
+    sejajar(tester.widget<StatStrip>(find.byType(StatStrip).first).items.length);
 
     tester.view.physicalSize = const Size(800, 1280);
-    await go(tester, '/');
-    final kpis = find.byType(KpiCard);
-    final kpiHeights = {for (final e in kpis.evaluate()) tester.getSize(find.byWidget(e.widget)).height};
-    expect(kpiHeights, hasLength(1));
+    await go(tester, '/sales');
+    sejajar(2);
     expect(tester.takeException(), isNull);
   });
 
@@ -901,7 +909,7 @@ void main() {
     final m = railMetrics(728, 10);
     expect(m.fits, isTrue);
     expect(m.tight, isFalse);
-    expect(m.itemHeight, closeTo(58.4, 0.1));
+    expect(m.itemHeight, closeTo(56, 0.1));
     final small = railMetrics(600, 10);
     expect(small.fits, isTrue);
     expect(small.tight, isTrue);
@@ -923,7 +931,11 @@ void main() {
 
   testWidgets('keuangan → laporan: rentang, laba rugi, per proyek, pengeluaran, tren', (tester) async {
     final finance = FakeFinanceRepository();
-    await pumpApp(tester, user: admin, overrides: moduleOverrides(finance: finance));
+    await pumpApp(
+      tester,
+      user: admin,
+      overrides: moduleOverrides(finance: finance),
+    );
     await go(tester, '/finance');
     await tester.tap(find.byKey(const Key('finance-tab-report')));
     await tester.pumpAndSettle();
@@ -943,8 +955,8 @@ void main() {
 
     await tester.tap(find.byKey(const Key('report-view-expenses')));
     await tester.pumpAndSettle();
-    expect(find.text('Upah teknisi · 1×'), findsOneWidget);
-    expect(find.text('83%'), findsOneWidget);
+    expect(find.text('Upah teknisi, 1 catatan'), findsOneWidget);
+    expect(find.textContaining('83%'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('report-view-monthly')));
     await tester.pumpAndSettle();

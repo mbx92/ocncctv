@@ -4,6 +4,7 @@ import 'package:ocn_tablet/core/api/api_client.dart';
 import 'package:ocn_tablet/features/auth/auth.dart';
 import 'package:ocn_tablet/features/packages/package_data.dart';
 import 'package:ocn_tablet/features/rab/rab_detail_data.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import 'helpers.dart';
 import 'modules_test.dart' show FakeFinanceRepository, moduleOverrides;
@@ -118,19 +119,24 @@ void main() {
 
   testWidgets('daftar paket → editor: qty, simpan, sync harga, bagikan', (tester) async {
     final repo = await openPackages(tester);
-    expect(find.text('Paket Rumah 4 Kamera'), findsOneWidget);
-    expect(find.text('Rp 3.450.000'), findsOneWidget); // 4×450rb + 1.050rb + 4×150rb
+    const row = ValueKey('package-row-7');
+    expect(inside(row, 'Paket Rumah 4 Kamera'), findsOneWidget);
+    expect(inside(row, 'Rp 3.450.000'), findsOneWidget); // 4×450rb + 1.050rb + 4×150rb
 
     await tester.tap(find.byKey(const ValueKey('package-row-7')));
     await tester.pumpAndSettle();
-    expect(find.text('PKT-0007'), findsOneWidget);
+    expect(find.textContaining('PKT-0007'), findsWidgets);
     expect(tester.widget<Text>(find.byKey(const Key('package-total'))).data, 'Rp 3.450.000');
-    expect(find.text('Margin Rp 1.550.000 · 44,9%'), findsOneWidget);
+    expect(inside(const Key('package-summary'), 'Rp 1.550.000'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('package-summary')), matching: find.textContaining('44,9%')),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const Key('package-plus-0')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('package-total'))).data, 'Rp 3.900.000');
-    expect(find.text('Belum disimpan'), findsOneWidget);
+    expect(find.byKey(const Key('package-save')), findsOneWidget);
     // Bagikan dikunci sampai disimpan.
     expect(tester.widget<OutlinedButton>(find.byKey(const Key('package-share'))).onPressed, isNull);
 
@@ -139,7 +145,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.lastSaved!.name, 'Paket Rumah 5 Kamera');
     expect(repo.lastSaved!.lines.first.quantity, 5);
-    expect(find.text('Belum disimpan'), findsNothing);
+    expect(find.byKey(const Key('package-save')), findsNothing);
 
     await tester.tap(find.byKey(const Key('package-sync')));
     await tester.pumpAndSettle();
@@ -171,7 +177,8 @@ void main() {
     await tester.tap(find.byKey(const Key('confirm-ok')));
     await tester.pumpAndSettle();
     expect(repo.actions.last, 'delete:9');
-    expect(find.text('Pilih paket di sebelah kiri, atau buat paket baru.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('package-row-9')), findsNothing);
+    expect(find.byKey(const ValueKey('package-row-7')), findsOneWidget);
   });
 
   testWidgets('potret 800×1280: daftar lalu editor tanpa overflow', (tester) async {
@@ -186,20 +193,24 @@ void main() {
 
   testWidgets('dropdown bergaya: pilihan aktif ditandai centang', (tester) async {
     final finance = FakeFinanceRepository();
-    await pumpApp(tester, user: admin, overrides: moduleOverrides(finance: finance));
+    await pumpApp(
+      tester,
+      user: admin,
+      overrides: moduleOverrides(finance: finance),
+    );
     await tester.tap(find.byKey(const Key('nav-/finance')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('expense-add')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('expense-category')));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    expect(find.byIcon(HeroiconsOutline.check), findsNothing);
     await tester.tap(find.text('Transport').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('expense-category')));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.keyboard_arrow_down_rounded), findsWidgets);
+    expect(find.byIcon(HeroiconsOutline.check), findsOneWidget);
+    expect(find.byIcon(HeroiconsOutline.chevronDown), findsWidgets);
     expect(finance.added, isEmpty);
   });
 }

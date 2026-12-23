@@ -5,670 +5,385 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_theme.dart';
 import 'doc_model.dart';
 
-/// Lembar invoice tablet sesuai Penpot "11 · Dokumen · Invoice & Penawaran":
-/// [RingkasPaper] (pita kiri) dan [ResmiPaper] (kop surat). Isi dari [InvoiceDoc].
+/// Lembar invoice selebar A4 (794), susunannya sama dengan `components/DocSheet.vue` dan PDF server.
+/// Kertas selalu putih, juga di tema gelap.
+const docPaperWidth = 794.0;
 
-const _ink900 = Color(0xFF1F2429);
-const _ink700 = Color(0xFF3B424B);
-const _ink600 = Color(0xFF48515C);
-const _ink500 = Color(0xFF5B6672);
-const _ink400 = Color(0xFF7A8592);
-const _ink300 = Color(0xFFAAB2BC);
-const _ink100 = Color(0xFFE9EBEE);
-const _a50 = Color(0xFFF1F6FA);
-const _a100 = Color(0xFFE2EEF6);
-const _a500 = Color(0xFF1F7AAB);
-const _a600 = Color(0xFF18628C);
-const _a700 = Color(0xFF164F71);
-const _stampRed = Color(0xFFB42318);
+const _ink = Color(0xFF181D20);
+const _soft = Color(0xFF48545E);
+const _muted = Color(0xFF5D6973);
+const _line = Color(0xFFDDE2E6);
+const _blue = Color(0xFF0A6EBD);
+const _red = Color(0xFFC02A1F);
 
-TextStyle _sans(double size, {FontWeight w = FontWeight.w400, Color c = _ink900, double ls = 0, double? h, bool italic = false}) =>
-    AppFonts.sans(size: size, weight: w, color: c).copyWith(
-      letterSpacing: ls,
-      height: h,
-      fontStyle: italic ? FontStyle.italic : null,
-    );
-TextStyle _mono(double size, {FontWeight w = FontWeight.w400, Color c = _ink900}) =>
-    AppFonts.mono(size: size, weight: w, color: c);
+TextStyle _s(double size, {FontWeight w = FontWeight.w400, Color c = _ink, double? h = 1.45}) =>
+    AppFonts.sans(size: size, weight: w, color: c, height: h);
 
-Widget _label(String text, {Color c = _ink500, TextAlign? align}) =>
-    Text(text, textAlign: align, style: _sans(9.5, w: FontWeight.w700, c: c, ls: 1.2));
+/// "LUNAS" menjadi "Lunas".
+String _case(String s) => s.isNotEmpty && s == s.toUpperCase() ? '${s[0]}${s.substring(1).toLowerCase()}' : s;
 
-const _paperDecoration = BoxDecoration(
-  color: Colors.white,
-  boxShadow: [BoxShadow(color: Color(0x1A000000), blurRadius: 12, offset: Offset(0, 4))],
-);
+/// Pemisah lama ditulis dengan koma.
+String _text(String s) => s.replaceAll(RegExp(' [\u00b7\u2014] '), ', ');
 
-class _Stamp extends StatelessWidget {
-  const _Stamp();
-
-  @override
-  Widget build(BuildContext context) => Transform.rotate(
-    angle: -12 * math.pi / 180,
-    child: Opacity(
-      opacity: 0.8,
-      child: Container(
-        key: const Key('doc-stamp'),
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          border: Border.all(color: _stampRed, width: 3),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 6),
-          decoration: BoxDecoration(
-            border: Border.all(color: _stampRed),
-            borderRadius: BorderRadius.circular(5),
-          ),
-          child: Text('LUNAS', style: _sans(24, w: FontWeight.w800, c: _stampRed, ls: 4)),
-        ),
-      ),
-    ),
-  );
+/// "\u2212 9.200.000" menjadi "- Rp 9.200.000".
+String _money(String v) {
+  final s = v.trim();
+  if (s.startsWith('\u2212') || s.startsWith('-')) return '- ${_money(s.substring(1))}';
+  return s.startsWith('Rp') ? s : 'Rp $s';
 }
 
-/// Kolom kanan tabel item.
-class _Col {
-  const _Col(this.width, this.title, this.value, {this.right = false, this.mono = false});
-
-  final double width;
-  final String title;
-  final String Function(DocItem) value;
-  final bool right;
-  final bool mono;
-}
-
-/// Tabel item: NO · ITEM/URAIAN lalu kolom [cols].
-class _ItemTable extends StatelessWidget {
-  const _ItemTable({required this.d, required this.cols, required this.bordered, this.sectionFill});
+class DocPaper extends StatelessWidget {
+  const DocPaper({super.key, required this.d, this.official = false});
 
   final InvoiceDoc d;
-  final List<_Col> cols;
-  final bool bordered;
-  final Color? sectionFill;
+
+  /// true = surat resmi dengan salam, pernyataan, dan kolom harga.
+  final bool official;
 
   @override
-  Widget build(BuildContext context) {
-    final head = _sans(9.5, w: FontWeight.w700, c: _a700, ls: 1);
-    return Column(
+  Widget build(BuildContext context) => Container(
+    key: Key(official ? 'invoice-official-paper' : 'invoice-paper'),
+    width: docPaperWidth,
+    constraints: const BoxConstraints(minHeight: 1123),
+    padding: const EdgeInsets.fromLTRB(54, 52, 54, 36),
+    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4)),
+    child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-          decoration: BoxDecoration(
-            color: _a50,
-            border: bordered
-                ? Border.all(color: _a600)
-                : const Border(bottom: BorderSide(color: _a600, width: 1.5)),
-          ),
-          child: Row(
+        _head(),
+        const SizedBox(height: 24),
+        Container(height: 3, color: _blue),
+        if (official) _letter() else _info(),
+        _items(),
+        const SizedBox(height: 22),
+        _totals(),
+        const SizedBox(height: 20),
+        Text(
+          'Terbilang: ${d.terbilang}',
+          key: Key(official ? 'invoice-official-terbilang' : 'invoice-terbilang'),
+          style: _s(13, c: _soft),
+        ),
+        const SizedBox(height: 34),
+        _closing(),
+        const SizedBox(height: 32),
+        if (_foot.isNotEmpty) ...[
+          Container(height: 1, color: _line),
+          const SizedBox(height: 10),
+          Text(_foot, style: _s(11, c: _muted)),
+        ],
+      ],
+    ),
+  );
+
+  String get _contact => _text(d.contact);
+  String get _foot =>
+      _text(official ? [d.businessName, ?d.businessAddress, ?d.businessPhone].join(', ') : d.footer ?? '');
+
+  Widget _head() => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Image.asset('assets/logo-mark.png', width: 46, height: 46, color: _ink),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(d.businessName, style: _s(15, w: FontWeight.w600)),
+            if (_contact.isNotEmpty) Text(_contact, style: _s(11.5, c: _muted)),
+          ],
+        ),
+      ),
+      const SizedBox(width: 16),
+      if (official)
+        SizedBox(
+          width: 240,
+          child: Column(
             children: [
-              SizedBox(width: 34, child: Padding(padding: const EdgeInsets.only(left: 6), child: Text('NO', style: head))),
-              Expanded(child: Text(bordered ? 'URAIAN' : 'ITEM', style: head)),
-              for (final c in cols)
-                SizedBox(width: c.width, child: Text(c.title, textAlign: c.right ? TextAlign.right : null, style: head)),
+              for (final (l, v) in d.meta)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(l, style: _s(11.5, c: _muted)),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        _text(v),
+                        textAlign: TextAlign.right,
+                        style: _s(11.5, w: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        )
+      else
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text('Invoice', style: _s(30, w: FontWeight.w600, h: 1.2)),
+            Text(d.number, style: _s(11.5, c: _muted)),
+          ],
+        ),
+    ],
+  );
+
+  Widget _info() => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 28, 0, 22),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Ditagihkan kepada', style: _s(11.5, c: _muted)),
+              Text(d.customer, style: _s(14.5, w: FontWeight.w600)),
+              if (d.project != null) Text(d.project!, style: _s(13, c: _soft)),
             ],
           ),
         ),
+        const SizedBox(width: 16),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text('Tanggal', style: _s(11.5, c: _muted)),
+            Text(d.dateLong, style: _s(14.5, w: FontWeight.w600)),
+            if (d.right != null) Text('${_case(d.right!.$1)} ${d.right!.$2}', style: _s(13, c: _soft)),
+            const SizedBox(height: 6),
+            Container(
+              key: const Key('doc-badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              decoration: BoxDecoration(
+                color: d.paid ? const Color(0xFFD5F2E4) : const Color(0xFFFDEBC5),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                _case(d.badge),
+                style: _s(11.5, w: FontWeight.w500, c: d.paid ? const Color(0xFF0B6B46) : const Color(0xFF855000)),
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  Widget _letter() => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 26, 0, 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _case(d.officialTitle),
+          key: const Key('invoice-official-title'),
+          style: _s(22, w: FontWeight.w600),
+        ),
+        if (d.project != null) Text(d.project!, style: _s(13, c: _soft)),
+        const SizedBox(height: 16),
+        Text('Kepada Yth.', style: _s(13, c: _soft)),
+        Text(d.customer, style: _s(13, w: FontWeight.w600)),
+        Text('di tempat', style: _s(13, c: _soft)),
+        const SizedBox(height: 16),
+        Text(d.greeting, style: _s(13)),
+        const SizedBox(height: 6),
+        Text(d.intro, key: const Key('invoice-official-intro'), style: _s(13)),
+      ],
+    ),
+  );
+
+  Widget _items() {
+    // Invoice memakai dua kolom kecuali barisnya banyak, sama seperti web.
+    final columns = official || d.rows.length > 12;
+    Widget cells(Widget name, String qty, String price, String amount, {TextStyle? style, TextStyle? last}) => Row(
+      children: [
+        Expanded(child: name),
+        if (columns) ...[
+          SizedBox(
+            width: 104,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 14),
+              child: Text(qty, style: style),
+            ),
+          ),
+          SizedBox(
+            width: 124,
+            child: Text(price, textAlign: TextAlign.right, style: style),
+          ),
+        ],
+        SizedBox(
+          width: 134,
+          child: Text(amount, textAlign: TextAlign.right, style: last ?? style),
+        ),
+      ],
+    );
+    const border = BoxDecoration(
+      border: Border(bottom: BorderSide(color: _line)),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (columns)
+          Container(
+            decoration: border,
+            padding: const EdgeInsets.only(bottom: 8),
+            child: cells(
+              Text('Uraian', style: _s(11.5, c: _muted)),
+              'Jumlah',
+              'Harga',
+              'Total',
+              style: _s(11.5, c: _muted),
+            ),
+          ),
         for (final s in d.sections) ...[
           if (s.title != null)
             Container(
-              color: sectionFill,
-              padding: const EdgeInsets.fromLTRB(40, 12, 6, 4),
-              child: Text(s.title!.toUpperCase(), style: _sans(9, w: FontWeight.w700, c: _ink500, ls: 1.2)),
+              decoration: border,
+              padding: const EdgeInsets.fromLTRB(0, 16, 0, 6),
+              child: Text(_text(s.title!), style: _s(11.5, c: _muted)),
             ),
           for (final i in s.items)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _ink100))),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 34,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: Text('${i.no}', style: _sans(12, c: _ink500)),
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(i.name, style: _sans(12.5, w: FontWeight.w500)),
-                        if (i.note != null) Text(i.note!, style: _sans(10.5, c: _ink400)),
-                      ],
-                    ),
-                  ),
-                  for (final c in cols)
-                    SizedBox(
-                      width: c.width,
-                      child: Text(
-                        c.value(i),
-                        textAlign: c.right ? TextAlign.right : null,
-                        style: c.mono ? _mono(12) : _sans(12, c: _ink600),
-                      ),
-                    ),
-                ],
+              decoration: border,
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              child: cells(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_text(i.name), style: _s(13, w: FontWeight.w500)),
+                    if (i.note != null) Text(_text(i.note!), style: _s(11.5, c: _muted)),
+                    if (!columns) Text('${i.qtyLabel} \u00d7 ${_money(i.price)}', style: _s(11.5, c: _muted)),
+                  ],
+                ),
+                i.qtyLabel,
+                _money(i.price),
+                _money(i.amount),
+                style: _s(13),
+                last: _s(13, w: FontWeight.w500),
               ),
             ),
         ],
         if (d.rows.isEmpty)
           Padding(
             padding: const EdgeInsets.all(24),
-            child: Text('Belum ada item.', textAlign: TextAlign.center, style: _sans(12, c: _ink400)),
+            child: Text(
+              'Belum ada item.',
+              textAlign: TextAlign.center,
+              style: _s(13, c: _muted),
+            ),
           ),
       ],
     );
   }
-}
 
-// ===========================================================================
-// Ringkas
-
-class RingkasPaper extends StatelessWidget {
-  const RingkasPaper({super.key, required this.d});
-
-  final InvoiceDoc d;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('invoice-paper'),
-      decoration: _paperDecoration,
-      constraints: const BoxConstraints(minHeight: 1000),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 80,
-              decoration: const BoxDecoration(
-                color: _ink900,
-                border: Border(right: BorderSide(color: _a500, width: 4)),
-              ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 24),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.asset('assets/logo-mark.png', width: 36, height: 36),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: RotatedBox(
-                        quarterTurns: 3,
-                        child: Text('INVOICE', style: _sans(26, w: FontWeight.w800, c: Colors.white, ls: 10)),
-                      ),
-                    ),
-                  ),
-                  Text(d.kindLabel, style: _sans(8.5, w: FontWeight.w700, c: _a100, ls: 1)),
-                  const SizedBox(height: 32),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(32, 30, 36, 18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(d.businessName, style: _sans(20, w: FontWeight.w800, ls: 0.5)),
-                              if (d.contact.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(d.contact, style: _sans(11, c: _ink500)),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text('Nomor', style: _sans(10, c: _ink500)),
-                            Text(d.number, style: _mono(15, w: FontWeight.w700)),
-                            Text(d.date, style: _sans(11, c: _ink500)),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Container(height: 2, color: _ink900),
-                    const SizedBox(height: 2),
-                    Container(height: 1, color: _a500),
-                    const SizedBox(height: 22),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _label('DITAGIHKAN KEPADA'),
-                              const SizedBox(height: 6),
-                              Text(d.customer, style: _sans(14, w: FontWeight.w700)),
-                            ],
-                          ),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: d.project == null
-                              ? const SizedBox()
-                              : Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _label('PROYEK'),
-                                    const SizedBox(height: 6),
-                                    Text(d.project!, style: _sans(13, w: FontWeight.w600)),
-                                  ],
-                                ),
-                        ),
-                        SizedBox(
-                          width: 170,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              if (d.right != null) ...[
-                                _label(d.right!.$1, align: TextAlign.right),
-                                const SizedBox(height: 6),
-                                Text(d.right!.$2, style: _sans(13, w: FontWeight.w700)),
-                              ],
-                              const SizedBox(height: 8),
-                              Container(
-                                key: const Key('doc-badge'),
-                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: d.paid ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  d.badge,
-                                  style: _sans(
-                                    9.5,
-                                    w: FontWeight.w700,
-                                    ls: 1,
-                                    c: d.paid ? const Color(0xFF15803D) : const Color(0xFFB45309),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-                    _ItemTable(
-                      d: d,
-                      bordered: false,
-                      cols: [
-                        _Col(84, 'QTY', (i) => i.qtyLabel, right: true),
-                        _Col(110, 'HARGA', (i) => i.price, right: true, mono: true),
-                        _Col(110, 'JUMLAH', (i) => i.amount, right: true, mono: true),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Container(height: 1, color: _ink900),
-                    const SizedBox(height: 18),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _label('TERBILANG'),
-                              const SizedBox(height: 6),
-                              Text(
-                                d.terbilang,
-                                key: const Key('invoice-terbilang'),
-                                style: _sans(13, w: FontWeight.w500, italic: true),
-                              ),
-                              if (d.leftTitle != null) ...[
-                                const SizedBox(height: 22),
-                                _label(d.leftTitle!),
-                                const SizedBox(height: 4),
-                                for (final line in d.leftLines)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Text(line, style: _sans(11.5, c: _ink600, h: 1.4)),
-                                  ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 28),
-                        SizedBox(
-                          width: 284,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (d.totals.isNotEmpty) ...[
-                                for (final (l, v) in d.totals)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 3),
-                                    child: Row(
-                                      children: [
-                                        Expanded(child: Text(l, style: _sans(12, c: _ink600))),
-                                        Text(v, style: _mono(12)),
-                                      ],
-                                    ),
-                                  ),
-                                const SizedBox(height: 6),
-                                Container(height: 1, color: _ink300),
-                                const SizedBox(height: 12),
-                              ],
-                              Container(
-                                key: const Key('doc-box'),
-                                padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
-                                decoration: const BoxDecoration(
-                                  color: _a50,
-                                  border: Border(
-                                    left: BorderSide(color: _a600, width: 8),
-                                    top: BorderSide(color: _a600, width: 1.5),
-                                    right: BorderSide(color: _a600, width: 1.5),
-                                    bottom: BorderSide(color: _a600, width: 1.5),
-                                  ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    _label(d.boxLabel, c: _a700),
-                                    const SizedBox(height: 4),
-                                    Row(
-                                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                                      textBaseline: TextBaseline.alphabetic,
-                                      children: [
-                                        Text('Rp', style: _sans(14, w: FontWeight.w600, c: _a700)),
-                                        Expanded(
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerRight,
-                                            child: Text(d.boxAmount, style: _mono(26, w: FontWeight.w800)),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 40),
-                    Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: d.note == null
-                                  ? const SizedBox()
-                                  : Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        _label('CATATAN'),
-                                        const SizedBox(height: 6),
-                                        Text(d.note!, style: _sans(11.5, c: _ink600, h: 1.4)),
-                                      ],
-                                    ),
-                            ),
-                            const SizedBox(width: 24),
-                            SizedBox(
-                              width: 200,
-                              child: Column(
-                                children: [
-                                  Text('${d.place}, ${d.signDate}', style: _sans(12, c: _ink700)),
-                                  Text(d.signRole, style: _sans(12, c: _ink700)),
-                                  const SizedBox(height: 92),
-                                  Container(height: 1, color: _ink400),
-                                  const SizedBox(height: 4),
-                                  Text(d.signer, style: _sans(12.5, w: FontWeight.w700)),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (d.paid) const Positioned(left: 230, top: 64, child: _Stamp()),
-                      ],
-                    ),
-                    const Spacer(),
-                    const SizedBox(height: 32),
-                    Container(height: 1, color: _ink100),
-                    const SizedBox(height: 8),
-                    Text(d.footer ?? '', style: _sans(9.5, c: _ink400)),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ===========================================================================
-// Resmi
-
-class ResmiPaper extends StatelessWidget {
-  const ResmiPaper({super.key, required this.d});
-
-  final InvoiceDoc d;
-
-  @override
-  Widget build(BuildContext context) {
-    final totals = [for (final (l, v) in d.totals) (l, v, false), (d.grand.$1, d.grand.$2, true)];
-    return Container(
-      key: const Key('invoice-official-paper'),
-      decoration: _paperDecoration,
+  Widget _totals() => Align(
+    alignment: Alignment.centerRight,
+    child: SizedBox(
+      width: 330,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(height: 6, color: _ink900),
-          Container(height: 2, color: _a500),
+          for (final (l, v) in d.totals)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(_text(l), style: _s(13, c: _soft)),
+                  ),
+                  Text(_money(v), style: _s(13, w: FontWeight.w500)),
+                ],
+              ),
+            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(56, 28, 56, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            key: const Key('doc-box'),
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(color: _ink900, borderRadius: BorderRadius.circular(10)),
-                      child: Image.asset('assets/logo-mark.png'),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(d.businessName, style: _sans(20, w: FontWeight.w800, ls: 0.5)),
-                          if (d.businessAddress != null) Text(d.businessAddress!, style: _sans(11, c: _ink500)),
-                          if (d.businessPhone != null) Text(d.businessPhone!, style: _sans(11, c: _ink500)),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    SizedBox(
-                      width: 240,
-                      child: Column(
-                        children: [
-                          for (final (i, (l, v)) in d.meta.indexed)
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 1.5),
-                              child: Row(
-                                children: [
-                                  SizedBox(width: 72, child: Text(l, style: _sans(11, c: _ink500))),
-                                  Expanded(
-                                    child: Text(
-                                      v,
-                                      textAlign: TextAlign.right,
-                                      style: i == 0 ? _mono(11.5, w: FontWeight.w700) : _sans(11, w: FontWeight.w600),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
+                Expanded(
+                  child: Text(d.grand.$1, style: _s(13, c: _soft)),
                 ),
-                const SizedBox(height: 14),
-                Container(height: 2, color: _ink900),
-                const SizedBox(height: 2),
-                Container(height: 1, color: _a500),
-                const SizedBox(height: 26),
-                Text(
-                  d.officialTitle,
-                  key: const Key('invoice-official-title'),
-                  textAlign: TextAlign.center,
-                  style: _sans(20, w: FontWeight.w800, ls: 3),
-                ),
-                const SizedBox(height: 8),
-                Center(child: Container(width: 48, height: 3, color: _a500)),
-                if (d.project != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    d.project!,
-                    textAlign: TextAlign.center,
-                    style: _sans(12.5, w: FontWeight.w500, c: _ink600),
-                  ),
-                ],
-                const SizedBox(height: 26),
-                Text('Kepada Yth.', style: _sans(12, c: _ink600)),
-                Text(d.customer, style: _sans(14, w: FontWeight.w700)),
-                Text('di tempat', style: _sans(12, c: _ink600)),
-                const SizedBox(height: 20),
-                Text(d.greeting, style: _sans(12.5)),
-                const SizedBox(height: 6),
-                Text(d.intro, key: const Key('invoice-official-intro'), style: _sans(12.5, h: 1.45)),
-                const SizedBox(height: 16),
-                _ItemTable(
-                  d: d,
-                  bordered: true,
-                  sectionFill: const Color(0xFFFAFBFC),
-                  cols: [
-                    _Col(48, 'QTY', (i) => i.qty, right: true, mono: true),
-                    _Col(12, '', (_) => ''),
-                    _Col(52, 'SAT.', (i) => i.unit),
-                    _Col(110, 'HARGA', (i) => i.price, right: true, mono: true),
-                    _Col(120, 'JUMLAH', (i) => i.amount, right: true, mono: true),
-                  ],
-                ),
-                for (final (l, v, strong) in totals)
-                  Container(
-                    color: strong ? _a50 : null,
-                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: strong ? 9 : 7),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            l,
-                            textAlign: TextAlign.right,
-                            style: strong ? _sans(12.5, w: FontWeight.w700) : _sans(12, c: _ink600),
-                          ),
-                        ),
-                        SizedBox(
-                          width: 150,
-                          child: Text(
-                            v,
-                            textAlign: TextAlign.right,
-                            style: strong ? _mono(14, w: FontWeight.w800) : _mono(12),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                Container(height: 1.5, color: _ink900),
-                const SizedBox(height: 12),
-                Text(
-                  'Terbilang: ${d.terbilang}',
-                  key: const Key('invoice-official-terbilang'),
-                  style: _sans(12.5, w: FontWeight.w500, italic: true),
-                ),
-                if (d.terms.isNotEmpty) ...[
-                  const SizedBox(height: 22),
-                  _label('KETERANGAN'),
-                  const SizedBox(height: 6),
-                  for (final t in d.terms)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 4,
-                            height: 4,
-                            margin: const EdgeInsets.fromLTRB(2, 7, 10, 0),
-                            decoration: const BoxDecoration(color: _a500, shape: BoxShape.circle),
-                          ),
-                          Expanded(child: Text(t, style: _sans(12, c: _ink700, h: 1.4))),
-                        ],
-                      ),
-                    ),
-                ],
-                const SizedBox(height: 14),
-                Text(d.closing, style: _sans(12.5, h: 1.45)),
-                const SizedBox(height: 28),
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: SizedBox(
-                        width: 250,
-                        child: Column(
-                          children: [
-                            Text('${d.place}, ${d.signDate}', style: _sans(12, c: _ink700)),
-                            Text(d.signRole, style: _sans(12, c: _ink700)),
-                            const SizedBox(height: 84),
-                            Container(
-                              padding: const EdgeInsets.only(bottom: 2),
-                              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _ink900))),
-                              child: Text(
-                                d.signer,
-                                key: const Key('invoice-official-signer'),
-                                style: _sans(13, w: FontWeight.w700),
-                              ),
-                            ),
-                            Text(d.businessName, style: _sans(11, c: _ink600)),
-                            Text(d.signHint, style: _sans(10, c: _ink400)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (d.paid) const Positioned(left: 150, top: 50, child: _Stamp()),
-                  ],
-                ),
-                const SizedBox(height: 28),
-                Container(height: 1, color: _ink100),
-                const SizedBox(height: 8),
-                Text(
-                  [d.businessName, ?d.businessAddress, ?d.businessPhone].join(' · '),
-                  textAlign: TextAlign.center,
-                  style: _sans(9.5, c: _ink400),
-                ),
+                Text(d.grand.$2, style: _s(19, w: FontWeight.w600)),
               ],
             ),
           ),
         ],
       ),
+    ),
+  );
+
+  Widget _closing() {
+    final title = official ? 'Keterangan' : _case(d.leftTitle ?? '');
+    final lines = official ? d.terms : d.leftLines;
+    Widget block(String head, List<String> body) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(head, style: _s(11.5, w: FontWeight.w600)),
+          for (final l in body)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(_text(l), style: _s(11.5, c: _soft)),
+            ),
+        ],
+      ),
+    );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (lines.isNotEmpty) block(title, lines),
+              if (!official && d.note != null) block('Catatan', [d.note!]),
+              if (official && d.closing.isNotEmpty) Text(d.closing, style: _s(11.5, c: _soft)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 48),
+        SizedBox(
+          width: 210,
+          child: Column(
+            children: [
+              Text('${d.place}, ${d.signDate}', style: _s(11.5, c: _soft)),
+              Text(d.signRole, style: _s(11.5, c: _soft)),
+              SizedBox(height: 68, child: Center(child: official && d.paid ? const _Stamp() : null)),
+              Text(
+                d.signer,
+                key: official ? const Key('invoice-official-signer') : null,
+                textAlign: TextAlign.center,
+                style: _s(13, w: FontWeight.w600),
+              ),
+              if (official) ...[
+                if (d.businessName != d.signer) Text(d.businessName, style: _s(11.5, c: _soft)),
+                Text(d.signHint, style: _s(11.5, c: _muted)),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
+}
+
+class _Stamp extends StatelessWidget {
+  const _Stamp();
+
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+    angle: -8 * math.pi / 180,
+    child: Container(
+      key: const Key('doc-stamp'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      decoration: BoxDecoration(
+        border: Border.all(color: _red, width: 2),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        'Lunas',
+        style: _s(16, w: FontWeight.w600, c: _red),
+      ),
+    ),
+  );
 }

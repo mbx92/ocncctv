@@ -71,11 +71,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/rab/:id/present',
         pageBuilder: (_, s) => MaterialPage(child: _withId(s, (id) => RabPresentScreen(id: id))),
       ),
-      // K10 tampil penuh tanpa nav rail.
-      GoRoute(
-        path: '/sales/:id/invoice',
-        pageBuilder: (_, s) => MaterialPage(child: _withId(s, (id) => InvoiceScreen(id: id))),
-      ),
       ShellRoute(
         builder: (context, state, child) => AppShell(location: state.matchedLocation, child: child),
         routes: [
@@ -107,7 +102,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/projects', pageBuilder: (_, _) => page(const _ProjectsOrTechnician())),
           GoRoute(
             path: '/projects/:id',
-            pageBuilder: (_, s) => page(_withId(s, (id) => _ProjectsOrTechnician(selectedId: id))),
+            pageBuilder: (_, s) =>
+                page(_withId(s, (id) => _ProjectsOrTechnician(selectedId: id, tab: s.uri.queryParameters['tab']))),
+          ),
+          GoRoute(
+            path: '/sales/:id/invoice',
+            pageBuilder: (_, s) => page(_withId(s, (id) => InvoiceScreen(id: id))),
           ),
           GoRoute(
             path: '/sales',
@@ -132,21 +132,22 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 /// Admin/staf: K5–K7. Teknisi: "Proyek saya" (R2).
 class _ProjectsOrTechnician extends ConsumerWidget {
-  const _ProjectsOrTechnician({this.selectedId});
+  const _ProjectsOrTechnician({this.selectedId, this.tab});
 
   final int? selectedId;
+  final String? tab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tech = ref.watch(authControllerProvider).value?.isTechnician ?? false;
     if (tech) return TechnicianProjectsScreen(key: const ValueKey('tech-projects'), selectedId: selectedId);
-    return ProjectsScreen(key: const ValueKey('projects'), selectedId: selectedId);
+    return ProjectsScreen(key: const ValueKey('projects'), selectedId: selectedId, initialTab: tab);
   }
 }
 
 Widget _withId(GoRouterState s, Widget Function(int id) build) {
   final id = int.tryParse(s.pathParameters['id'] ?? '');
-  return id == null ? const ComingSoonView(title: 'RAB', designRef: 'alamat tidak valid') : build(id);
+  return id == null ? const NotFoundView() : build(id);
 }
 
 class OcnApp extends ConsumerWidget {
@@ -154,10 +155,12 @@ class OcnApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = OcnTokens.of(ref.watch(appearanceProvider), MediaQuery.platformBrightnessOf(context));
     return MaterialApp.router(
       title: 'OCN',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(ref.watch(themeProvider)),
+      theme: buildAppTheme(tokens),
+      themeAnimationDuration: Duration.zero,
       routerConfig: ref.watch(routerProvider),
       builder: (context, child) => SystemFrame(
         child: ToastHost(

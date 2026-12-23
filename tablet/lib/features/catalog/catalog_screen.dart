@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../widgets/app_table.dart';
 import '../../widgets/common.dart';
 import '../auth/auth.dart';
 import '../rab/rab_detail_data.dart' show errorText;
@@ -55,7 +57,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final meta = ref.watch(catalogMetaProvider);
     final isAdmin = ref.watch(authControllerProvider).value?.isAdmin ?? false;
     final sheets = meta.value?.sheets ?? const [];
@@ -64,96 +65,79 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     final page = sheet == null ? null : ref.watch(catalogPageProvider((sheet: sheet, q: _query)));
     final compact = MediaQuery.sizeOf(context).width < 1000;
 
+    final search = SearchBox(
+      fieldKey: const Key('catalog-search'),
+      width: compact ? null : 280,
+      hint: 'Kode, nama, atau jenis',
+      onChanged: _onSearch,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Katalog Supplier',
+          title: 'Katalog',
           subtitle: [
             meta.value?.supplierName ?? 'Harga beli supplier',
-            synced == null ? 'belum pernah sync' : 'sync ${formatDateTime(synced)}',
-          ].join(' · '),
+            synced == null ? 'belum pernah disinkronkan' : 'sinkron ${formatDateTime(synced)}',
+          ].join(', '),
           actions: [
-            if (!compact)
-              SizedBox(
-                width: 280,
-                child: TextField(
-                  key: const Key('catalog-search'),
-                  onChanged: _onSearch,
-                  decoration: const InputDecoration(
-                    hintText: 'Kode, nama, jenis…',
-                    prefixIcon: Icon(Icons.search, size: 18),
-                  ),
-                ),
-              ),
-            IconButton(
+            RefreshButton(
               key: const Key('catalog-refresh'),
-              tooltip: 'Muat ulang',
               onPressed: () {
                 ref.invalidate(catalogMetaProvider);
                 ref.invalidate(catalogPageProvider);
               },
-              icon: const Icon(Icons.refresh),
             ),
             if (isAdmin)
               FilledButton.icon(
                 key: const Key('catalog-sync'),
                 onPressed: _syncing ? null : _sync,
-                icon: _syncing
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Palette.white),
-                      )
-                    : const Icon(Icons.cloud_download_outlined, size: 18),
-                label: Text(_syncing ? 'Sync…' : 'Sync'),
+                icon: const Icon(HeroiconsOutline.cloudArrowDown),
+                label: Text(_syncing ? 'Menyinkronkan' : 'Sinkronkan'),
               ),
           ],
+          bottom: sheets.isEmpty
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (compact) ...[search, const SizedBox(height: 12)],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TabStrip<String?>(
+                            value: sheet,
+                            onChanged: (v) => setState(() => _sheet = v),
+                            items: [
+                              for (final s in sheets)
+                                TabItem(
+                                  s.key,
+                                  s.label,
+                                  key: Key('catalog-sheet-${s.key}'),
+                                  count: s.key == sheet ? page?.value?.items.length : null,
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (!compact) ...[const SizedBox(width: 16), search],
+                      ],
+                    ),
+                  ],
+                ),
         ),
-        if (compact)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-            child: TextField(
-              key: const Key('catalog-search'),
-              onChanged: _onSearch,
-              decoration: const InputDecoration(
-                hintText: 'Kode, nama, jenis…',
-                prefixIcon: Icon(Icons.search, size: 18),
-              ),
-            ),
-          ),
-        if (sheets.isNotEmpty)
-          SizedBox(
-            height: 64,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(24, 14, 24, 14),
-              children: [
-                for (final s in sheets) ...[
-                  PillChip(
-                    key: Key('catalog-sheet-${s.key}'),
-                    label: s.label,
-                    selected: s.key == sheet,
-                    onTap: () => setState(() => _sheet = s.key),
-                  ),
-                  const SizedBox(width: 8),
-                ],
-              ],
-            ),
-          ),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+            padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
             child: switch (meta) {
               AsyncValue(:final error?) when meta.value == null => ErrorView(
                 error: error,
                 onRetry: () => ref.invalidate(catalogMetaProvider),
               ),
-              AsyncValue(hasValue: true) when sheets.isEmpty => Center(
-                child: Text(
-                  'Belum ada brand katalog. Atur SUPPLIER_CATALOG_SPREADSHEET_ID di server.',
-                  style: AppFonts.sans(size: 14, color: t.textMuted),
-                ),
+              AsyncValue(hasValue: true) when sheets.isEmpty => const EmptyState(
+                icon: HeroiconsOutline.listBullet,
+                title: 'Belum ada merek di katalog',
+                text: 'Sumber katalog diatur di server aplikasi.',
               ),
               AsyncValue(hasValue: true) => switch (page) {
                 AsyncValue(:final error?) when page.value == null => ErrorView(
@@ -162,7 +146,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                 ),
                 AsyncValue(:final value?) => _CatalogTable(
                   page: value,
-                  label: sheets.firstWhere((s) => s.key == sheet).label,
                   compact: compact,
                   isAdmin: isAdmin,
                   searching: _query.isNotEmpty,
@@ -179,16 +162,9 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
 }
 
 class _CatalogTable extends StatelessWidget {
-  const _CatalogTable({
-    required this.page,
-    required this.label,
-    required this.compact,
-    required this.isAdmin,
-    required this.searching,
-  });
+  const _CatalogTable({required this.page, required this.compact, required this.isAdmin, required this.searching});
 
   final CatalogPage page;
-  final String label;
   final bool compact;
   final bool isAdmin;
   final bool searching;
@@ -202,158 +178,56 @@ class _CatalogTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final items = page.items;
-    final head = AppFonts.sans(size: 12, weight: FontWeight.w600, color: t.textMuted);
-
-    return Panel(
-      padding: EdgeInsets.zero,
+    return AppTable(
       fill: true,
-      title: 'Daftar harga — $label',
-      trailing: Text(
-        '${items.length} item${page.fromSheets ? ' · langsung dari Sheets' : ''}',
+      cols: [
+        const Col('Barang', flex: 3),
+        const Col('Kode', flex: 1),
+        if (!compact) const Col('Jenis', width: 170),
+        if (!compact) const Col('Sebelumnya', width: 140, right: true),
+        const Col('Harga beli', width: 170, right: true),
+      ],
+      empty: EmptyState(
+        icon: HeroiconsOutline.magnifyingGlass,
+        title: searching ? 'Tidak ada item yang cocok' : 'Belum ada item',
+        text: searching
+            ? 'Coba kata lain atau pilih merek lain.'
+            : isAdmin
+            ? 'Tekan Sinkronkan untuk mengisi dari Google Sheets.'
+            : 'Minta admin menyinkronkan katalog.',
+      ),
+      footer: Text(
+        '${items.length} item${page.fromSheets ? ', langsung dari Google Sheets' : ''}. Ketuk item untuk menyalin namanya.',
         style: AppFonts.sans(size: 12, color: t.textMuted),
       ),
-      child: items.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Text(
-                  searching
-                      ? 'Tidak ada item yang cocok.'
-                      : isAdmin
-                      ? 'Belum ada item. Tekan Sync untuk mengisi dari Google Sheets.'
-                      : 'Belum ada item. Minta admin menjalankan sync katalog.',
-                  textAlign: TextAlign.center,
-                  style: AppFonts.sans(size: 14, color: t.textMuted),
-                ),
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      rows: [
+        for (final e in items)
+          TableLine(key: ValueKey('catalog-${e.ref}'), onTap: () => _copy(context, e), [
+            CellTitle(
+              e.name,
+              subtitle: [
+                if (compact && e.category.isNotEmpty) e.category,
+                if (e.metersPerRoll != null) '1 roll berisi ${e.metersPerRoll} meter',
+              ].join(', '),
+            ),
+            e.code,
+            if (!compact) e.category,
+            if (!compact) CellMoney(e.lastPrice == null ? '-' : formatIDR(e.lastPrice), strong: false),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  color: t.surfaceMuted,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Row(
-                    children: [
-                      SizedBox(width: 150, child: Text(t.label('Kode'), style: head)),
-                      Expanded(child: Text(t.label('Nama item'), style: head)),
-                      if (!compact) SizedBox(width: 170, child: Text(t.label('Jenis'), style: head)),
-                      if (!compact)
-                        SizedBox(
-                          width: 140,
-                          child: Text(t.label('Sebelumnya'), textAlign: TextAlign.right, style: head),
-                        ),
-                      SizedBox(
-                        width: 150,
-                        child: Text(t.label('Harga supplier'), textAlign: TextAlign.right, style: head),
-                      ),
-                    ],
+                CellMoney('${formatIDR(e.supplierPrice)}${e.metersPerRoll == null ? '' : '/roll'}'),
+                if (e.priceUp || e.priceDown)
+                  Text(
+                    '${e.priceUp ? 'Naik' : 'Turun'} '
+                    '${formatPercent((e.supplierPrice - e.lastPrice!).abs() / (e.lastPrice == 0 ? 1 : e.lastPrice!) * 100)}',
+                    style: AppFonts.sans(size: 12, color: e.priceUp ? Palette.red600 : Palette.green700),
                   ),
-                ),
-                const Divider(),
-                Expanded(
-                  child: ListView.separated(
-                    key: const Key('catalog-list'),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const Divider(),
-                    itemBuilder: (context, i) {
-                      final e = items[i];
-                      return InkWell(
-                        key: ValueKey('catalog-${e.ref}'),
-                        onTap: () => _copy(context, e),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 150,
-                                child: Text(e.code, maxLines: 2, style: AppFonts.mono(size: 12, color: t.primaryText)),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(e.name, style: AppFonts.sans(size: 14, color: t.text)),
-                                    if (compact && e.category.isNotEmpty) ...[
-                                      const SizedBox(height: 4),
-                                      StatusBadge(e.category, tone: Tone.gray),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              if (!compact)
-                                SizedBox(
-                                  width: 170,
-                                  child: Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: e.category.isEmpty
-                                        ? const SizedBox.shrink()
-                                        : StatusBadge(e.category, tone: Tone.gray),
-                                  ),
-                                ),
-                              if (!compact)
-                                SizedBox(
-                                  width: 140,
-                                  child: Text(
-                                    e.lastPrice == null ? '—' : formatIDR(e.lastPrice),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.right,
-                                    style: AppFonts.mono(size: 13, color: t.textMuted),
-                                  ),
-                                ),
-                              SizedBox(
-                                width: 150,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerRight,
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          if (e.priceUp || e.priceDown)
-                                            Padding(
-                                              padding: const EdgeInsets.only(right: 4),
-                                              child: Icon(
-                                                e.priceUp ? Icons.arrow_upward : Icons.arrow_downward,
-                                                size: 14,
-                                                color: e.priceUp ? Palette.red600 : Palette.teal600,
-                                              ),
-                                            ),
-                                          Text(
-                                            formatIDR(e.supplierPrice),
-                                            style: AppFonts.mono(size: 14, weight: FontWeight.w600, color: t.text),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (e.metersPerRoll != null)
-                                      Text(
-                                        '/roll · ${e.metersPerRoll} m',
-                                        style: AppFonts.sans(size: 11, color: t.textMuted),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const Divider(),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: Text(
-                    'Ketuk item untuk menyalin nama. Harga dipakai otomatis saat menambah item katalog ke RAB.',
-                    style: AppFonts.sans(size: 12, color: t.textMuted),
-                  ),
-                ),
               ],
             ),
+          ]),
+      ],
     );
   }
 }

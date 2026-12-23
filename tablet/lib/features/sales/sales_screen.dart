@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../widgets/app_table.dart' show SearchBox;
 import '../../widgets/common.dart';
 import '../auth/auth.dart';
 import '../projects/project_data.dart';
 import '../rab/rab_detail_data.dart' show errorText;
 import '../rab/rab_share.dart';
+import 'invoice_screen.dart' show ReceiptPanel;
 import 'sale_dialogs.dart';
 import 'sales_data.dart';
 
@@ -20,7 +23,7 @@ void refreshSales(WidgetRef ref, [int? id]) {
   ref.invalidate(projectListProvider);
 }
 
-/// K8 · Penjualan: ringkasan bulan, daftar di kiri, detail di kanan (potret: bergantian).
+/// Penjualan: ringkasan bulan, daftar di kiri, detail di kanan (potret: bergantian).
 class SalesScreen extends ConsumerWidget {
   const SalesScreen({super.key, this.selectedId});
 
@@ -28,11 +31,9 @@ class SalesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
     final month = ref.watch(saleMonthProvider);
     final list = ref.watch(saleListProvider);
-    final rows = list.value ?? const <Sale>[];
-    final totals = SalesTotals.of(rows);
+    final totals = SalesTotals.of(list.value ?? const <Sale>[]);
 
     Future<void> create() async {
       final id = await showCreateSaleSheet(context);
@@ -42,213 +43,202 @@ class SalesScreen extends ConsumerWidget {
       context.go('/sales/$id');
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PageHeader(
-          title: 'Penjualan',
-          subtitle: '${formatMonthYear(month)} · ${list.hasValue ? '${rows.length} transaksi' : 'memuat…'}',
-          actions: [
-            IconButton(
-              key: const Key('sale-month-prev'),
-              tooltip: 'Bulan sebelumnya',
-              onPressed: () => ref.read(saleMonthProvider.notifier).shift(-1),
-              icon: const Icon(Icons.chevron_left),
-            ),
-            IconButton(
-              key: const Key('sale-month-next'),
-              tooltip: 'Bulan berikutnya',
-              onPressed: () => ref.read(saleMonthProvider.notifier).shift(1),
-              icon: const Icon(Icons.chevron_right),
-            ),
-            SizedBox(
-              width: MediaQuery.sizeOf(context).width < 1000 ? 180 : 240,
-              child: TextField(
-                key: const Key('sale-search'),
-                onChanged: ref.read(saleQueryProvider.notifier).set,
-                decoration: const InputDecoration(
-                  hintText: 'Cari pelanggan / invoice',
-                  prefixIcon: Icon(Icons.search, size: 18),
-                ),
+    return LayoutBuilder(
+      builder: (context, c) {
+        final wide = c.maxWidth >= 1000;
+        final id = selectedId;
+        final detail = id == null ? null : _DetailPanel(key: ValueKey(id), id: id, wide: wide);
+        if (!wide && detail != null) return detail;
+        final listing = _SaleList(selectedId: id, list: list, autoOpen: wide);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PageHeader(
+              title: 'Penjualan',
+              subtitleWidget: MonthStepper(
+                label: formatMonthYear(month),
+                prevKey: const Key('sale-month-prev'),
+                nextKey: const Key('sale-month-next'),
+                onPrev: () => ref.read(saleMonthProvider.notifier).shift(-1),
+                onNext: () => ref.read(saleMonthProvider.notifier).shift(1),
               ),
+              actions: [
+                FilledButton.icon(
+                  key: const Key('sale-add'),
+                  onPressed: create,
+                  icon: const Icon(HeroiconsOutline.plus),
+                  label: const Text('Catat penjualan'),
+                ),
+              ],
             ),
-            FilledButton.icon(
-              key: const Key('sale-add'),
-              onPressed: create,
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Catat Penjualan'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 0, 32, 16),
+              child: StatStrip([
+                Stat(
+                  'Pendapatan kotor',
+                  formatIDR(totals.gross),
+                  note: '${totals.count} penjualan',
+                  valueKey: const Key('sale-kpi-0'),
+                ),
+                Stat(
+                  'Pendapatan bersih',
+                  formatIDR(totals.margin),
+                  note: 'setelah diskon dan modal',
+                  noteTone: totals.margin < 0 ? Tone.red : Tone.green,
+                  valueKey: const Key('sale-kpi-1'),
+                ),
+                Stat(
+                  'Sudah dibayar',
+                  formatIDR(totals.received),
+                  note: 'termasuk DP',
+                  valueKey: const Key('sale-kpi-2'),
+                ),
+                Stat(
+                  'Sisa tagihan',
+                  formatIDR(totals.outstanding),
+                  note: totals.unpaid == 0
+                      ? 'semua lunas'
+                      : '${totals.unpaid} invoice${totals.late > 0 ? ', ${totals.late} terlambat' : ''}',
+                  noteTone: totals.late > 0 ? Tone.red : null,
+                  valueKey: const Key('sale-kpi-3'),
+                ),
+              ]),
             ),
-          ],
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final wide = c.maxWidth >= 1000;
-              final pad = wide ? 24.0 : 16.0;
-              final kpis = IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (i, (label, value, color)) in [
-                      ('Revenue kotor', totals.gross, null),
-                      ('Revenue bersih', totals.net, null),
-                      ('Sudah dibayar', totals.received, null),
-                      ('Sisa tagihan', totals.outstanding, totals.outstanding > 0 ? Palette.amber600 : null),
-                    ].indexed) ...[
-                      if (i > 0) const SizedBox(width: 16),
-                      Expanded(
-                        child: Panel(
-                          key: Key('sale-kpi-$i'),
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SmallLabel(label),
-                              const SizedBox(height: 6),
-                              SizedBox(
-                                height: 26,
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    formatNumber(value),
-                                    style: AppFonts.mono(size: 19, weight: FontWeight.w600, color: color ?? t.text),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(width: 360, child: listing),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child:
+                                detail ??
+                                const Align(
+                                  alignment: Alignment.topCenter,
+                                  child: Panel(
+                                    child: EmptyState(
+                                      icon: HeroiconsOutline.shoppingCart,
+                                      title: 'Pilih penjualan di sebelah kiri',
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
                           ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-              final listPanel = _ListPanel(selectedId: selectedId, list: list);
-              final detail = selectedId == null
-                  ? null
-                  : _DetailPanel(key: GlobalObjectKey('sale-$selectedId'), id: selectedId!, showBack: !wide);
-              return Padding(
-                padding: EdgeInsets.fromLTRB(pad, 20, pad, 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (wide || selectedId == null) ...[kpis, const SizedBox(height: 16)],
-                    Expanded(
-                      child: wide
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(flex: 50, child: listPanel),
-                                const SizedBox(width: 16),
-                                Expanded(flex: 63, child: detail ?? const _NoSelection()),
-                              ],
-                            )
-                          : detail ?? listPanel,
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _NoSelection extends StatelessWidget {
-  const _NoSelection();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Panel(
-      fill: true,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.receipt_long_outlined, size: 40, color: t.textMuted),
-            const SizedBox(height: 10),
-            Text('Pilih penjualan di sebelah kiri', style: AppFonts.sans(size: 15, color: t.textMuted)),
+                        ],
+                      )
+                    : listing,
+              ),
+            ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
 // ---------------------------------------------------------------------------
 
-class _ListPanel extends ConsumerWidget {
-  const _ListPanel({required this.selectedId, required this.list});
+class _SaleList extends ConsumerStatefulWidget {
+  const _SaleList({required this.selectedId, required this.list, required this.autoOpen});
 
   final int? selectedId;
   final AsyncValue<List<Sale>> list;
 
+  /// Layar lebar: buka penjualan pertama supaya sisi kanan tidak kosong.
+  final bool autoOpen;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
+  ConsumerState<_SaleList> createState() => _SaleListState();
+}
+
+class _SaleListState extends ConsumerState<_SaleList> {
+  late final _search = TextEditingController(text: ref.read(saleQueryProvider));
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    ref.invalidate(saleListProvider);
+    try {
+      await ref.read(saleListProvider.future);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = widget.list;
     final filter = ref.watch(saleFilterProvider);
     final query = ref.watch(saleQueryProvider);
-    final shown = (list.value ?? const <Sale>[]).where((s) => s.accepts(filter) && s.matches(query)).toList();
+    final matched = (list.value ?? const <Sale>[]).where((s) => s.matches(query)).toList();
+    final shown = matched.where((s) => s.accepts(filter)).toList();
 
-    Future<void> refresh() async {
-      ref.invalidate(saleListProvider);
-      try {
-        await ref.read(saleListProvider.future);
-      } catch (_) {}
+    if (widget.autoOpen && widget.selectedId == null && shown.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.selectedId == null) context.go('/sales/${shown.first.id}');
+      });
     }
 
-    return Panel(
-      padding: EdgeInsets.zero,
-      fill: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: SegmentedTabs<SaleFilter>(
-              values: SaleFilter.values,
-              value: filter,
-              label: (f) => f.label,
-              onChanged: ref.read(saleFilterProvider.notifier).set,
-              keyPrefix: 'sale-filter',
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SearchBox(
+          fieldKey: const Key('sale-search'),
+          hint: 'Pelanggan atau invoice',
+          width: null,
+          controller: _search,
+          onChanged: ref.read(saleQueryProvider.notifier).set,
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TabStrip<SaleFilter>(
+            items: [
+              for (final f in SaleFilter.values)
+                TabItem(
+                  f,
+                  f.label,
+                  count: matched.where((s) => s.accepts(f)).length,
+                  key: Key('sale-filter-${f.name}'),
+                ),
+            ],
+            value: filter,
+            onChanged: ref.read(saleFilterProvider.notifier).set,
           ),
-          const Divider(),
-          Expanded(
-            child: switch (list) {
-              AsyncValue(:final error?) when !list.hasValue => ErrorView(error: error, onRetry: refresh),
-              AsyncValue(hasValue: true) => RefreshIndicator(
-                onRefresh: refresh,
-                child: shown.isEmpty
-                    ? ListView(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Text(
-                              list.value!.isEmpty
-                                  ? 'Belum ada penjualan di bulan ini.'
-                                  : 'Tidak ada penjualan yang cocok.',
-                              textAlign: TextAlign.center,
-                              style: AppFonts.sans(size: 14, color: t.textMuted),
-                            ),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: switch (list) {
+            AsyncValue(:final error?) when !list.hasValue => ErrorView(error: error, onRetry: _refresh),
+            AsyncValue(hasValue: true) => RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 24),
+                children: [
+                  Panel(
+                    padding: const EdgeInsets.all(12),
+                    child: shown.isEmpty
+                        ? EmptyState(
+                            icon: HeroiconsOutline.shoppingCart,
+                            title: list.value!.isEmpty
+                                ? 'Belum ada penjualan di bulan ini'
+                                : 'Tidak ada penjualan yang cocok',
+                          )
+                        : Column(
+                            children: [for (final s in shown) _SaleRow(s: s, selected: s.id == widget.selectedId)],
                           ),
-                        ],
-                      )
-                    : ListView.separated(
-                        itemCount: shown.length,
-                        separatorBuilder: (_, _) => const Divider(),
-                        itemBuilder: (context, i) => _SaleRow(s: shown[i], selected: shown[i].id == selectedId),
-                      ),
+                  ),
+                ],
               ),
-              _ => const LoadingView(),
-            },
-          ),
-        ],
-      ),
+            ),
+            _ => const LoadingView(),
+          },
+        ),
+      ],
     );
   }
 }
@@ -262,57 +252,45 @@ class _SaleRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final note = s.paid
-        ? (s.paidAt == null ? 'Lunas' : 'Lunas ${formatDayMonth(s.paidAt!)}')
-        : 'Sisa ${formatNumber(s.remaining)}';
-    return Material(
-      color: selected ? Accent.c50 : t.surface,
-      child: InkWell(
-        key: ValueKey('sale-row-${s.id}'),
-        onTap: () => context.go('/sales/${s.id}'),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(13, 12, 16, 12),
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: selected ? t.primary : Colors.transparent, width: 3)),
+    return SelectableTile(
+      key: ValueKey('sale-row-${s.id}'),
+      selected: selected,
+      onTap: () => context.go('/sales/${s.id}'),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.customerName ?? s.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(size: 15, weight: FontWeight.w600, color: t.text),
+                ),
+                Text(
+                  [if (s.customerName != null) s.title, formatDayMonth(s.date)].join(', '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(size: 13, color: t.textMuted),
+                ),
+              ],
+            ),
           ),
-          child: Column(
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      s.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.sans(size: 15, weight: FontWeight.w600, color: t.text),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    formatNumber(s.net),
-                    style: AppFonts.mono(size: 15, weight: FontWeight.w600, color: t.text),
-                  ),
-                ],
+              Text(
+                formatIDR(s.net),
+                style: AppFonts.sans(weight: FontWeight.w600, color: t.text),
               ),
               const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      [formatDayMonth(s.date), ?s.invoiceNumber].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.sans(size: 13, color: t.textMuted),
-                    ),
-                  ),
-                  Text(note, style: AppFonts.sans(size: 12, color: s.tone.fg)),
-                  const SizedBox(width: 8),
-                  StatusBadge(s.statusLabel, tone: s.tone),
-                ],
-              ),
+              StatusBadge(s.statusLabel, tone: s.tone),
             ],
           ),
-        ),
+        ],
       ),
     );
   }
@@ -322,44 +300,44 @@ class _SaleRow extends StatelessWidget {
 // Detail
 
 class _DetailPanel extends ConsumerWidget {
-  const _DetailPanel({super.key, required this.id, required this.showBack});
+  const _DetailPanel({super.key, required this.id, required this.wide});
 
   final int id;
-  final bool showBack;
+  final bool wide;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(saleListProvider);
     final sale = (list.value ?? const <Sale>[]).where((s) => s.id == id).firstOrNull;
     final invoice = ref.watch(invoiceProvider(id));
-    return Panel(
-      padding: EdgeInsets.zero,
-      fill: true,
-      child: switch ((sale, invoice)) {
-        (final s?, AsyncValue(value: final inv?)) => _Detail(s: s, inv: inv, showBack: showBack),
-        (_, AsyncValue(:final error?)) => ErrorView(error: error, onRetry: () => ref.invalidate(invoiceProvider(id))),
-        (null, _) when list.hasValue => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              'Penjualan ini tidak ada di bulan yang sedang ditampilkan.',
-              textAlign: TextAlign.center,
-              style: AppFonts.sans(size: 14, color: context.tokens.textMuted),
+    return switch ((sale, invoice)) {
+      (final s?, AsyncValue(value: final inv?)) => _Detail(s: s, inv: inv, wide: wide),
+      (_, AsyncValue(:final error?)) => ErrorView(error: error, onRetry: () => ref.invalidate(invoiceProvider(id))),
+      (null, _) when list.hasValue => Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: EdgeInsets.all(wide ? 0 : 32),
+          child: Panel(
+            child: EmptyState(
+              icon: HeroiconsOutline.shoppingCart,
+              title: 'Penjualan ini ada di bulan lain',
+              text: 'Pindah ke bulannya lewat panah di samping nama bulan.',
+              action: OutlinedButton(onPressed: () => context.go('/sales'), child: const Text('Kembali ke daftar')),
             ),
           ),
         ),
-        _ => const LoadingView(),
-      },
-    );
+      ),
+      _ => const LoadingView(),
+    };
   }
 }
 
 class _Detail extends ConsumerWidget {
-  const _Detail({required this.s, required this.inv, required this.showBack});
+  const _Detail({required this.s, required this.inv, required this.wide});
 
   final Sale s;
   final Invoice inv;
-  final bool showBack;
+  final bool wide;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -413,7 +391,7 @@ class _Detail extends ConsumerWidget {
                 context,
                 title: 'Hapus penjualan',
                 message:
-                    'Hapus catatan penjualan ${s.invoiceNumber ?? ''} untuk "${s.title}"? Invoice & tautannya ikut hilang. '
+                    'Hapus catatan penjualan ${s.invoiceNumber ?? ''} untuk "${s.title}"? Invoice dan tautannya ikut hilang. '
                     'Tindakan ini tidak bisa dibatalkan.',
                 confirmText: 'Hapus',
                 danger: true,
@@ -433,210 +411,143 @@ class _Detail extends ConsumerWidget {
       }
     }
 
-    Widget row(String k, String v, {bool strong = false, Color? color, bool muted = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              k,
-              style: AppFonts.sans(
-                size: strong ? 15 : 14,
-                weight: strong ? FontWeight.w600 : FontWeight.w400,
-                color: muted ? t.textMuted : t.text,
-              ),
+    final subtitle = [
+      if (s.customerName != null && s.customerName != s.title) s.customerName!,
+      inv.invoiceNumber,
+      formatDate(s.date),
+      if (!s.paid && s.dueDate != null) 'jatuh tempo ${formatDayMonth(s.dueDate!)}',
+    ].join(', ');
+    final actions = <Widget>[
+      PopupMenuButton<String>(
+        key: const Key('sale-menu'),
+        tooltip: 'Aksi lain',
+        onSelected: (v) => v == 'share' ? share() : menu(v),
+        itemBuilder: (_) => [
+          const PopupMenuItem(key: Key('sale-share'), value: 'share', child: Text('Bagikan invoice')),
+          if (s.paid) const PopupMenuItem(key: Key('menu-unpaid'), value: 'unpaid', child: Text('Tandai belum bayar')),
+          if (isAdmin)
+            PopupMenuItem(
+              key: const Key('menu-delete'),
+              value: 'delete',
+              child: Text('Hapus penjualan', style: AppFonts.sans(color: Palette.red600)),
             ),
-          ),
-          Text(
-            v,
-            style: AppFonts.mono(
-              size: strong ? 16 : 14,
-              weight: strong ? FontWeight.w600 : FontWeight.w400,
-              color: color ?? t.text,
-            ),
-          ),
         ],
+        icon: const Icon(HeroiconsOutline.ellipsisHorizontal),
       ),
+      OutlinedButton.icon(
+        key: const Key('sale-invoice'),
+        onPressed: () => context.push('/sales/${s.id}/invoice'),
+        icon: const Icon(HeroiconsOutline.documentText),
+        label: const Text('Lihat invoice'),
+      ),
+      if (!s.paid)
+        FilledButton.icon(
+          key: const Key('sale-pay'),
+          onPressed: pay,
+          icon: const Icon(HeroiconsOutline.banknotes),
+          label: const Text('Catat pembayaran'),
+        ),
+    ];
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (inv.outOfSync) _OutOfSync(s: s, inv: inv, isAdmin: isAdmin, act: act),
+        NightPanel(
+          key: const Key('sale-due'),
+          title: 'Pembayaran',
+          trailing: s.paid ? LinkAction('Ubah', key: const Key('sale-pay'), night: true, onTap: pay) : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SumRow('Nilai invoice', formatIDR(s.net), night: true),
+              if (s.downPayment > 0) SumRow('DP', formatIDR(s.downPayment), night: true),
+              if (s.paid)
+                SumRow(
+                  [
+                    if (s.paidAt == null) 'Lunas' else 'Lunas ${formatDate(s.paidAt!)}',
+                    if (s.paymentMethod != null) s.paymentMethod!.label.toLowerCase(),
+                  ].join(', '),
+                  formatIDR(s.net - s.downPayment),
+                  night: true,
+                ),
+              SumRow('Sisa', formatIDR(s.remaining), night: true, strong: true, valueKey: const Key('sale-remaining')),
+              if (s.paymentNotes != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(plainText(s.paymentNotes!), style: AppFonts.sans(size: 13, color: NightPanel.muted)),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Panel(
+          title: 'Ringkasan',
+          child: Column(
+            children: [
+              SumRow('Barang', formatIDR(inv.goods)),
+              SumRow('Jasa', formatIDR(inv.services)),
+              if (s.discount > 0) SumRow('Diskon', '- ${formatIDR(s.discount)}'),
+              if (s.goodsCost > 0) SumRow('Modal barang', formatIDR(s.goodsCost)),
+              SumRow('Laba sebelum upah', formatIDR(s.margin), color: s.margin < 0 ? Palette.red600 : null),
+            ],
+          ),
+        ),
+        if (inv.receipts.isNotEmpty || inv.settlementReceipt != null) ...[
+          const SizedBox(height: 16),
+          ReceiptPanel(inv: inv),
+        ],
+      ],
     );
 
-    final due = s.remaining;
+    final heading = wide
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        s.title,
+                        key: const Key('sale-title'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.sans(size: 22, weight: FontWeight.w600, color: t.textTitle),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppFonts.sans(size: 13, color: t.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+                for (final a in actions) ...[const SizedBox(width: 8), a],
+              ],
+            ),
+          )
+        : PageHeader(
+            title: s.title,
+            titleKey: const Key('sale-title'),
+            subtitle: subtitle,
+            badge: StatusBadge(s.statusLabel, tone: s.tone),
+            back: 'Penjualan',
+            onBack: () => context.go('/sales'),
+            actions: actions,
+          );
+    if (wide) {
+      return ListView(padding: const EdgeInsets.only(bottom: 24), children: [heading, body]);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(showBack ? 8 : 20, 16, 12, 14),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (showBack)
-                IconButton(
-                  key: const Key('sale-back'),
-                  tooltip: 'Kembali ke daftar',
-                  onPressed: () => context.go('/sales'),
-                  icon: const Icon(Icons.arrow_back),
-                ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      s.title,
-                      key: const Key('sale-title'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.sans(size: 19, weight: FontWeight.w600, color: t.textTitle),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      [
-                        inv.invoiceNumber,
-                        formatDate(s.date),
-                        if (!s.paid && s.dueDate != null) 'jatuh tempo ${formatDayMonth(s.dueDate!)}',
-                      ].join(' · '),
-                      style: AppFonts.sans(size: 13, color: t.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-              StatusBadge(s.statusLabel, tone: s.tone),
-              PopupMenuButton<String>(
-                key: const Key('sale-menu'),
-                tooltip: 'Aksi lain',
-                onSelected: menu,
-                itemBuilder: (_) => [
-                  if (s.paid)
-                    const PopupMenuItem(
-                      key: Key('menu-unpaid'),
-                      value: 'unpaid',
-                      child: ListTile(leading: Icon(Icons.undo), title: Text('Tandai belum bayar'), dense: true),
-                    ),
-                  if (isAdmin)
-                    const PopupMenuItem(
-                      key: Key('menu-delete'),
-                      value: 'delete',
-                      child: ListTile(
-                        leading: Icon(Icons.delete_outline, color: Palette.red600),
-                        title: Text('Hapus penjualan', style: TextStyle(color: Palette.red600)),
-                        dense: true,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const Divider(),
+        heading,
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-            children: [
-              if (inv.outOfSync) _OutOfSync(s: s, inv: inv, isAdmin: isAdmin, act: act),
-              const SmallLabel('Ringkasan'),
-              const SizedBox(height: 8),
-              row('Barang', formatNumber(inv.goods), muted: false),
-              row('Jasa', formatNumber(inv.services)),
-              row(
-                'Diskon',
-                '- ${formatNumber(s.discount)}',
-                muted: true,
-                color: s.discount > 0 ? Palette.red600 : t.textMuted,
-              ),
-              row('Nilai penjualan', formatNumber(s.net), strong: true),
-              if (s.goodsCost > 0) row('Modal barang', formatNumber(s.goodsCost), muted: true),
-              const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Divider()),
-              const SmallLabel('Pembayaran'),
-              const SizedBox(height: 8),
-              if (s.downPayment > 0) row('Uang muka (DP)', '- ${formatNumber(s.downPayment)}'),
-              if (s.paid)
-                row(
-                  [
-                    'Lunas',
-                    if (s.paidAt != null) formatDate(s.paidAt!),
-                    if (s.paymentMethod != null) s.paymentMethod!.label,
-                  ].join(' · '),
-                  formatNumber(s.net - s.downPayment),
-                ),
-              row('Sudah dibayar', formatNumber(s.received), muted: true),
-              if (s.paymentNotes != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(s.paymentNotes!, style: AppFonts.sans(size: 13, color: t.textMuted)),
-                ),
-              const SizedBox(height: 12),
-              Container(
-                key: const Key('sale-due'),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: due > 0 ? Palette.amber100 : Palette.green100,
-                  borderRadius: BorderRadius.circular(t.radiusControl),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SmallLabel(due > 0 ? 'Sisa tagihan' : 'Lunas'),
-                          const SizedBox(height: 6),
-                          Text(
-                            due > 0 ? formatIDR(due) : 'Tidak ada sisa tagihan',
-                            style: AppFonts.mono(
-                              size: due > 0 ? 19 : 15,
-                              weight: FontWeight.w600,
-                              color: due > 0 ? Palette.amber800 : Palette.green700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (due > 0 && s.dueDate != null)
-                      Text(
-                        'jatuh tempo ${formatDate(s.dueDate!)}',
-                        style: AppFonts.sans(size: 12, color: Palette.amber800),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const Divider(),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            children: [
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    key: const Key('sale-invoice'),
-                    onPressed: () => context.push('/sales/${s.id}/invoice'),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    icon: const Icon(Icons.description_outlined, size: 18),
-                    label: const Text('Invoice'),
-                  ),
-                  OutlinedButton.icon(
-                    key: const Key('sale-share'),
-                    onPressed: share,
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    icon: const Icon(Icons.share_outlined, size: 18),
-                    label: const Text('Bagikan'),
-                  ),
-                ],
-              ),
-              FilledButton.icon(
-                key: const Key('sale-pay'),
-                onPressed: pay,
-                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                icon: const Icon(Icons.payments_outlined, size: 18),
-                label: Text(s.paid ? 'Ubah pembayaran' : 'Catat pembayaran'),
-              ),
-            ],
-          ),
+          child: ListView(padding: const EdgeInsets.fromLTRB(32, 0, 32, 24), children: [body]),
         ),
       ],
     );

@@ -27,8 +27,8 @@ class AppUser {
     _ => 'Staff',
   };
 
-  /// "wayan" → "W" (lingkaran avatar di nav rail).
-  String get initial => username.isEmpty ? '?' : String.fromCharCode(username.runes.first).toUpperCase();
+  /// "wayan" → "WA" (lingkaran avatar di rel menu).
+  String get initials => username.isEmpty ? '?' : String.fromCharCodes(username.runes.take(2)).toUpperCase();
 }
 
 class AuthRepository {

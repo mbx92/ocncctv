@@ -7,10 +7,10 @@ import '../../widgets/common.dart' show Tone;
 
 /// Status RAB — sama dengan `utils/rab.js` (termasuk status lama yang dipetakan).
 enum RabStatus {
-  draft('Draft', Tone.amber),
-  sent('Dikirim', Tone.sky),
+  draft('Draft', Tone.gray),
+  sent('Dikirim', Tone.amber),
   deal('Deal', Tone.green),
-  lost('Tidak deal', Tone.gray);
+  lost('Tidak deal', Tone.red);
 
   const RabStatus(this.label, this.tone);
 
@@ -41,6 +41,34 @@ enum JobType {
   };
 }
 
+/// Penawaran terkirim yang belum dijawab selama ini perlu ditanyakan lagi (sama dengan `utils/rabView.js`).
+const rabFollowUpDays = 5;
+
+/// Angka di atas daftar RAB (sama dengan `rabSummary()` di web).
+class RabSummary {
+  RabSummary(List<RabOrder> rows, [DateTime? now]) {
+    final today = now ?? DateTime.now();
+    int total(Iterable<RabOrder> l) => l.fold(0, (s, r) => s + r.totalSale);
+    final sent = rows.where((r) => r.status == RabStatus.sent);
+    final deal = rows.where((r) => r.status == RabStatus.deal);
+    final month = deal.where((r) {
+      final d = r.dealDate ?? r.date;
+      return d.year == today.year && d.month == today.month;
+    });
+    waiting = total(sent);
+    waitingCount = sent.length;
+    dealMonth = total(month);
+    dealMonthCount = month.length;
+    dealCount = deal.length;
+    answered = deal.length + rows.where((r) => r.status == RabStatus.lost).length;
+    stale = sent.where((r) => r.isStale(today)).length;
+  }
+
+  late final int waiting, waitingCount, dealMonth, dealMonthCount, dealCount, answered, stale;
+
+  int? get dealPercent => answered == 0 ? null : (dealCount / answered * 100).round();
+}
+
 class RabOrder {
   const RabOrder({
     required this.id,
@@ -51,6 +79,7 @@ class RabOrder {
     required this.jobType,
     required this.totalSale,
     required this.summary,
+    this.dealDate,
   });
 
   factory RabOrder.fromJson(Map<String, dynamic> j) {
@@ -64,6 +93,7 @@ class RabOrder {
       jobType: JobType.parse(j['jobType']),
       totalSale: (j['totalSale'] as num?)?.round() ?? 0,
       summary: summarizeLines(lines),
+      dealDate: parseYmd(j['dealDate']),
     );
   }
 
@@ -75,7 +105,13 @@ class RabOrder {
   final JobType? jobType;
   final int totalSale;
 
-  /// Ringkasan isi RAB untuk baris kedua, mis. "12× Kamera IP 4MP · 1× NVR 16ch +3".
+  final DateTime? dealDate;
+
+  /// Penawaran terkirim yang sudah lama belum dijawab.
+  bool isStale([DateTime? now]) =>
+      status == RabStatus.sent && (now ?? DateTime.now()).difference(date).inDays >= rabFollowUpDays;
+
+  /// Ringkasan isi RAB, mis. "12 Kamera IP 4MP, 1 NVR 16ch, 3 item lain".
   final String summary;
 
   bool matches(String query) {
@@ -91,10 +127,10 @@ String summarizeLines(List<Map<String, dynamic>> lines) {
   final pick = (goods.isEmpty ? lines : goods).take(2).map((l) {
     final qty = (l['quantity'] as num?) ?? 1;
     final q = qty == qty.roundToDouble() ? qty.round().toString() : qty.toString().replaceAll('.', ',');
-    return '$q× ${l['name'] ?? 'item'}';
+    return '$q ${l['name'] ?? 'item'}';
   }).toList();
   final rest = lines.length - pick.length;
-  return rest > 0 ? '${pick.join(' · ')} +$rest' : pick.join(' · ');
+  return [...pick, if (rest > 0) '$rest item lain'].join(', ');
 }
 
 /// Rentang tanggal daftar RAB. Bawaan: awal bulan ini s.d. hari ini (sama dengan desain K1).
@@ -119,6 +155,15 @@ class RabStatusFilter extends Notifier<RabStatus?> {
 }
 
 final rabStatusFilterProvider = NotifierProvider<RabStatusFilter, RabStatus?>(RabStatusFilter.new);
+
+class RabTypeFilter extends Notifier<JobType?> {
+  @override
+  JobType? build() => null;
+
+  void set(JobType? t) => state = t;
+}
+
+final rabTypeFilterProvider = NotifierProvider<RabTypeFilter, JobType?>(RabTypeFilter.new);
 
 class RabQuery extends Notifier<String> {
   @override

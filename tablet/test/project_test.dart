@@ -46,7 +46,7 @@ void main() {
       expect(p.rabLines[2].reduced, isTrue);
       expect(p.rabLines[0].withQuantity(99).quantity, 12); // tidak boleh melebihi RAB
       expect(p.finance.marginPercent!.toStringAsFixed(1), '17.4');
-      expect(p.subtitle, 'Hotel Tunjungan · Pasang baru · mulai 1 Des 2026');
+      expect(p.subtitle, 'Hotel Tunjungan, pasang baru, mulai 1 Des 2026');
       final body = itemsBody([p.rabLines[0].withQuantity(10), ...p.rabLines.skip(1)], p.extraLines);
       expect(body['adjustments'], [
         {'customOrderLineId': 11, 'quantity': 10},
@@ -62,33 +62,37 @@ void main() {
     await pumpApp(tester, user: admin);
     await openProjects(tester);
 
-    expect(find.text('3 proyek · 1 berjalan'), findsOneWidget);
-    expect(find.text('Pilih proyek di sebelah kiri'), findsOneWidget);
+    expect(find.text('3 proyek, 1 sedang dikerjakan'), findsOneWidget);
+    // Layar lebar langsung membuka proyek pertama.
+    expect(tester.widget<Text>(find.byKey(const Key('project-title'))).data, 'Hotel Tunjungan — Lobby & Parkir');
     expect(find.byKey(const ValueKey('project-row-9')), findsOneWidget);
     expect(find.byKey(const ValueKey('project-row-5')), findsNothing);
-    expect(find.text('26,4 jt'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('project-filter-all')));
+    await tapVisible(tester, find.byKey(const Key('project-filter-waiting')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('project-row-5')), findsOneWidget);
+    expect(find.byKey(const ValueKey('project-row-9')), findsNothing);
+    await tapVisible(tester, find.byKey(const Key('project-filter-done')));
     await tester.enterText(find.byKey(const Key('project-search')), 'pakuwon');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('project-row-3')), findsOneWidget);
     expect(find.byKey(const ValueKey('project-row-9')), findsNothing);
     await tester.enterText(find.byKey(const Key('project-search')), '');
+    await tapVisible(tester, find.byKey(const Key('project-filter-inProgress')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('project-row-9')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('project-title')), findsOneWidget);
-    expect(find.text('26.426.200'), findsOneWidget);
-    expect(find.text('4.596.200'), findsOneWidget);
+    expect(inside(const Key('kpi-0'), 'Rp 26.426.200'), findsOneWidget);
+    expect(inside(const Key('kpi-1'), 'Rp 10.000.000'), findsOneWidget);
+    expect(inside(const Key('kpi-3'), 'Rp 4.596.200'), findsOneWidget);
     expect(find.text('Dibatalkan'), findsOneWidget);
     expect(find.text('Dikurangi'), findsOneWidget);
-    expect(find.text('305 → 280 meter'), findsOneWidget);
+    expect(find.text('280 meter, dari 305'), findsOneWidget);
     expect(find.text('Tambahan'), findsOneWidget);
-    expect(find.text('Pande Made, Komang Ari'), findsOneWidget);
-    expect(find.text('Rp 10.000.000'), findsOneWidget);
+    expect(find.text('Pande Made'), findsOneWidget);
+    expect(find.text('Komang Ari'), findsOneWidget);
     expect(find.byKey(const Key('project-complete')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -100,23 +104,23 @@ void main() {
     await tester.tap(find.byKey(const Key('project-tab-items')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('plus-rab-0')));
+    await tapVisible(tester, find.byKey(const Key('plus-rab-0')));
     await tester.pump();
     expect(find.textContaining('tidak bisa melebihi RAB (12)'), findsOneWidget);
     expect(find.byKey(const Key('items-dirty')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('minus-rab-0')));
+    await tapVisible(tester, find.byKey(const Key('minus-rab-0')));
     await tester.pump();
     expect(find.byKey(const Key('items-dirty')), findsOneWidget);
-    expect(find.text('11.550.000'), findsOneWidget); // 11 × 1.050.000
+    expect(inside(const Key('rabline-0'), 'Rp 11.550.000'), findsOneWidget); // 11 × 1.050.000
 
-    await tester.tap(find.byKey(const Key('extras-add')));
+    await tapVisible(tester, find.byKey(const Key('extras-add')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('pick-src-service')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-svc-7')));
     await tester.pump();
-    await tester.tap(find.byKey(const Key('extras-done')));
+    await tester.tap(find.byKey(const Key('pick-done')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('extra-1')), findsOneWidget);
 
@@ -137,14 +141,15 @@ void main() {
     final repo = FakeProjectRepository();
     await pumpApp(tester, user: admin, projects: repo);
     await openProject9(tester);
-    await tester.tap(find.byKey(const Key('project-tab-revenue')));
+    await tapVisible(tester, find.byKey(const Key('project-tab-revenue')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Rp 26.426.200'), findsOneWidget);
-    expect(find.text('Rp 4.596.200 · 17,4%'), findsOneWidget);
-    expect(find.text('- 17.480.000'), findsOneWidget);
+    expect(inside(const Key('rev-total'), 'Rp 26.426.200'), findsOneWidget);
+    expect(inside(const Key('rev-profit'), 'Rp 4.596.200'), findsOneWidget);
+    expect(inside(const Key('rev-profit'), 'Margin 17,4%'), findsOneWidget);
+    expect(find.text('Rp 17.480.000'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('wages-edit')));
+    await tapVisible(tester, find.byKey(const Key('wages-edit')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('wage-add')));
     await tester.pumpAndSettle();
@@ -165,14 +170,14 @@ void main() {
   testWidgets('staf bisa lihat tapi tidak bisa ubah item / upah / info', (tester) async {
     await pumpApp(tester, user: staff);
     await openProject9(tester);
-    expect(find.byKey(const Key('project-edit')), findsNothing);
+    expect(find.byKey(const Key('project-menu')), findsNothing); // berisi Ubah info
     expect(find.byKey(const Key('project-add')), findsNothing);
     await tester.tap(find.byKey(const Key('project-tab-items')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('minus-rab-0')), findsNothing);
     expect(find.byKey(const Key('extras-add')), findsNothing);
     expect(find.text('Hanya admin yang bisa mengubah item proyek.'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('project-tab-revenue')));
+    await tapVisible(tester, find.byKey(const Key('project-tab-revenue')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('wages-edit')), findsNothing);
   });
@@ -181,12 +186,12 @@ void main() {
     final repo = FakeProjectRepository();
     await pumpApp(tester, user: admin, projects: repo);
     await openProjects(tester);
-    await tester.tap(find.byKey(const Key('project-filter-waiting')));
+    await tapVisible(tester, find.byKey(const Key('project-filter-waiting')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('project-row-5')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Rencana mulai 1 Des 2026'), findsOneWidget);
+    expect(find.textContaining('rencana mulai 1 Des 2026'), findsOneWidget);
     await tester.tap(find.byKey(const Key('project-start')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirm-ok')));
@@ -227,7 +232,7 @@ void main() {
       await tester.tap(find.byKey(Key('project-tab-$tab')));
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.byKey(const Key('project-back')));
+    await tester.tap(find.byKey(const Key('header-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-search')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -246,7 +251,7 @@ void main() {
     await tester.tap(find.text('Buka proyek'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-title')), findsOneWidget);
-    expect(find.text('305 → 280 meter'), findsOneWidget);
+    expect(find.text('280 meter, dari 305'), findsOneWidget);
   });
 
   testWidgets('memutar tablet saat ada perubahan item tidak menghapus draf', (tester) async {
@@ -254,12 +259,12 @@ void main() {
     await openProject9(tester);
     await tester.tap(find.byKey(const Key('project-tab-items')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('minus-rab-0')));
+    await tapVisible(tester, find.byKey(const Key('minus-rab-0')));
     await tester.pump();
     tester.view.physicalSize = const Size(800, 1280);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('items-dirty')), findsOneWidget);
-    expect(find.text('11.550.000'), findsOneWidget);
+    expect(inside(const Key('rabline-0'), 'Rp 11.550.000'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

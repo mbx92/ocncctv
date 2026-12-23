@@ -20,10 +20,7 @@ Future<void> openSale(WidgetTester tester, int id) async {
   await tester.pumpAndSettle();
 }
 
-String kpi(WidgetTester tester, int i) => tester
-    .widgetList<Text>(find.descendant(of: find.byKey(Key('sale-kpi-$i')), matching: find.byType(Text)))
-    .last
-    .data!;
+String kpi(WidgetTester tester, int i) => tester.widget<Text>(find.byKey(Key('sale-kpi-$i'))).data!;
 
 void main() {
   group('unit', () {
@@ -60,6 +57,7 @@ void main() {
       expect(rows[1].received, 450000);
       final t = SalesTotals.of(rows);
       expect((t.gross, t.net, t.received, t.outstanding), (1500000, 1450000, 750000, 700000));
+      expect((t.unpaid, t.margin), (1, 1450000));
       expect(rows[0].matches('INV-2611-001'), isTrue);
       expect(monthRange(DateTime(2026, 2)).end, DateTime(2026, 2, 28));
     });
@@ -70,13 +68,13 @@ void main() {
     await pumpApp(tester, user: admin, sales: repo);
     await openSales(tester);
 
-    expect(find.textContaining('· 3 transaksi'), findsOneWidget);
-    expect(kpi(tester, 0), '63.126.200');
-    expect(kpi(tester, 2), '41.800.000');
-    expect(kpi(tester, 3), '21.326.200');
-    expect(find.text('Sisa 16.426.200'), findsOneWidget);
-    expect(find.text('Lunas 27 Nov'), findsOneWidget);
-    expect(find.text('Pilih penjualan di sebelah kiri'), findsOneWidget);
+    expect(find.text('3 penjualan'), findsOneWidget);
+    expect(kpi(tester, 0), 'Rp 63.126.200');
+    expect(kpi(tester, 2), 'Rp 41.800.000');
+    expect(kpi(tester, 3), 'Rp 21.326.200');
+    expect(inside(const ValueKey('sale-row-13'), 'Lunas'), findsOneWidget);
+    // Layar lebar langsung membuka penjualan terbaru.
+    expect(tester.widget<Text>(find.byKey(const Key('sale-title'))).data, 'Hotel Tunjungan — Lobby & Parkir');
 
     await tester.tap(find.byKey(const Key('sale-filter-unpaid')));
     await tester.pumpAndSettle();
@@ -98,13 +96,12 @@ void main() {
   testWidgets('detail: ringkasan barang/jasa, DP, sisa tagihan', (tester) async {
     await pumpApp(tester, user: admin);
     await openSale(tester, 14);
-    expect(find.text('INV-2611-014 · 28 Nov 2026 · jatuh tempo 12 Des'), findsOneWidget);
-    expect(find.text('22.226.200'), findsOneWidget);
-    expect(find.text('4.200.000'), findsOneWidget);
-    expect(find.text('- 10.000.000'), findsOneWidget);
-    expect(find.text('17.480.000'), findsOneWidget);
-    expect(find.text('Rp 16.426.200'), findsOneWidget);
-    expect(find.text('jatuh tempo 12 Des 2026'), findsOneWidget);
+    expect(find.text('Hotel Tunjungan, INV-2611-014, 28 Nov 2026, jatuh tempo 12 Des'), findsOneWidget);
+    expect(find.text('Rp 22.226.200'), findsOneWidget);
+    expect(find.text('Rp 4.200.000'), findsOneWidget);
+    expect(inside(const Key('sale-due'), 'Rp 10.000.000'), findsOneWidget);
+    expect(find.text('Rp 17.480.000'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('sale-remaining'))).data, 'Rp 16.426.200');
     expect(find.byKey(const Key('sale-outofsync')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -125,8 +122,8 @@ void main() {
 
     expect(repo.payments.single, allOf(containsPair('paid', true), containsPair('method', PayMethod.cash)));
     expect(find.text('Pembayaran disimpan'), findsOneWidget);
-    expect(find.text('Tidak ada sisa tagihan'), findsOneWidget);
-    expect(kpi(tester, 3), '4.900.000');
+    expect(tester.widget<Text>(find.byKey(const Key('sale-remaining'))).data, 'Rp 0');
+    expect(kpi(tester, 3), 'Rp 4.900.000');
     expect(tester.takeException(), isNull);
   });
 
@@ -152,7 +149,7 @@ void main() {
     await tester.tap(find.byKey(const Key('menu-unpaid')));
     await tester.pumpAndSettle();
     expect(repo.payments.single['paid'], isFalse);
-    expect(find.text('Rp 14.800.000'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('sale-remaining'))).data, 'Rp 14.800.000');
 
     await tester.tap(find.byKey(const Key('sale-menu')));
     await tester.pumpAndSettle();
@@ -162,7 +159,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.actions, ['delete:13']);
     expect(find.byKey(const ValueKey('sale-row-13')), findsNothing);
-    expect(find.text('Pilih penjualan di sebelah kiri'), findsOneWidget);
   });
 
   testWidgets('staf tidak melihat hapus & hitung ulang', (tester) async {
@@ -191,7 +187,10 @@ void main() {
     await openSales(tester);
     await tester.tap(find.byKey(const Key('sale-add')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: find.byKey(const Key('sale-project')), matching: find.text('Kantor Notaris Wulan')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('sale-project')), matching: find.text('Kantor Notaris Wulan')),
+      findsOneWidget,
+    );
     expect(find.text('11.480.000'), findsOneWidget);
     await tester.tap(find.byKey(const Key('sale-save')));
     await tester.pumpAndSettle();
@@ -207,37 +206,36 @@ void main() {
     await tester.tap(find.byKey(const Key('sale-invoice')));
     await tester.pumpAndSettle();
 
-    // Ringkas: pita kiri "INVOICE", kotak sisa tagihan, label belum lunas (desain Penpot 11).
+    // Ringkas: judul Invoice, sisa tagihan, label belum lunas.
     expect(find.byKey(const Key('invoice-paper')), findsOneWidget);
-    expect(find.text('INVOICE'), findsOneWidget);
+    expect(find.text('Invoice'), findsOneWidget);
     expect(find.text('Kamera IP 4MP ColorVu'), findsOneWidget);
-    expect(find.text('SISA TAGIHAN'), findsOneWidget);
-    expect(find.text('BELUM LUNAS'), findsOneWidget);
+    expect(find.text('Sisa tagihan'), findsOneWidget);
+    expect(find.text('Belum lunas'), findsOneWidget);
     expect(find.text('Uang muka (DP)'), findsOneWidget);
     expect(find.byKey(const Key('doc-stamp')), findsNothing);
     expect(
       tester.widget<Text>(find.byKey(const Key('invoice-terbilang'))).data,
-      'Enam belas juta empat ratus dua puluh enam ribu dua ratus rupiah',
+      'Terbilang: Enam belas juta empat ratus dua puluh enam ribu dua ratus rupiah',
     );
-    expect(find.byKey(const Key('nav-/sales')), findsNothing);
 
     await tester.tap(find.byKey(const Key('invoice-pdf')));
     await tester.pumpAndSettle();
     expect(opened.last.toString(), 'http://10.0.2.2:3000/api/public/invoices/inv14/pdf');
     expect(find.text('http://10.0.2.2:3000/i/inv14'), findsOneWidget); // kartu tautan publik
-    await tester.tap(find.byKey(const Key('invoice-style-resmi')));
+    await tapVisible(tester, find.byKey(const Key('invoice-style-resmi')));
     await tester.pumpAndSettle();
     // Pratinjau resmi = lembar surat seperti web (InvoiceOfficialSheet).
     expect(find.byKey(const Key('invoice-official-paper')), findsOneWidget);
     expect(find.byKey(const Key('invoice-paper')), findsNothing);
-    expect(find.text('INVOICE'), findsOneWidget);
+    expect(find.byKey(const Key('invoice-official-title')), findsOneWidget);
     expect(find.text('Kepada Yth.'), findsOneWidget);
     expect(find.text('Hotel Tunjungan'), findsWidgets);
     expect(
       find.text('Bersama ini kami sampaikan tagihan untuk Hotel Tunjungan — Lobby & Parkir sebagai berikut:'),
       findsOneWidget,
     );
-    expect(find.text('URAIAN'), findsOneWidget);
+    expect(find.text('Uraian'), findsOneWidget);
     expect(find.text('Transfer ke BCA 123-456-789 a.n. OCN'), findsOneWidget);
     expect(find.text('Wayan Sudarma'), findsOneWidget);
     expect(find.text('(tanda tangan / stempel)'), findsOneWidget);
@@ -246,22 +244,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(opened.last.queryParameters['tampilan'], 'resmi');
 
-    await tester.tap(find.byKey(const Key('invoice-back')));
+    await tester.tap(find.byKey(const Key('header-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sale-title')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('K10: invoice lunas — cap LUNAS di ringkas & resmi, tanpa overflow', (tester) async {
+  testWidgets('K10: invoice lunas — label lunas di ringkas, cap di resmi, tanpa overflow', (tester) async {
     await pumpApp(tester, user: admin);
     await openSale(tester, 13);
     await tester.tap(find.byKey(const Key('sale-invoice')));
     await tester.pumpAndSettle();
 
-    expect(find.text('TOTAL DIBAYAR'), findsOneWidget);
-    expect(find.text('TANGGAL LUNAS'), findsOneWidget);
-    expect(find.byKey(const Key('doc-stamp')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('invoice-style-resmi')));
+    expect(find.text('Total dibayar'), findsOneWidget);
+    expect(find.textContaining('Tanggal lunas'), findsOneWidget);
+    expect(inside(const Key('doc-badge'), 'Lunas'), findsOneWidget);
+    await tapVisible(tester, find.byKey(const Key('invoice-style-resmi')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('invoice-official-paper')), findsOneWidget);
     expect(find.text('Total dibayar'), findsOneWidget);
@@ -274,6 +272,8 @@ void main() {
     final opened = <Uri>[];
     await pumpApp(tester, user: admin, opened: opened);
     await openSale(tester, 14);
+    await tester.tap(find.byKey(const Key('sale-menu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sale-share')));
     await tester.pumpAndSettle();
     expect(find.text('Bagikan invoice'), findsOneWidget);
@@ -288,20 +288,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('project-row-9')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('project-tab-invoice')));
+    await tapVisible(tester, find.byKey(const Key('project-tab-invoice')));
     await tester.pumpAndSettle();
     expect(find.text('INV-2611-014'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('project-sale-invoice')));
+    await tapVisible(tester, find.byKey(const Key('project-sale-invoice')));
     await tester.pumpAndSettle();
-    expect(find.text('INVOICE'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('invoice-back')));
+    expect(find.byKey(const Key('invoice-paper')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('header-back')));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('project-filter-waiting')));
+    await tapVisible(tester, find.byKey(const Key('project-filter-waiting')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('project-row-5')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('project-tab-invoice')));
+    await tapVisible(tester, find.byKey(const Key('project-tab-invoice')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-sale-create')), findsOneWidget);
   });
@@ -316,7 +316,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Batal'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('sale-back')));
+    await tester.tap(find.byKey(const Key('header-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sale-kpi-0')), findsOneWidget);
     expect(tester.takeException(), isNull);

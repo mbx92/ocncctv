@@ -23,7 +23,14 @@ Invoice invoice({
     {
       'title': 'Item RAB',
       'items': [
-        {'name': 'Kamera', 'lineType': 'catalog', 'quantity': 4, 'unit': 'unit', 'unitPrice': 1050000, 'amount': 4200000},
+        {
+          'name': 'Kamera',
+          'lineType': 'catalog',
+          'quantity': 4,
+          'unit': 'unit',
+          'unitPrice': 1050000,
+          'amount': 4200000,
+        },
         {'name': 'Pasang', 'lineType': 'service', 'quantity': 4, 'unit': '', 'unitPrice': 250000, 'amount': 1000000},
       ],
     },
@@ -36,8 +43,19 @@ Invoice invoice({
   'total': 5200000 - discount - dp,
   'city': 'Denpasar',
   'receipts': receipts,
-  'official': official ?? {'title': 'Invoice', 'terms': ['Transfer BCA 123'], 'signer': 'Wayan'},
-  'business': {'name': 'OCN Networks', 'address': 'Jl. Contoh 12\nDenpasar', 'phone': '0812', 'footer': 'Terima kasih.'},
+  'official':
+      official ??
+      {
+        'title': 'Invoice',
+        'terms': ['Transfer BCA 123'],
+        'signer': 'Wayan',
+      },
+  'business': {
+    'name': 'OCN Networks',
+    'address': 'Jl. Contoh 12\nDenpasar',
+    'phone': '0812',
+    'footer': 'Terima kasih.',
+  },
 });
 
 void main() {

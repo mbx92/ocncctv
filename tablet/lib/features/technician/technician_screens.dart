@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../widgets/app_table.dart';
 import '../../widgets/common.dart';
+import '../../widgets/schedule_board.dart';
 import '../projects/project_data.dart';
+import '../projects/project_files_tab.dart' show ProjectFileList;
 import 'technician_data.dart';
 
 Widget _load(WidgetRef ref, Widget Function(TechWork) build) {
@@ -21,77 +25,101 @@ Widget _load(WidgetRef ref, Widget Function(TechWork) build) {
   };
 }
 
-List<Widget> _wageTiles(TechWork w) => [
-  StatTile(label: 'Total upah', value: formatIDR(w.wageTotal), icon: Icons.payments_outlined),
-  StatTile(
-    label: 'Sudah dibayar',
-    value: formatIDR(w.paidTotal),
-    color: Palette.green700,
-    icon: Icons.check_circle_outline,
-  ),
-  StatTile(label: 'Belum dibayar', value: formatIDR(w.unpaidTotal), color: Palette.amber800, icon: Icons.schedule),
-];
-
-/// R1 · Teknisi — beranda.
+/// Beranda teknisi: jadwal, proyek berikutnya, upah, dan barang yang dibawa.
 class TechnicianHomeScreen extends ConsumerWidget {
   const TechnicianHomeScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final name = ref.watch(techWorkProvider).value?.name;
+    final w = ref.watch(techWorkProvider).value;
+    final today = w?.today ?? DateTime.now();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: name == null || name.isEmpty ? 'Beranda' : 'Halo, $name',
-          subtitle: formatLongDate(DateTime.now()),
-          actions: [
-            IconButton(
-              tooltip: 'Muat ulang',
-              onPressed: () => ref.invalidate(techWorkProvider),
-              icon: const Icon(Icons.refresh),
-            ),
-          ],
+          title: w == null || w.name.isEmpty ? 'Beranda' : 'Halo, ${w.name}',
+          subtitle: formatLongDate(today),
+          actions: [RefreshButton(onPressed: () => ref.invalidate(techWorkProvider))],
         ),
         Expanded(
           child: _load(ref, (w) {
-            final t = context.tokens;
             final active = w.sorted.where((p) => p.status != ProjectStatus.done).toList();
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-              children: [
-                EqualRow(
-                  children: [
-                    StatTile(label: 'Proyek', value: '${w.projects.length}', icon: Icons.folder_outlined),
-                    ..._wageTiles(w),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Panel(
-                  title: 'Pekerjaan berjalan & berikutnya',
-                  padding: EdgeInsets.zero,
-                  trailing: TextButton(onPressed: () => context.go('/projects'), child: const Text('Semua proyek')),
-                  child: active.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.all(28),
-                          child: Center(
-                            child: Text(
-                              'Tidak ada pekerjaan aktif. Istirahat dulu!',
-                              style: AppFonts.sans(size: 14, color: t.textMuted),
-                            ),
+            const gap = SizedBox(height: 20);
+            final next = Panel(
+              title: 'Pekerjaan aktif',
+              trailing: LinkAction('Semua proyek', onTap: () => context.go('/projects')),
+              child: active.isEmpty
+                  ? Text('Tidak ada pekerjaan aktif.', style: AppFonts.sans(color: context.tokens.textMuted))
+                  : Column(
+                      children: [
+                        for (final (i, p) in active.indexed)
+                          ListLine(
+                            key: ValueKey('tech-project-${p.id}'),
+                            title: p.name,
+                            subtitle: [?p.customerName, p.when].join(', '),
+                            trailing: StatusBadge(p.status.label, tone: p.status.tone),
+                            last: i == active.length - 1,
+                            onTap: () => context.go('/projects/${p.id}'),
                           ),
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (final (i, p) in active.indexed) ...[
-                              if (i > 0) const Divider(),
-                              _ProjectRow(p: p, onTap: () => context.go('/projects/${p.id}')),
+                      ],
+                    ),
+            );
+            final wage = Panel(
+              title: 'Upah saya',
+              trailing: LinkAction('Rincian', onTap: () => context.go('/wages')),
+              child: Column(
+                children: [
+                  SumRow('Belum dibayar', formatIDR(w.unpaidTotal)),
+                  SumRow('Dibayar bulan ini', formatIDR(w.monthPaid)),
+                  SumRow('Total upah', formatIDR(w.wageTotal)),
+                ],
+              ),
+            );
+            final carry = w.carry.isEmpty
+                ? null
+                : Panel(
+                    title: 'Barang dibawa',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('Untuk ${w.carryLabel}', style: AppFonts.sans(color: context.tokens.textMuted)),
+                        const SizedBox(height: 4),
+                        for (final (i, l) in w.carry.indexed)
+                          ListLine(title: l.name, value: l.amount, last: i == w.carry.length - 1),
+                      ],
+                    ),
+                  );
+            return LayoutBuilder(
+              builder: (context, c) => ListView(
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
+                children: [
+                  SchedulePanel(items: w.schedule, today: today),
+                  gap,
+                  if (c.maxWidth >= 900)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 3, child: next),
+                        const SizedBox(width: 20),
+                        Expanded(
+                          flex: 2,
+                          child: Column(
+                            children: [
+                              wage,
+                              if (carry != null) ...[gap, carry],
                             ],
-                          ],
+                          ),
                         ),
-                ),
-              ],
+                      ],
+                    )
+                  else ...[
+                    next,
+                    gap,
+                    wage,
+                    if (carry != null) ...[gap, carry],
+                  ],
+                ],
+              ),
             );
           }),
         ),
@@ -100,59 +128,7 @@ class TechnicianHomeScreen extends ConsumerWidget {
   }
 }
 
-class _ProjectRow extends StatelessWidget {
-  const _ProjectRow({required this.p, required this.onTap, this.selected = false, this.showWage = false});
-
-  final TechProject p;
-  final VoidCallback onTap;
-  final bool selected;
-  final bool showWage;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Material(
-      color: selected ? t.primarySoft : Colors.transparent,
-      child: InkWell(
-        key: ValueKey('tech-project-${p.id}'),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.name,
-                      style: AppFonts.sans(size: 14, weight: FontWeight.w600, color: t.text),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [?p.customerName, ?p.jobType?.label, p.when].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.sans(size: 12, color: t.textMuted),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              if (showWage) ...[
-                Text(formatIDR(p.wage), style: AppFonts.mono(size: 13, color: t.text)),
-                const SizedBox(width: 12),
-              ],
-              StatusBadge(p.status.label, tone: p.status.tone),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// R2 · Teknisi — proyek saya (daftar kiri, detail kanan).
+/// Proyek saya: daftar di kiri, rincian di kanan. Potret: satu per satu.
 class TechnicianProjectsScreen extends ConsumerWidget {
   const TechnicianProjectsScreen({super.key, this.selectedId});
 
@@ -160,75 +136,68 @@ class TechnicianProjectsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final w = ref.watch(techWorkProvider).value;
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    final list = w?.sorted ?? const <TechProject>[];
+    final selected = list.where((p) => p.id == selectedId).firstOrNull ?? (wide ? list.firstOrNull : null);
+    final single = !wide && selected != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const PageHeader(title: 'Proyek saya', subtitle: 'Proyek yang ditugaskan ke Anda'),
+        PageHeader(
+          title: single ? selected.name : 'Proyek saya',
+          subtitle: single ? selected.customerName : '${list.length} proyek ditugaskan',
+          back: single ? 'Proyek saya' : null,
+          onBack: () => context.go('/projects'),
+        ),
         Expanded(
-          child: _load(ref, (w) {
-            final list = w.sorted;
-            final selected = list.where((p) => p.id == selectedId).firstOrNull;
-            final wide = MediaQuery.sizeOf(context).width >= 1000;
-            final listPanel = Panel(
-              padding: EdgeInsets.zero,
-              fill: true,
-              child: list.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Belum ada proyek yang ditugaskan.',
-                        style: AppFonts.sans(size: 14, color: context.tokens.textMuted),
-                      ),
-                    )
-                  : ListView.separated(
-                      itemCount: list.length,
-                      separatorBuilder: (_, _) => const Divider(),
-                      itemBuilder: (_, i) => _ProjectRow(
-                        p: list[i],
-                        selected: list[i].id == selectedId,
-                        showWage: true,
-                        onTap: () => context.go('/projects/${list[i].id}'),
-                      ),
-                    ),
-            );
-            if (!wide && selected != null) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-                child: ListView(
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => context.go('/projects'),
-                        icon: const Icon(Icons.chevron_left),
-                        label: const Text('Daftar proyek'),
-                      ),
-                    ),
-                    _TechProjectDetail(p: selected),
-                  ],
-                ),
+          child: _load(ref, (_) {
+            if (list.isEmpty) {
+              return const EmptyState(
+                icon: HeroiconsOutline.briefcase,
+                title: 'Belum ada proyek',
+                text: 'Proyek muncul di sini setelah nama Anda dicatat di upah proyek.',
               );
             }
-            if (!wide) return Padding(padding: const EdgeInsets.fromLTRB(24, 16, 24, 20), child: listPanel);
+            if (single) {
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
+                children: [_TechProjectDetail(p: selected)],
+              );
+            }
+            final listPanel = Panel(
+              padding: const EdgeInsets.all(12),
+              fill: true,
+              child: ListView(
+                children: [
+                  for (final p in list)
+                    SelectableTile(
+                      key: ValueKey('tech-project-${p.id}'),
+                      selected: p.id == selected?.id,
+                      onTap: () => context.go('/projects/${p.id}'),
+                      child: Row(
+                        children: [
+                          Expanded(child: CellTitle(p.name, subtitle: [?p.customerName, p.when].join(', '))),
+                          const SizedBox(width: 8),
+                          StatusBadge(p.status.label, tone: p.status.tone),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            );
             return Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+              padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SizedBox(width: 420, child: listPanel),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: selected == null
-                        ? Panel(
-                            fill: true,
-                            child: Center(
-                              child: Text(
-                                'Pilih proyek di sebelah kiri.',
-                                style: AppFonts.sans(size: 14, color: context.tokens.textMuted),
-                              ),
-                            ),
-                          )
-                        : SingleChildScrollView(child: _TechProjectDetail(p: selected)),
-                  ),
+                  if (wide) SizedBox(width: 360, child: listPanel) else Expanded(child: listPanel),
+                  if (wide) ...[
+                    const SizedBox(width: 20),
+                    Expanded(
+                      child: SingleChildScrollView(child: _TechProjectDetail(p: selected!)),
+                    ),
+                  ],
                 ],
               ),
             );
@@ -239,103 +208,101 @@ class TechnicianProjectsScreen extends ConsumerWidget {
   }
 }
 
-class _TechProjectDetail extends StatelessWidget {
+class _TechProjectDetail extends ConsumerWidget {
   const _TechProjectDetail({required this.p});
 
   final TechProject p;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
-    Widget kv(String k, String v) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 140,
-            child: Text(k, style: AppFonts.sans(size: 13, color: t.textMuted)),
-          ),
-          Expanded(
-            child: Text(v, style: AppFonts.sans(size: 14, color: t.text)),
-          ),
-        ],
-      ),
-    );
+    final detail = ref.watch(techProjectProvider(p.id));
+    const gap = SizedBox(height: 20);
+    final info = [
+      ('Pelanggan', p.customerName),
+      ('Jenis pekerjaan', p.jobType?.label),
+      ('Rencana mulai', p.plannedStartDate == null ? null : formatLongDate(p.plannedStartDate!)),
+      ('Mulai', p.startedAt == null ? null : formatLongDate(p.startedAt!)),
+      ('Selesai', p.completedAt == null ? null : formatLongDate(p.completedAt!)),
+      if (detail.value case final d?) ('Teknisi', d.crew.isEmpty ? null : d.crew.join(', ')),
+    ];
     return Column(
       key: Key('tech-detail-${p.id}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        NightPanel(
+          title: 'Upah saya',
+          trailing: StatusBadge(p.payStatus.label, tone: p.payStatus.tone),
+          child: Row(
+            children: [
+              for (final (label, value) in [('Upah', p.wage), ('Dibayar', p.paid), ('Sisa', p.unpaid)])
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SmallLabel(label, color: NightPanel.muted),
+                      const SizedBox(height: 2),
+                      Text(
+                        formatIDR(value),
+                        style: AppFonts.sans(size: 20, weight: FontWeight.w600, color: NightPanel.text),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        gap,
         Panel(
+          title: 'Info pekerjaan',
+          trailing: StatusBadge(p.status.label, tone: p.status.tone),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      p.name,
-                      style: AppFonts.sans(size: 20, weight: FontWeight.w600, color: t.text),
-                    ),
-                  ),
-                  StatusBadge(p.status.label, tone: p.status.tone),
-                ],
-              ),
-              const SizedBox(height: 12),
-              kv('Pelanggan', p.customerName ?? '—'),
-              kv('Jenis pekerjaan', p.jobType?.label ?? '—'),
-              kv('Rencana mulai', p.plannedStartDate == null ? '—' : formatLongDate(p.plannedStartDate!)),
-              kv('Mulai', p.startedAt == null ? '—' : formatLongDate(p.startedAt!)),
-              kv('Selesai', p.completedAt == null ? '—' : formatLongDate(p.completedAt!)),
+              for (final (label, value) in info)
+                if (value != null) SumRow(label, value),
               if (p.description != null) ...[
-                const Divider(),
-                const SizedBox(height: 8),
-                const SmallLabel('Catatan pekerjaan'),
-                const SizedBox(height: 6),
-                Text(p.description!, style: AppFonts.sans(size: 14, color: t.text, height: 1.45)),
+                const SizedBox(height: 10),
+                Text(p.description!, style: AppFonts.sans(color: t.text, height: 1.45)),
               ],
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        Panel(
-          title: 'Upah saya',
-          trailing: StatusBadge(p.payStatus.label, tone: p.payStatus.tone),
-          child: EqualRow(
-            children: [
-              _Money(label: 'Upah', value: p.wage),
-              _Money(label: 'Dibayar', value: p.paid, color: Palette.green700),
-              _Money(label: 'Sisa', value: p.unpaid, color: p.unpaid > 0 ? Palette.amber800 : null),
-            ],
-          ),
-        ),
+        gap,
+        ...switch (detail) {
+          AsyncValue(:final value?) => [
+            Panel(
+              title: 'Lingkup pekerjaan',
+              child: value.scope.isEmpty
+                  ? Text('Belum ada rincian barang atau jasa di proyek ini.', style: AppFonts.sans(color: t.textMuted))
+                  : Column(
+                      children: [
+                        for (final (i, l) in value.scope.indexed)
+                          ListLine(title: l.name, value: l.amount, last: i == value.scope.length - 1),
+                      ],
+                    ),
+            ),
+            gap,
+            Panel(
+              title: 'Foto dan denah',
+              child: value.files.isEmpty
+                  ? Text('Belum ada foto atau denah.', style: AppFonts.sans(color: t.textMuted))
+                  : ProjectFileList(files: value.files),
+            ),
+          ],
+          AsyncValue(:final error?) => [
+            Panel(
+              child: ErrorView(error: error, onRetry: () => ref.invalidate(techProjectProvider(p.id))),
+            ),
+          ],
+          _ => const [Padding(padding: EdgeInsets.all(32), child: LoadingView())],
+        },
       ],
     );
   }
 }
 
-class _Money extends StatelessWidget {
-  const _Money({required this.label, required this.value, this.color});
-
-  final String label;
-  final int value;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SmallLabel(label),
-      const SizedBox(height: 4),
-      Text(
-        formatIDR(value),
-        style: AppFonts.mono(size: 16, weight: FontWeight.w600, color: color ?? context.tokens.text),
-      ),
-    ],
-  );
-}
-
-/// R3 · Teknisi — upah.
+/// Upah: total dan rincian per proyek.
 class TechnicianWagesScreen extends ConsumerWidget {
   const TechnicianWagesScreen({super.key});
 
@@ -344,93 +311,38 @@ class TechnicianWagesScreen extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const PageHeader(title: 'Upah', subtitle: 'Pembagian upah proyek & status pembayaran dari kas'),
+        const PageHeader(title: 'Upah', subtitle: 'Bagian Anda di tiap proyek dan status pembayarannya'),
         Expanded(
           child: _load(ref, (w) {
-            final t = context.tokens;
-            final head = AppFonts.sans(size: 12, weight: FontWeight.w600, color: t.textMuted);
-            final compact = MediaQuery.sizeOf(context).width < 1000;
-            final wMoney = compact ? 112.0 : 140.0;
-            final wStatus = compact ? 130.0 : 160.0;
-            final withWage = w.sorted.where((p) => p.wage > 0).toList();
+            final rows = w.sorted.where((p) => p.wage > 0).toList();
             return ListView(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+              padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
               children: [
-                EqualRow(children: _wageTiles(w)),
-                const SizedBox(height: 16),
-                Panel(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Container(
-                        color: t.surfaceMuted,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        child: Row(
-                          children: [
-                            Expanded(child: Text(t.label('Proyek'), style: head)),
-                            for (final h in ['Upah', 'Dibayar', 'Sisa'])
-                              SizedBox(
-                                width: wMoney,
-                                child: Text(t.label(h), textAlign: TextAlign.right, style: head),
-                              ),
-                            SizedBox(
-                              width: wStatus,
-                              child: Text(t.label('Status'), textAlign: TextAlign.center, style: head),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (withWage.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.all(28),
-                          child: Center(
-                            child: Text('Belum ada upah tercatat.', style: AppFonts.sans(size: 14, color: t.textMuted)),
-                          ),
-                        )
-                      else
-                        for (final p in withWage) ...[
-                          const Divider(),
-                          InkWell(
-                            key: ValueKey('wage-${p.id}'),
-                            onTap: () => context.go('/projects/${p.id}'),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          p.name,
-                                          style: AppFonts.sans(size: 14, weight: FontWeight.w500, color: t.text),
-                                        ),
-                                        if (p.customerName != null)
-                                          Text(p.customerName!, style: AppFonts.sans(size: 12, color: t.textMuted)),
-                                      ],
-                                    ),
-                                  ),
-                                  for (final v in [p.wage, p.paid, p.unpaid])
-                                    SizedBox(
-                                      width: wMoney,
-                                      child: Text(
-                                        formatIDR(v),
-                                        textAlign: TextAlign.right,
-                                        style: AppFonts.mono(size: 13, color: t.text),
-                                      ),
-                                    ),
-                                  SizedBox(
-                                    width: wStatus,
-                                    child: Center(child: StatusBadge(p.payStatus.label, tone: p.payStatus.tone)),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                    ],
-                  ),
+                StatStrip([
+                  Stat('Total upah', formatIDR(w.wageTotal)),
+                  Stat('Sudah dibayar', formatIDR(w.paidTotal)),
+                  Stat('Belum dibayar', formatIDR(w.unpaidTotal)),
+                ]),
+                const SizedBox(height: 20),
+                AppTable(
+                  cols: const [
+                    Col('Proyek'),
+                    Col('Status', width: 150),
+                    Col('Dibayar', width: 130, right: true),
+                    Col('Sisa', width: 130, right: true),
+                    Col('Upah', width: 130, right: true),
+                  ],
+                  empty: const EmptyState(icon: HeroiconsOutline.banknotes, title: 'Belum ada upah tercatat'),
+                  rows: [
+                    for (final p in rows)
+                      TableLine(key: ValueKey('wage-${p.id}'), onTap: () => context.go('/projects/${p.id}'), [
+                        CellTitle(p.name, subtitle: p.customerName),
+                        StatusBadge(p.payStatus.label, tone: p.payStatus.tone),
+                        CellMoney(formatIDR(p.paid), strong: false),
+                        CellMoney(formatIDR(p.unpaid), strong: false),
+                        CellMoney(formatIDR(p.wage)),
+                      ]),
+                  ],
                 ),
               ],
             );

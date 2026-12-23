@@ -1,19 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ocn_tablet/features/projects/project_tabs.dart';
 import 'package:ocn_tablet/features/receipts/receipt_data.dart';
 import 'package:ocn_tablet/features/sales/sales_data.dart';
 
 import 'helpers.dart';
 import 'project_test.dart' show admin, openProject9, openProjects, staff;
 
-/// Gulir tab Info sampai [key] terlihat.
-Future<void> showInInfo(WidgetTester tester, Key key) async {
-  await tester.scrollUntilVisible(
-    find.byKey(key),
-    200,
-    scrollable: find.descendant(of: find.byType(ProjectInfoTab), matching: find.byType(Scrollable)).first,
-  );
+/// Buka tab Invoice lalu gulir sampai [key] terlihat.
+Future<void> showInInvoice(WidgetTester tester, Key key) async {
+  await tapVisible(tester, find.byKey(const Key('project-tab-invoice')));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.byKey(key));
   await tester.pumpAndSettle();
 }
 
@@ -30,7 +27,10 @@ void main() {
       expect(dp.id, 41);
       expect(dp.method, PayMethod.cash);
       expect(dp.receipt!.number, 'KWT/2611/0001');
-      expect(DownPayment.fromJson(const {'id': 42, 'date': '2026-11-25', 'amount': 1, 'receipt': null}).receipt, isNull);
+      expect(
+        DownPayment.fromJson(const {'id': 42, 'date': '2026-11-25', 'amount': 1, 'receipt': null}).receipt,
+        isNull,
+      );
       expect(ReceiptRef.fromJson(const {'id': 0, 'number': 'x'}), isNull);
     });
 
@@ -47,16 +47,15 @@ void main() {
     });
   });
 
-  testWidgets('Info: daftar DP dengan nomor kwitansi, bagikan via WhatsApp', (tester) async {
+  testWidgets('tab Invoice: daftar DP dengan nomor kwitansi, bagikan via WhatsApp', (tester) async {
     final opened = <Uri>[];
     final receipts = FakeReceiptRepository(FakeProjectRepository());
     await pumpApp(tester, user: admin, receipts: receipts, opened: opened);
     await openProject9(tester);
-    await showInInfo(tester, const Key('dp-row-1'));
+    await showInInvoice(tester, const Key('dp-row-1'));
 
     expect(find.text('Rp 6.000.000'), findsOneWidget);
-    expect(find.text('20 Nov 2026 · Transfer · BCA'), findsOneWidget);
-    expect(find.text('KWT/2611/0001'), findsOneWidget);
+    expect(find.text('20 Nov 2026, transfer, BCA, KWT/2611/0001'), findsOneWidget);
     expect(find.byKey(const Key('dp-issue-1')), findsOneWidget); // DP lama belum punya kwitansi
 
     await tester.tap(find.byKey(const Key('dp-receipt-0')));
@@ -77,7 +76,7 @@ void main() {
     final receipts = FakeReceiptRepository(FakeProjectRepository());
     await pumpApp(tester, user: admin, receipts: receipts);
     await openProject9(tester);
-    await showInInfo(tester, const Key('dp-add'));
+    await showInInvoice(tester, const Key('dp-add'));
 
     await tester.tap(find.byKey(const Key('dp-add')));
     await tester.pumpAndSettle();
@@ -99,14 +98,14 @@ void main() {
     // Kwitansi DP baru langsung siap dibagikan.
     expect(receipts.actions, ['share:160']);
     expect(find.text('Bagikan kwitansi'), findsOneWidget);
-    await tester.tap(find.text('Salin'));
+    await tester.tap(find.byKey(const Key('share-copy')));
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
 
-    await showInInfo(tester, const Key('dp-row-2'));
-    expect(find.text('KWT/2612/0001'), findsOneWidget);
-    expect(find.text('Rp 12.500.000'), findsOneWidget); // total DP di ringkasan
+    await showInInvoice(tester, const Key('dp-row-2'));
+    expect(find.textContaining('KWT/2612/0001'), findsOneWidget);
+    expect(inside(const Key('kpi-1'), 'Rp 12.500.000'), findsOneWidget); // total DP di ringkasan
     expect(tester.takeException(), isNull);
   });
 
@@ -114,7 +113,7 @@ void main() {
     final receipts = FakeReceiptRepository(FakeProjectRepository());
     await pumpApp(tester, user: admin, receipts: receipts);
     await openProject9(tester);
-    await showInInfo(tester, const Key('dp-row-1'));
+    await showInInvoice(tester, const Key('dp-row-1'));
 
     await tester.tap(find.byKey(const Key('dp-delete-0')));
     await tester.pumpAndSettle();
@@ -124,7 +123,7 @@ void main() {
 
     final sent = (receipts.saved.single['downPayments'] as List).cast<Map<String, dynamic>>();
     expect(sent.map((d) => d['id']), [42]);
-    expect(find.text('KWT/2611/0001'), findsNothing);
+    expect(find.textContaining('KWT/2611/0001'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -132,7 +131,7 @@ void main() {
     final receipts = FakeReceiptRepository(FakeProjectRepository());
     await pumpApp(tester, user: admin, receipts: receipts);
     await openProject9(tester);
-    await showInInfo(tester, const Key('dp-issue-1'));
+    await showInInvoice(tester, const Key('dp-issue-1'));
 
     await tester.tap(find.byKey(const Key('dp-issue-1')));
     await tester.pumpAndSettle();
@@ -144,7 +143,7 @@ void main() {
   testWidgets('staf hanya bisa membagikan, tidak mengubah DP', (tester) async {
     await pumpApp(tester, user: staff);
     await openProject9(tester);
-    await showInInfo(tester, const Key('dp-row-1'));
+    await showInInvoice(tester, const Key('dp-row-1'));
 
     expect(find.byKey(const Key('dp-receipt-0')), findsOneWidget);
     expect(find.byKey(const Key('dp-add')), findsNothing);
@@ -155,11 +154,11 @@ void main() {
   testWidgets('proyek tanpa DP menampilkan keterangan', (tester) async {
     await pumpApp(tester, user: admin);
     await openProjects(tester);
-    await tester.tap(find.byKey(const Key('project-filter-all')));
+    await tester.tap(find.byKey(const Key('project-filter-waiting')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('project-row-5')));
     await tester.pumpAndSettle();
-    await showInInfo(tester, const Key('dp-section'));
+    await showInInvoice(tester, const Key('dp-section'));
     expect(find.text('Belum ada DP. Kwitansi terbit otomatis saat DP dicatat.'), findsOneWidget);
   });
 

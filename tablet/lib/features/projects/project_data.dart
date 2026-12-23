@@ -42,9 +42,8 @@ enum ProjectStatus {
   bool get notStarted => this == ProjectStatus.waiting || this == ProjectStatus.pending;
 }
 
-/// Filter daftar (desain K5): Semua · Berjalan · Menunggu (termasuk Pending) · Selesai.
+/// Filter daftar: Berjalan, Menunggu (termasuk Pending), Selesai.
 enum ProjectFilter {
-  all('Semua'),
   inProgress('Berjalan'),
   waiting('Menunggu'),
   done('Selesai');
@@ -54,7 +53,6 @@ enum ProjectFilter {
   final String label;
 
   bool accepts(ProjectStatus s) => switch (this) {
-    ProjectFilter.all => true,
     ProjectFilter.inProgress => s == ProjectStatus.inProgress,
     ProjectFilter.waiting => s.notStarted,
     ProjectFilter.done => s == ProjectStatus.done,
@@ -77,6 +75,8 @@ class ProjectSummary {
     this.grossRevenue = 0,
     this.downPaymentTotal = 0,
     this.hasSale = false,
+    this.paymentStatus = '',
+    this.paymentDue = 0,
   });
 
   factory ProjectSummary.fromJson(Map<String, dynamic> j) => ProjectSummary(
@@ -93,6 +93,8 @@ class ProjectSummary {
     grossRevenue: _int(j['grossRevenue']),
     downPaymentTotal: _int(j['downPaymentTotal']),
     hasSale: j['hasSale'] == true,
+    paymentStatus: '${(j['payment'] as Map?)?['status'] ?? ''}',
+    paymentDue: _int((j['payment'] as Map?)?['due']),
   );
 
   final int id;
@@ -113,12 +115,23 @@ class ProjectSummary {
   /// Sudah punya catatan penjualan (satu proyek = satu penjualan).
   final bool hasSale;
 
-  /// "Hotel Tunjungan · Pasang baru · mulai 2 Des"
-  String get subtitle => [
-    if (customerName != null && !name.toLowerCase().startsWith(customerName!.toLowerCase())) customerName!,
-    if (jobType != null) jobType!.label,
-    if (status.notStarted && plannedStartDate != null) 'mulai ${formatDayMonth(plannedStartDate!)}',
-  ].join(' · ');
+  /// paid, unpaid, overdue, dp, atau none (dari server).
+  final String paymentStatus;
+  final int paymentDue;
+
+  /// Bagian yang sudah dibayar, 0 sampai 1.
+  double get paidShare {
+    if (paymentStatus == 'paid') return 1;
+    final whole = paymentDue > 0 ? downPaymentTotal + paymentDue : revenue;
+    return whole <= 0 ? 0 : (downPaymentTotal / whole).clamp(0, 1).toDouble();
+  }
+
+  /// Tanggal yang paling relevan untuk status proyek.
+  DateTime? get keyDate => switch (status) {
+    ProjectStatus.done => completedAt ?? startedAt,
+    ProjectStatus.inProgress => startedAt ?? plannedStartDate,
+    _ => plannedStartDate,
+  };
 
   bool matches(String query) {
     final q = query.trim().toLowerCase();
@@ -168,14 +181,25 @@ class ProjectRabLine {
 }
 
 class Wage {
-  const Wage({required this.technicianId, required this.name, required this.amount});
+  const Wage({required this.technicianId, required this.name, required this.amount, this.paid = 0});
 
-  factory Wage.fromJson(Map<String, dynamic> j) =>
-      Wage(technicianId: _int(j['technicianId']), name: '${j['name'] ?? ''}', amount: _int(j['amount']));
+  factory Wage.fromJson(Map<String, dynamic> j, {int paid = 0}) =>
+      Wage(technicianId: _int(j['technicianId']), name: '${j['name'] ?? ''}', amount: _int(j['amount']), paid: paid);
 
   final int technicianId;
   final String name;
   final int amount;
+
+  /// Sudah dibayar lewat Pengeluaran.
+  final int paid;
+
+  String get paidLabel => amount <= 0
+      ? 'Belum diisi'
+      : paid >= amount
+      ? 'Sudah dibayar'
+      : paid > 0
+      ? 'Kurang ${formatIDR(amount - paid)}'
+      : 'Belum dibayar';
 
   Map<String, dynamic> toJson() => {'technicianId': technicianId, 'amount': amount};
 }
@@ -285,7 +309,10 @@ class ProjectDetail {
       rabNotes: _str(rab?['notes']),
       rabLines: [for (final l in maps(rab?['lines'])) ProjectRabLine.fromJson(l)],
       extraLines: [for (final l in maps(j['extraLines'])) RabLine.fromJson(l)],
-      wages: [for (final w in maps(j['wages'])) Wage.fromJson(w)],
+      wages: [
+        for (final w in maps(j['wages']))
+          Wage.fromJson(w, paid: _int((j['paidWages'] as Map?)?['${w['technicianId']}'])),
+      ],
       expenses: [
         for (final e in maps(j['projectExpenses']))
           ProjectExpense(
@@ -329,17 +356,19 @@ class ProjectDetail {
   /// Item proyek selesai tidak bisa diubah (server menolak).
   bool get itemsLocked => status == ProjectStatus.done;
 
-  /// "Hotel Tunjungan · Pasang baru · mulai 1 Des 2026"
+  int get itemCount => rabLines.length + extraLines.length;
+
+  /// "Hotel Tunjungan, pasang baru, mulai 1 Des 2026"
   String get subtitle => [
     ?customerName,
-    if (jobType != null) jobType!.label,
+    if (jobType != null) jobType!.label.toLowerCase(),
     if (completedAt != null)
       'selesai ${formatDate(completedAt!)}'
     else if (startedAt != null)
       'mulai ${formatDate(startedAt!)}'
     else if (plannedStartDate != null)
-      'rencana ${formatDate(plannedStartDate!)}',
-  ].join(' · ');
+      'rencana mulai ${formatDate(plannedStartDate!)}',
+  ].join(', ');
 }
 
 /// Body `PUT /api/products/:id/extra-lines`: pengurangan baris RAB + item tambahan.

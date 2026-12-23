@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/providers.dart';
@@ -69,13 +70,13 @@ Future<void> showShareDialog(
       return AlertDialog(
         title: Text('Bagikan ${kind.noun}'),
         content: SizedBox(
-          width: 480,
+          width: 520,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Pelanggan bisa membuka ${kind.noun} ini tanpa login.',
+                'Pelanggan bisa membuka ${kind.noun} ini tanpa login.${link.expiresAt == null ? '' : ' Berlaku sampai ${formatDate(link.expiresAt!)}.'}',
                 style: AppFonts.sans(size: 13, color: t.textMuted),
               ),
               const SizedBox(height: 12),
@@ -89,33 +90,26 @@ Future<void> showShareDialog(
                 child: SelectableText(
                   urls.page.toString(),
                   key: const Key('share-url'),
-                  style: AppFonts.mono(size: 13, color: t.text),
+                  style: AppFonts.sans(color: t.text),
                 ),
               ),
-              if (link.expiresAt != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'Berlaku sampai ${formatDate(link.expiresAt!)}',
-                  style: AppFonts.sans(size: 12, color: t.textMuted),
-                ),
-              ],
             ],
           ),
         ),
         actions: [
-          TextButton.icon(
+          OutlinedButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Tutup')),
+          OutlinedButton(
+            key: const Key('share-pdf'),
             onPressed: () => openOrWarn(dialogContext, ref, urls.pdf, 'PDF'),
-            icon: const Icon(Icons.download_outlined, size: 18),
-            label: const Text('PDF'),
+            child: const Text('Buka PDF'),
           ),
-          OutlinedButton.icon(
+          OutlinedButton(
             key: const Key('share-copy'),
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: urls.page.toString()));
               if (dialogContext.mounted) showMessage(dialogContext, 'Tautan disalin', info: true);
             },
-            icon: const Icon(Icons.copy_outlined, size: 18),
-            label: const Text('Salin'),
+            child: const Text('Salin tautan'),
           ),
           FilledButton.icon(
             key: const Key('share-wa'),
@@ -125,19 +119,11 @@ Future<void> showShareDialog(
               urls.whatsapp(customer: customer, title: title, business: business),
               'WhatsApp',
             ),
-            icon: const Icon(Icons.chat_outlined, size: 18),
-            label: const Text('Kirim via WhatsApp'),
+            icon: const Icon(HeroiconsOutline.chatBubbleOvalLeft),
+            label: const Text('WhatsApp'),
           ),
         ],
       );
     },
   );
 }
-
-/// Warna teks & chip margin di panel gelap ringkasan / total.
-const onDarkMuted = Color(0xB3FFFFFF);
-const onDarkFaint = Color(0x80FFFFFF);
-const marginChipBg = Color(0xFF1D3B38);
-const marginChipFg = Color(0xFF5EEAD4);
-const marginChipBgNeg = Color(0xFF4A2224);
-const marginChipFgNeg = Palette.red300;
