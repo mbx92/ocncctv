@@ -71,7 +71,7 @@ void main() {
     expect(d.boxLabel, 'TOTAL TAGIHAN');
     expect(d.grand, ('Total tagihan', 'Rp 5.200.000'));
     expect(d.terbilang, 'Lima juta dua ratus ribu rupiah');
-    expect(d.contact, 'Jl. Contoh 12, Denpasar · 0812');
+    expect(d.contact, 'Jl. Contoh 12, Denpasar, 0812');
     expect(d.sections.map((s) => s.title), ['Item RAB']);
     expect(d.sections.single.items[1].qtyLabel, '4 ls');
   });
@@ -89,7 +89,7 @@ void main() {
     expect(d.totals, [
       ('Subtotal', '5.200.000'),
       ('Diskon 5%', '− 200.000'),
-      ('Uang muka · KWT/2611/0007', '− 2.000.000'),
+      ('Uang muka, KWT/2611/0007', '− 2.000.000'),
     ]);
     expect(d.boxLabel, 'SISA TAGIHAN');
     final two = InvoiceDoc.from(
@@ -101,7 +101,7 @@ void main() {
         ],
       ),
     );
-    expect(two.totals.last.$1, 'Uang muka · 2 kwitansi');
+    expect(two.totals.last.$1, 'Uang muka, 2 kwitansi');
     expect(InvoiceDoc.from(invoice(dp: 5)).totals.last.$1, 'Uang muka (DP)');
   });
 
@@ -122,13 +122,13 @@ void main() {
     expect(d.boxLabel, 'TOTAL DIBAYAR');
     expect(d.leftTitle, 'KWITANSI TERKAIT');
     expect(d.leftLines, [
-      'KWT/2611/0007 · Uang muka · 20 Nov 2026 · Rp 2.000.000',
-      'KWT/2612/0002 · Pelunasan · 14 Des 2026 · Rp 3.200.000',
+      'KWT/2611/0007, Uang muka, 20 Nov 2026, Rp 2.000.000',
+      'KWT/2612/0002, Pelunasan, 14 Des 2026, Rp 3.200.000',
     ]);
     expect(d.meta, [
       ('No.', 'INV-202612-0004'),
       ('Tanggal', '1 Desember 2026'),
-      ('Status', 'Lunas · Transfer'),
+      ('Status', 'Lunas, Transfer'),
       ('Dibayar', '14 Desember 2026'),
     ]);
     expect(d.signDate, '14 Desember 2026');

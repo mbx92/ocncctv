@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import 'core/providers.dart';
 import 'core/theme/app_theme.dart';
@@ -71,6 +72,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: listenable,
+    errorBuilder: (context, _) => Scaffold(
+      body: Center(
+        child: EmptyState(
+          icon: HeroiconsOutline.magnifyingGlass,
+          title: 'Halaman tidak ditemukan',
+          text: 'Alamat ini tidak ada di aplikasi.',
+          action: FilledButton(onPressed: () => context.go('/'), child: const Text('Ke Beranda')),
+        ),
+      ),
+    ),
     redirect: (context, state) => authRedirect(ref.read(authControllerProvider), state.matchedLocation),
     routes: [
       GoRoute(path: '/splash', pageBuilder: (_, _) => page(const _Splash())),

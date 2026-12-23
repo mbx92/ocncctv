@@ -256,4 +256,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('topo-start')), findsOneWidget);
   });
+
+  testWidgets('alamat yang tidak ada menawarkan kembali ke Beranda', (tester) async {
+    await openRoute(tester, _api(), '/tidak-ada');
+    expect(find.text('Halaman tidak ditemukan'), findsOneWidget);
+    expect(find.text('Ke Beranda'), findsOneWidget);
+  });
 }
