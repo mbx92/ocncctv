@@ -17,6 +17,7 @@ import 'features/finance/finance_screen.dart';
 import 'features/packages/package_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/stock/stock_screen.dart';
+import 'features/server/server_screen.dart';
 import 'features/subscriptions/subscription_detail_screen.dart';
 import 'features/subscriptions/subscription_list_screen.dart';
 import 'features/system/system_detail_screen.dart';
@@ -171,6 +172,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ),
           ),
+          GoRoute(path: '/server', pageBuilder: (_, _) => page(const ServerScreen())),
           GoRoute(path: '/stock', pageBuilder: (_, _) => page(const StockScreen())),
           GoRoute(path: '/catalog', pageBuilder: (_, _) => page(const CatalogScreen())),
           GoRoute(path: '/finance', pageBuilder: (_, _) => page(const FinanceScreen())),

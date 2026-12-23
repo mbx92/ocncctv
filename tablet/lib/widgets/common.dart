@@ -186,18 +186,28 @@ class SumRow extends StatelessWidget {
 
 /// Tautan biru kecil di kepala panel atau ujung baris.
 class LinkAction extends StatelessWidget {
-  const LinkAction(this.label, {super.key, required this.onTap, this.night = false, this.danger = false});
+  const LinkAction(
+    this.label, {
+    super.key,
+    required this.onTap,
+    this.night = false,
+    this.danger = false,
+    this.flush = false,
+  });
 
   final String label;
   final VoidCallback? onTap;
   final bool night;
   final bool danger;
 
+  /// Tanpa jarak samping, supaya rata dengan tulisan di atas atau bawahnya.
+  final bool flush;
+
   @override
   Widget build(BuildContext context) => TextButton(
     style: TextButton.styleFrom(
       foregroundColor: danger ? Palette.red600 : (night ? Accent.c400 : null),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: EdgeInsets.symmetric(horizontal: flush ? 0 : 8),
       minimumSize: const Size(0, 40),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
