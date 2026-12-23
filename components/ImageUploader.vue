@@ -1,5 +1,5 @@
 <script setup>
-import { PhotoIcon, ArrowUpTrayIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { CameraIcon } from '@heroicons/vue/24/outline'
 
 // Pratinjau + unggah gambar untuk satu entitas (material/produk).
 // `src` di-cache-bust dengan versi lokal agar gambar baru langsung tampil
@@ -9,7 +9,7 @@ const props = defineProps({
   hasImage: { type: Boolean, default: false },
   uploadUrl: { type: String, required: true },
   editable: { type: Boolean, default: true },
-  size: { type: String, default: 'w-28 h-28' }
+  size: { type: String, default: 'w-20 h-20' }
 })
 const emit = defineEmits(['changed'])
 
@@ -62,31 +62,21 @@ watch(
 </script>
 
 <template>
-  <div class="space-y-2">
-    <div
-      class="rounded-panel border border-ink-200 bg-ink-50 overflow-hidden flex items-center justify-center shrink-0"
-      :class="size"
-    >
-      <img v-if="present" :src="displaySrc" alt="" class="w-full h-full object-cover" />
-      <PhotoIcon v-else class="w-8 h-8 text-ink-300" />
+  <div class="flex items-start gap-4">
+    <div class="grid shrink-0 place-items-center overflow-hidden rounded-panel bg-ink-200" :class="size">
+      <img v-if="present" :src="displaySrc" alt="" class="h-full w-full object-cover" />
+      <CameraIcon v-else class="h-6 w-6 text-ink-500" />
     </div>
-    <div v-if="editable" class="flex items-center gap-2">
-      <label class="btn-secondary cursor-pointer">
-        <ArrowUpTrayIcon class="w-3.5 h-3.5" />{{ busy ? 'Memproses…' : present ? 'Ganti' : 'Upload' }}
-        <input
-          ref="input"
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          class="hidden"
-          :disabled="busy"
-          @change="onPick"
-        />
-      </label>
-      <button v-if="present" type="button" class="btn-danger" :disabled="busy" @click="removeImage">
-        <TrashIcon class="w-4 h-4" />Hapus
-      </button>
+    <div v-if="editable" class="min-w-0 space-y-2">
+      <p class="text-xs text-ink-500"><slot />{{ $slots.default ? ' ' : '' }}JPG, PNG, atau WebP sampai 5 MB.</p>
+      <div class="flex flex-wrap gap-2">
+        <label class="btn-secondary cursor-pointer focus-within:ring-2 focus-within:ring-accent-200">
+          {{ busy ? 'Memproses…' : present ? 'Ganti foto' : 'Tambah foto' }}
+          <input ref="input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="sr-only" :disabled="busy" @change="onPick" />
+        </label>
+        <button v-if="present" type="button" class="btn-danger" :disabled="busy" @click="removeImage">Hapus foto</button>
+      </div>
+      <p v-if="errorMsg" class="text-xs text-red-600">{{ errorMsg }}</p>
     </div>
-    <p v-if="errorMsg" class="text-xs text-red-600">{{ errorMsg }}</p>
-    <p v-else-if="editable" class="text-xs text-ink-400">JPG/PNG/WebP, maks 5 MB</p>
   </div>
 </template>

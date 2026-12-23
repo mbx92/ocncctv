@@ -1,23 +1,31 @@
 <script setup>
-import { STOCK_TABS } from '~/utils/navigation.js'
-import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, XMarkIcon, MagnifyingGlassIcon, PhotoIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { shortDate } from '~/utils/dateText.js'
 
 const { data: machines, refresh } = await useFetch('/api/machines')
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 
+const today = todayStr()
+const { stockTabs, refreshSummary } = useStockSummary()
+const reload = () => Promise.all([refresh(), refreshSummary()])
+const hasImages = computed(() => (machines.value || []).some((m) => m.imageKey))
+const isPurchased = (m) => m.acquisition === 'purchased'
+
+const ORIGIN_OPTIONS = [
+  { value: '', label: 'Semua asal' },
+  { value: 'owned', label: 'Sudah dimiliki' },
+  { value: 'purchased', label: 'Beli baru' }
+]
 const search = ref('')
+const origin = ref('')
 const filteredMachines = computed(() => {
   const q = search.value.trim().toLowerCase()
-  if (!q) return machines.value || []
-  return (machines.value || []).filter(
-    (m) => m.name.toLowerCase().includes(q) || (m.notes || '').toLowerCase().includes(q)
-  )
+  return (machines.value || []).filter((m) =>
+    (!origin.value || (origin.value === 'purchased') === isPurchased(m)) &&
+    (!q || m.name.toLowerCase().includes(q) || (m.notes || '').toLowerCase().includes(q)))
 })
-const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(
-  filteredMachines,
-  10
-)
-watch(search, reset)
+const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(filteredMachines, 10)
+watch([search, origin], reset)
 
 function machineQty(m) {
   const n = Math.round(Number(m?.quantity) || 0)
@@ -28,12 +36,22 @@ function machineTotal(m) {
   return Math.round((Number(m?.purchasePrice) || 0) * machineQty(m))
 }
 
-const ownedTotal = computed(() =>
-  (machines.value || []).filter((m) => m.acquisition !== 'purchased').reduce((a, m) => a + machineTotal(m), 0)
-)
-const purchasedTotal = computed(() =>
-  (machines.value || []).filter((m) => m.acquisition === 'purchased').reduce((a, m) => a + machineTotal(m), 0)
-)
+const cards = computed(() => {
+  const all = machines.value || []
+  const card = (label, rows, note) => ({ label, value: formatIDR(rows.reduce((a, m) => a + machineTotal(m), 0)), note: `${rows.length} alat${note}` })
+  return [
+    card('Sudah dimiliki', all.filter((m) => !isPurchased(m)), ', masuk posisi modal'),
+    card('Beli dari kas usaha', all.filter(isPurchased), ', tercatat di pengeluaran'),
+    card('Total aset', all, '')
+  ]
+})
+function rowActions(m) {
+  if (!isAdmin.value) return []
+  return [
+    { label: 'Ubah alat', icon: PencilSquareIcon, onClick: () => openEdit(m) },
+    { label: 'Hapus alat', icon: TrashIcon, danger: true, onClick: () => remove(m) }
+  ]
+}
 
 const showForm = ref(false)
 const editing = ref(null)
@@ -78,264 +96,170 @@ async function save() {
     const body = { ...form.value }
     if (editing.value) {
       await $fetch(`/api/machines/${editing.value.id}`, { method: 'PUT', body })
-      useToast().success('Peralatan diperbarui.')
+      useToast().success('Alat diperbarui.')
     } else {
       await $fetch('/api/machines', { method: 'POST', body })
-      useToast().success('Peralatan tersimpan.')
+      useToast().success('Alat tersimpan.')
     }
     showForm.value = false
     editing.value = null
-    await refresh()
+    await reload()
   } catch (e) {
     errorMsg.value = e.data?.statusMessage || 'Gagal menyimpan'
   }
 }
 async function remove(m) {
-  if (!(await useConfirm().confirm(`Hapus peralatan "${m.name}"?`))) return
+  if (!(await useConfirm().confirm(`Hapus alat "${m.name}"?`))) return
   try {
     await $fetch(`/api/machines/${m.id}`, { method: 'DELETE' })
-    await refresh()
+    await reload()
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
 
-function acquisitionLabel(m) {
-  return m.acquisition === 'purchased' ? 'Beli baru' : 'Sudah dimiliki'
+const acquisitionLabel = (m) => (isPurchased(m) ? 'Beli baru' : 'Sudah dimiliki')
+function closeForm() {
+  showForm.value = false
+  refresh()
 }
 </script>
 
 <template>
-  <div class="space-y-4">
-    <SectionTabs :tabs="STOCK_TABS" />
-    <div class="flex items-center justify-between gap-2">
-      <div>
-        <h1 class="page-title">Peralatan</h1>
-        <p class="text-xs text-ink-500">
-          Alat usaha untuk pemasangan CCTV. Yang sudah ada masuk aset/modal; beli baru tercatat pengeluaran.
-        </p>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-title">Stok</h1>
+        <p class="mt-0.5 text-sm text-ink-500">Barang gudang, perlengkapan, dan alat kerja</p>
       </div>
-      <button v-if="isAdmin" class="btn-primary" @click="openAdd">
-        <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Tambah Peralatan</span><span class="sm:hidden">Tambah</span>
-      </button>
+      <button v-if="isAdmin" class="btn-primary shrink-0" @click="openAdd"><PlusIcon />Tambah<span class="hidden sm:inline -ml-1">alat</span></button>
     </div>
 
-    <div class="grid grid-cols-2 gap-2 sm:gap-3">
-      <div class="panel p-4">
-        <div class="text-xs font-medium text-ink-500">Aset (sudah dimiliki)</div>
-        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight">{{ formatIDR(ownedTotal) }}</div>
-        <p class="text-xs text-ink-400 mt-1">Tidak potong kas. Tampil di Modal.</p>
-      </div>
-      <div class="panel p-4">
-        <div class="text-xs font-medium text-ink-500">Beli baru</div>
-        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-red-600">{{ formatIDR(purchasedTotal) }}</div>
-        <p class="text-xs text-ink-400 mt-1">Pengeluaran, potong estimasi kas.</p>
-      </div>
-    </div>
+    <StatStrip :cards="cards" />
 
-    <div class="relative w-full md:max-w-xs">
-      <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
-      <input
-        v-model="search"
-        class="input pl-9 w-full"
-        type="search"
-        enterkeyhint="search"
-        autocomplete="off"
-        placeholder="Cari nama alat…"
-      />
-    </div>
-
-    <div class="md:hidden space-y-2">
-      <div v-for="m in paged" :key="m.id" class="panel p-4 space-y-3">
-        <div class="flex gap-3">
-          <div class="w-14 h-14 rounded border border-ink-200 bg-ink-50 overflow-hidden shrink-0 flex items-center justify-center">
-            <img v-if="m.imageKey" :src="`/api/machines/${m.id}/image`" alt="" class="w-full h-full object-cover" />
-            <PhotoIcon v-else class="w-5 h-5 text-ink-300" />
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="font-medium break-words leading-snug">{{ m.name }}</div>
-            <span
-              class="badge mt-1"
-              :class="m.acquisition === 'purchased' ? 'bg-amber-100 text-amber-800' : 'bg-teal-500/10 text-teal-700'"
-            >
-              {{ acquisitionLabel(m) }}
-            </span>
-            <p v-if="m.notes" class="text-xs text-ink-400 mt-0.5 line-clamp-2">{{ m.notes }}</p>
-          </div>
+    <div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      <SectionTabs :tabs="stockTabs" class="order-last lg:order-first" />
+      <div class="flex gap-2">
+        <div class="relative flex-1 min-w-0 md:order-last lg:w-56 lg:flex-none">
+          <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+          <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Nama alat" aria-label="Cari alat" />
         </div>
-        <dl class="grid grid-cols-2 gap-2 text-sm">
-          <div class="rounded-panel bg-ink-50 px-2.5 py-2">
-            <dt class="text-xs text-ink-500">Qty</dt>
-            <dd class="tabular-nums font-medium mt-0.5">{{ machineQty(m) }}</dd>
-          </div>
-          <div class="rounded-panel bg-ink-50 px-2.5 py-2">
-            <dt class="text-xs text-ink-500">Harga satuan</dt>
-            <dd class="tabular-nums font-medium mt-0.5">{{ formatIDR(m.purchasePrice) }}</dd>
-          </div>
-          <div class="rounded-panel bg-ink-50 px-2.5 py-2 col-span-2">
-            <dt class="text-xs text-ink-500">Nilai tercatat</dt>
-            <dd class="tabular-nums font-medium mt-0.5">{{ formatIDR(machineTotal(m)) }}</dd>
-          </div>
-          <div class="rounded-panel bg-ink-50 px-2.5 py-2 col-span-2">
-            <dt class="text-xs text-ink-500">Tanggal</dt>
-            <dd class="tabular-nums font-medium mt-0.5">{{ m.purchaseDate ? formatDate(m.purchaseDate) : '—' }}</dd>
-          </div>
-        </dl>
-        <div v-if="isAdmin" class="btn-actions border-t border-ink-100 pt-2">
-          <button class="btn-action" @click="openEdit(m)">
-            <PencilSquareIcon class="w-3.5 h-3.5" />Edit
-          </button>
-          <button class="btn-action-danger" @click="remove(m)">
-            <TrashIcon class="w-3.5 h-3.5" />Hapus
-          </button>
-        </div>
-      </div>
-      <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">
-        {{ search ? 'Tidak ada peralatan yang cocok.' : 'Belum ada peralatan.' }}
-      </p>
-      <div v-else class="panel">
-        <AppPagination
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-        />
+        <AppSelect v-model="origin" class="w-40 shrink-0" :options="ORIGIN_OPTIONS" :searchable="false" aria-label="Filter asal" />
       </div>
     </div>
 
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
+    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ machines?.length ? 'Tidak ada alat yang cocok.' : 'Belum ada alat.' }}</p>
+    <div v-else class="panel overflow-hidden">
+      <!-- Tabel (desktop) -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="table-std table-roomy">
           <thead>
             <tr>
-              <th class="w-14"></th>
-              <th>Nama</th>
-              <th>Status</th>
-              <th class="text-right">Qty</th>
+              <th>Alat</th>
+              <th>Asal</th>
+              <th>Dibeli</th>
+              <th class="text-right">Jumlah</th>
               <th class="text-right">Harga satuan</th>
               <th class="text-right">Nilai</th>
-              <th>Tanggal</th>
-              <th></th>
+              <th v-if="isAdmin"><span class="sr-only">Aksi</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="m in paged" :key="m.id">
-              <td>
-                <div class="w-10 h-10 rounded border border-ink-200 bg-ink-50 overflow-hidden flex items-center justify-center">
-                  <img v-if="m.imageKey" :src="`/api/machines/${m.id}/image`" alt="" class="w-full h-full object-cover" />
-                  <PhotoIcon v-else class="w-4 h-4 text-ink-300" />
+            <tr v-for="m in paged" :key="m.id" class="hover:bg-ink-50/60">
+              <td class="min-w-[14rem]">
+                <div class="flex items-center gap-3">
+                  <div v-if="hasImages" class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-ink-100">
+                    <img v-if="m.imageKey" :src="`/api/machines/${m.id}/image`" alt="" loading="lazy" class="h-full w-full object-cover" />
+                    <CubeIcon v-else class="h-5 w-5 text-ink-400" />
+                  </div>
+                  <div class="min-w-0">
+                    <p class="font-medium break-words">{{ m.name }}</p>
+                    <p v-if="m.notes" class="text-xs text-ink-500 break-words">{{ m.notes }}</p>
+                  </div>
                 </div>
               </td>
-              <td class="font-medium">
-                <div>{{ m.name }}</div>
-                <div v-if="m.notes" class="text-xs text-ink-400 font-normal mt-0.5">{{ m.notes }}</div>
-              </td>
-              <td>
-                <span
-                  class="badge"
-                  :class="m.acquisition === 'purchased' ? 'bg-amber-100 text-amber-800' : 'bg-teal-500/10 text-teal-700'"
-                >
-                  {{ acquisitionLabel(m) }}
-                </span>
-              </td>
+              <td>{{ acquisitionLabel(m) }}</td>
+              <td class="whitespace-nowrap"><template v-if="m.purchaseDate">{{ shortDate(m.purchaseDate, today) }}</template><span v-else class="text-ink-500">–</span></td>
               <td class="num">{{ machineQty(m) }}</td>
               <td class="num">{{ formatIDR(m.purchasePrice) }}</td>
               <td class="num font-medium">{{ formatIDR(machineTotal(m)) }}</td>
-              <td class="whitespace-nowrap tabular-nums text-xs">{{ m.purchaseDate ? formatDate(m.purchaseDate) : '—' }}</td>
-              <td class="whitespace-nowrap text-right">
-                <div v-if="isAdmin" class="btn-actions justify-end">
-                  <button class="btn-action" @click="openEdit(m)"><PencilSquareIcon class="w-3.5 h-3.5" />Edit</button>
-                  <button class="btn-action-danger" @click="remove(m)"><TrashIcon class="w-3.5 h-3.5" />Hapus</button>
-                </div>
-                <span v-else class="text-ink-300 text-xs">—</span>
-              </td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="8" class="text-center text-ink-500 py-6">
-                {{ search ? 'Tidak ada peralatan yang cocok.' : 'Belum ada peralatan.' }}
-              </td>
+              <td v-if="isAdmin" class="!py-1 text-right"><RowMenu :items="rowActions(m)" :label="`Aksi untuk ${m.name}`" /></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <AppPagination
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :total="total"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-      />
+
+      <!-- Daftar (HP) -->
+      <ul class="md:hidden divide-y divide-ink-200 px-4">
+        <li v-for="m in paged" :key="m.id" class="py-3.5">
+          <div class="flex items-start gap-3">
+            <div v-if="hasImages" class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-ink-100">
+                    <img v-if="m.imageKey" :src="`/api/machines/${m.id}/image`" alt="" loading="lazy" class="h-full w-full object-cover" />
+                    <CubeIcon v-else class="h-5 w-5 text-ink-400" />
+                  </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold break-words">{{ m.name }}</p>
+              <p v-if="m.notes" class="text-xs text-ink-500 break-words">{{ m.notes }}</p>
+            </div>
+            <p class="shrink-0 text-sm font-semibold">{{ formatIDR(machineTotal(m)) }}</p>
+          </div>
+          <div class="mt-1 flex min-h-5 items-center justify-between gap-2">
+            <p class="min-w-0 text-xs text-ink-600">{{ [acquisitionLabel(m), shortDate(m.purchaseDate, today), `Jumlah ${machineQty(m)}`].filter(Boolean).join(' / ') }}</p>
+            <RowMenu class="-my-2 -mr-2" :items="rowActions(m)" :label="`Aksi untuk ${m.name}`" />
+          </div>
+        </li>
+      </ul>
+      <AppPagination v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
     </div>
 
-    <AppModal v-if="showForm" :title="editing ? 'Edit Peralatan' : 'Tambah Peralatan'" @close="((showForm = false), refresh())">
-      <form class="space-y-3" @submit.prevent="save">
-        <div v-if="editing" class="flex gap-4 items-start">
-          <ImageUploader
-            :src="`/api/machines/${editing.id}/image`"
-            :has-image="!!editing.imageKey"
-            :upload-url="`/api/machines/${editing.id}/image`"
-            @changed="refresh()"
-          />
-          <p class="text-xs text-ink-500 pt-1">Foto opsional, misalnya tangga, splicer, atau bor.</p>
-        </div>
-        <div>
-          <label class="label">Nama</label>
-          <input v-model="form.name" class="input" required placeholder="Fusion splicer, tangga, bor…" />
-        </div>
+    <AppModal v-if="showForm" :title="editing ? 'Ubah alat' : 'Tambah alat'" subtitle="Alat kerja yang dipakai berulang" @close="closeForm">
+      <form class="space-y-4" @submit.prevent="save">
+        <ImageUploader v-if="editing" :src="`/api/machines/${editing.id}/image`" :has-image="!!editing.imageKey" :upload-url="`/api/machines/${editing.id}/image`" @changed="refresh()" />
+        <label class="block">
+          <span class="label">Nama</span>
+          <input v-model="form.name" class="input" required placeholder="Bor, tangga, splicer" />
+        </label>
         <fieldset class="space-y-2">
           <legend class="label">Asal alat</legend>
-          <label class="flex items-start gap-3 cursor-pointer rounded-panel border border-ink-200 p-3">
-            <input v-model="form.acquisition" type="radio" value="owned" class="mt-1" />
-            <span>
-              <span class="block text-sm font-medium">Sudah dimiliki (modal / aset)</span>
-              <span class="block text-xs text-ink-500 mt-0.5">Usaha sudah jalan, alat ini sudah ada. Tidak potong kas.</span>
-            </span>
-          </label>
-          <label class="flex items-start gap-3 cursor-pointer rounded-panel border border-ink-200 p-3">
-            <input v-model="form.acquisition" type="radio" value="purchased" class="mt-1" />
-            <span>
-              <span class="block text-sm font-medium">Beli baru (pengeluaran)</span>
-              <span class="block text-xs text-ink-500 mt-0.5">Kas keluar. Otomatis tercatat di Pengeluaran, kategori Peralatan.</span>
-            </span>
+          <label
+            v-for="o in [{ id: 'owned', label: 'Sudah dimiliki', note: 'Alat sudah ada sejak awal. Tidak memotong kas.' }, { id: 'purchased', label: 'Beli baru', note: 'Kas keluar dan tercatat di Pengeluaran, kategori Peralatan.' }]"
+            :key="o.id"
+            class="flex cursor-pointer items-start gap-3 rounded-panel border p-3"
+            :class="form.acquisition === o.id ? 'border-accent-500 bg-accent-100' : 'border-ink-200'"
+          >
+            <input v-model="form.acquisition" type="radio" name="asal-alat" :value="o.id" class="mt-0.5 h-5 w-5 shrink-0 accent-accent-500" />
+            <span><span class="block text-sm font-medium">{{ o.label }}</span><span class="block text-xs text-ink-600">{{ o.note }}</span></span>
           </label>
         </fieldset>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="label">Harga satuan</label>
-            <IdrInput v-model="form.purchasePrice" required />
+        <div class="grid grid-cols-2 gap-4">
+          <div class="min-w-0">
+            <span class="label">Harga satuan</span>
+            <IdrInput v-model="form.purchasePrice" required input-class="w-full" />
           </div>
-          <div>
-            <label class="label">Qty</label>
-            <input v-model.number="form.quantity" type="number" min="1" step="1" class="input-num" required />
-          </div>
+          <label class="block min-w-0">
+            <span class="label">Jumlah</span>
+            <input v-model.number="form.quantity" type="number" min="1" step="1" inputmode="numeric" class="input-num" required />
+          </label>
         </div>
-        <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm flex justify-between gap-2">
-          <span class="text-ink-500">Nilai tercatat</span>
-          <span class="tabular-nums font-semibold">{{ formatIDR(formTotal) }}</span>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <dl class="sum-box"><div class="sum-box__total !pt-0"><dt>Nilai tercatat</dt><dd>{{ formatIDR(formTotal) }}</dd></div></dl>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div class="date-field">
             <label class="label">Tanggal</label>
             <DateInput v-model="form.purchaseDate" />
           </div>
-          <div class="min-w-0">
-            <label class="label">Umur pakai (bulan)</label>
-            <input v-model.number="form.depreciationMonths" type="number" min="1" class="input-num" required />
-          </div>
+          <label class="block min-w-0">
+            <span class="label">Umur pakai, bulan</span>
+            <input v-model.number="form.depreciationMonths" type="number" min="1" inputmode="numeric" class="input-num" required />
+          </label>
         </div>
-        <div>
-          <label class="label">Catatan</label>
-          <input v-model="form.notes" class="input" placeholder="opsional" />
-        </div>
+        <label class="block">
+          <span class="label">Catatan</span>
+          <input v-model="form.notes" class="input" placeholder="Opsional, misalnya dibawa siapa" />
+        </label>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="((showForm = false), refresh())">
-            <XMarkIcon class="w-4 h-4" />{{ editing ? 'Tutup' : 'Batal' }}
-          </button>
-          <button type="submit" class="btn-primary"><CheckIcon class="w-4 h-4" />Simpan</button>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="closeForm">{{ editing ? 'Tutup' : 'Batal' }}</button>
+          <button type="submit" class="btn-primary"><CheckIcon />Simpan</button>
         </div>
       </form>
     </AppModal>

@@ -1,5 +1,5 @@
 <script setup>
-import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, XMarkIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { SERVICE_UNITS } from '~/utils/rab.js'
 
 const { list: items, create, update, remove: removeService } = useServices()
@@ -9,7 +9,7 @@ const search = ref('')
 const filteredItems = computed(() => {
   const q = search.value.trim().toLowerCase()
   if (!q) return items.value || []
-  return (items.value || []).filter((s) => s.name.toLowerCase().includes(q))
+  return (items.value || []).filter((s) => s.name.toLowerCase().includes(q) || (s.notes || '').toLowerCase().includes(q))
 })
 const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(
   filteredItems,
@@ -60,131 +60,106 @@ async function remove(s) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
+function rowActions(s, withEdit) {
+  if (!isAdmin.value) return []
+  return [
+    withEdit && { label: 'Ubah jasa', icon: PencilSquareIcon, onClick: () => openEdit(s) },
+    { label: 'Hapus jasa', icon: TrashIcon, danger: true, onClick: () => remove(s) }
+  ]
+}
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between gap-2">
-      <div>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
         <h1 class="page-title">Jasa</h1>
-        <p class="text-sm text-ink-500">
-          Master jasa untuk RAB. Tidak ada stok. Harga jual default bisa diubah per penawaran.
-        </p>
+        <p class="mt-0.5 text-sm text-ink-500">Dipakai saat menyusun RAB dan paket</p>
       </div>
-      <button v-if="isAdmin" class="btn-primary" @click="openAdd">
-        <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Tambah Jasa</span><span class="sm:hidden">Tambah</span>
-      </button>
+      <button v-if="isAdmin" class="btn-primary shrink-0" @click="openAdd"><PlusIcon />Tambah<span class="hidden sm:inline -ml-1">jasa</span></button>
     </div>
 
-    <div class="relative w-full md:max-w-xs">
+    <div class="relative md:max-w-xs">
       <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
-      <input
-        v-model="search"
-        class="input pl-9 w-full"
-        type="search"
-        enterkeyhint="search"
-        autocomplete="off"
-        placeholder="Cari nama jasa…"
-      />
+      <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Nama jasa" aria-label="Cari jasa" />
     </div>
 
-    <div class="md:hidden space-y-2">
-      <div v-for="s in paged" :key="s.id" class="panel p-4 space-y-1">
-        <div class="font-medium break-words">{{ s.name }}</div>
-        <div class="text-sm tabular-nums">{{ formatIDR(s.salePrice) }}/{{ s.unit }}</div>
-        <div v-if="s.notes" class="text-xs text-ink-400">{{ s.notes }}</div>
-        <div v-if="isAdmin" class="btn-actions pt-1">
-          <button class="btn-action" @click="openEdit(s)"><PencilSquareIcon class="w-3.5 h-3.5" />Edit</button>
-          <button class="btn-action-danger" @click="remove(s)"><TrashIcon class="w-3.5 h-3.5" />Hapus</button>
-        </div>
-      </div>
-      <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">
-        {{ search ? 'Tidak ada jasa yang cocok.' : 'Belum ada jasa.' }}
-      </p>
-      <div v-else class="panel">
-        <AppPagination
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-        />
-      </div>
-    </div>
-
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
+    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ search ? 'Tidak ada jasa yang cocok.' : 'Belum ada jasa.' }}</p>
+    <div v-else class="panel overflow-hidden">
+      <!-- Tabel (desktop) -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="table-std table-roomy">
           <thead>
             <tr>
-              <th>Nama</th>
-              <th>Unit</th>
+              <th>Jasa</th>
+              <th>Satuan</th>
               <th class="text-right">Harga jual</th>
-              <th>Catatan</th>
-              <th></th>
+              <th v-if="isAdmin" class="w-40"><span class="sr-only">Aksi</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="s in paged" :key="s.id">
-              <td class="font-medium">{{ s.name }}</td>
-              <td class="text-ink-500">{{ s.unit }}</td>
-              <td class="num">{{ formatIDR(s.salePrice) }}</td>
-              <td class="text-ink-500">{{ s.notes || '—' }}</td>
-              <td class="whitespace-nowrap text-right">
-                <div v-if="isAdmin" class="btn-actions justify-end">
-                  <button class="btn-action" @click="openEdit(s)"><PencilSquareIcon class="w-3.5 h-3.5" />Edit</button>
-                  <button class="btn-action-danger" @click="remove(s)"><TrashIcon class="w-3.5 h-3.5" />Hapus</button>
-                </div>
-                <span v-else class="text-ink-300 text-xs">—</span>
+            <tr v-for="s in paged" :key="s.id" class="hover:bg-ink-50/60">
+              <td>
+                <p class="font-medium break-words">{{ s.name }}</p>
+                <p v-if="s.notes" class="text-xs text-ink-500 break-words">{{ s.notes }}</p>
               </td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="5" class="text-center text-ink-500 py-6">
-                {{ search ? 'Tidak ada jasa yang cocok.' : 'Belum ada jasa.' }}
+              <td>{{ s.unit }}</td>
+              <td class="num font-medium">{{ formatIDR(s.salePrice) }}</td>
+              <td v-if="isAdmin" class="!py-1.5">
+                <div class="flex items-center justify-end gap-1">
+                  <button class="btn-secondary" :aria-label="`Ubah ${s.name}`" @click="openEdit(s)">Ubah</button>
+                  <RowMenu :items="rowActions(s)" :label="`Aksi untuk ${s.name}`" />
+                </div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <AppPagination
-        v-if="total"
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :total="total"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-      />
+
+      <!-- Daftar (HP) -->
+      <ul class="md:hidden divide-y divide-ink-200 px-4">
+        <li v-for="s in paged" :key="s.id" class="py-3.5">
+          <div class="flex items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold break-words">{{ s.name }}</p>
+              <p v-if="s.notes" class="text-xs text-ink-500 break-words">{{ s.notes }}</p>
+            </div>
+            <p class="shrink-0 text-sm font-semibold">{{ formatIDR(s.salePrice) }}</p>
+          </div>
+          <div class="mt-1 flex min-h-5 items-center justify-between gap-2">
+            <p class="text-xs text-ink-600">per {{ s.unit }}</p>
+            <RowMenu class="-my-2 -mr-2" :items="rowActions(s, true)" :label="`Aksi untuk ${s.name}`" />
+          </div>
+        </li>
+      </ul>
+      <AppPagination v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
     </div>
 
-    <AppModal v-if="showForm" :title="editing ? 'Edit Jasa' : 'Tambah Jasa'" @close="showForm = false">
-      <form class="space-y-3" @submit.prevent="save">
-        <div>
-          <label class="label">Nama</label>
-          <input v-model="form.name" class="input" required placeholder="mis. pasang kamera, tarik kabel" />
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="label">Unit</label>
-            <AppSelect v-model="form.unit" :options="SERVICE_UNITS" search-placeholder="Cari satuan…" />
+    <AppModal v-if="showForm" :title="editing ? 'Ubah jasa' : 'Tambah jasa'" subtitle="Jasa tidak punya stok" @close="showForm = false">
+      <form class="space-y-4" @submit.prevent="save">
+        <label class="block">
+          <span class="label">Nama</span>
+          <input v-model="form.name" class="input" required placeholder="Pasang kamera, tarik kabel" />
+        </label>
+        <div class="grid grid-cols-2 gap-4">
+          <div class="min-w-0">
+            <span class="label">Satuan</span>
+            <AppSelect v-model="form.unit" :options="[...SERVICE_UNITS, ...(form.unit && !SERVICE_UNITS.includes(form.unit) ? [form.unit] : [])]" aria-label="Satuan" />
           </div>
-          <div>
-            <label class="label">Harga jual default</label>
-            <IdrInput v-model="form.salePrice" />
+          <div class="min-w-0">
+            <span class="label">Harga jual</span>
+            <IdrInput v-model="form.salePrice" input-class="w-full" />
           </div>
         </div>
-        <div>
-          <label class="label">Catatan</label>
-          <input v-model="form.notes" class="input" placeholder="opsional" />
-        </div>
-        <p class="text-xs text-ink-500">Tidak ada stok. Mengubah harga di sini tidak mengubah RAB yang sudah tersimpan.</p>
+        <label class="block">
+          <span class="label">Catatan</span>
+          <input v-model="form.notes" class="input" placeholder="Opsional" />
+        </label>
+        <p class="text-xs text-ink-500">Mengubah harga di sini tidak mengubah RAB yang sudah tersimpan.</p>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="showForm = false">
-            <XMarkIcon class="w-4 h-4" />Batal
-          </button>
-          <button type="submit" class="btn-primary"><CheckIcon class="w-4 h-4" />Simpan</button>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="showForm = false">Batal</button>
+          <button type="submit" class="btn-primary"><CheckIcon />Simpan</button>
         </div>
       </form>
     </AppModal>

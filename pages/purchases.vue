@@ -1,5 +1,4 @@
 <script setup>
-import { PURCHASE_TABS } from '~/utils/navigation.js'
 import { AdjustmentsHorizontalIcon, CheckIcon, ClipboardDocumentIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { PERIOD_OPTIONS, inPeriod } from '~/utils/period.js'
 import { shortDate } from '~/utils/dateText.js'
@@ -46,7 +45,9 @@ const filtered = computed(() => {
 })
 const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(filtered, 10)
 watch([search, supplierFilter, period, dateFrom, dateTo], reset)
-const tabs = computed(() => PURCHASE_TABS.map((t) => (t.to === '/purchases' ? { ...t, count: cleanPurchases.value.length } : t)))
+const { purchaseTabs, refreshSummary } = useStockSummary()
+const tabs = computed(() => purchaseTabs.value.map((t) => (t.countKey ? { ...t, count: cleanPurchases.value.length } : t)))
+watch(cleanPurchases, () => refreshSummary())
 
 const fees = (p) => (p.shippingFee || 0) + (p.platformFee || 0)
 const feeText = (p) => [p.shippingFee && `ongkir ${formatIDR(p.shippingFee)}`, p.platformFee && `biaya platform ${formatIDR(p.platformFee)}`].filter(Boolean).join(', ')

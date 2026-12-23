@@ -77,12 +77,12 @@ export const navigationGroups = [
 
 // Tab bersama di halaman yang digabung dalam satu menu.
 export const STOCK_TABS = [
-  { to: '/products', label: 'Barang jual' },
-  { to: '/materials', label: 'Perlengkapan pasang' },
-  { to: '/machines', label: 'Aset alat' }
+  { to: '/products', label: 'Barang jual', countKey: 'products' },
+  { to: '/materials', label: 'Perlengkapan pasang', countKey: 'materials' },
+  { to: '/machines', label: 'Aset alat', countKey: 'machines' }
 ]
 export const PURCHASE_TABS = [
-  { to: '/purchases', label: 'Pembelian' },
+  { to: '/purchases', label: 'Pembelian', countKey: 'purchases' },
   { to: '/catalog', label: 'Katalog supplier', syncDot: true }
 ]
 

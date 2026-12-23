@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
     await logAudit(event, { action: 'create', entity: 'supplier', entityId: rows[0].id, summary: `Tambah supplier "${rows[0].name}"` })
     return rows[0]
   } catch (e) {
-    if (e.code === '23505') throw createError({ statusCode: 400, statusMessage: 'Supplier dengan nama ini sudah ada' })
+    if ((e.cause?.code || e.code) === '23505') throw createError({ statusCode: 400, statusMessage: 'Supplier dengan nama ini sudah ada' })
     throw e
   }
 })
