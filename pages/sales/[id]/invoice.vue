@@ -1,11 +1,10 @@
 <script setup>
-import { ArrowPathIcon, BanknotesIcon, ChevronLeftIcon, DocumentArrowDownIcon, ShareIcon } from '@heroicons/vue/24/outline'
-import { QUOTE_STYLES, parseQuoteStyle, quoteStyleLabel } from '~/utils/quoteStyle.js'
+import { ArrowPathIcon, BanknotesIcon, ChevronLeftIcon, DocumentArrowDownIcon } from '@heroicons/vue/24/outline'
+import { invoiceDoc } from '~/utils/docModel.js'
 import { saleStatus } from '~/utils/saleView.js'
 import { shortDate } from '~/utils/dateText.js'
 
 const route = useRoute()
-const router = useRouter()
 const { data: invoice, error, refresh } = await useFetch(`/api/sales/${route.params.id}`)
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const recallingSale = ref(false)
@@ -38,28 +37,11 @@ async function keepSaleInvoice() {
   }
 }
 
-const invoiceStyle = computed({
-  get: () => parseQuoteStyle(route.query.tampilan),
-  set(value) {
-    const query = { ...route.query }
-    if (value === 'resmi') query.tampilan = 'resmi'
-    else delete query.tampilan
-    router.replace({ query })
-  }
-})
-
-useHead({
-  title: computed(() => (invoice.value ? `Invoice ${invoice.value.invoiceNumber}` : 'Invoice')),
-  // Yang tercetak hanya lembar dokumennya, tanpa menu dan panel samping.
-  style: [{
-    innerHTML: `@media print {
-      @page { size: A4; margin: 0; }
-      .app-topbar, .app-sidebar, .no-print { display: none !important; }
-      .app-shell, .invoice-grid { display: block !important; margin: 0 !important; }
-      .app-main { padding: 0 !important; }
-    }`
-  }]
-})
+const { style, suffix } = useDocStyle()
+const doc = computed(() => invoice.value && invoiceDoc(invoice.value))
+useHead({ title: () => (invoice.value ? `Invoice ${invoice.value.invoiceNumber}` : 'Invoice') })
+usePrintSheet()
+const { busy: pdfBusy, download } = useDownload()
 
 const today = todayStr()
 const sale = computed(() => invoice.value?.sale || null)
@@ -71,77 +53,8 @@ async function afterPay() {
   showPay.value = false
   await refresh()
 }
-const whatsappUrl = computed(() => {
-  if (!shareInfo.value) return ''
-  const text = `Invoice ${invoice.value?.invoiceNumber || ''} dari ${invoice.value?.business?.name || 'OCN'}: ${shareInfo.value.url}`
-  return `https://wa.me/?text=${encodeURIComponent(text)}`
-})
-
-const pdfBusy = ref(false)
-const shareBusy = ref(false)
-const shareInfo = ref(null)
-
 function printInvoice() {
   if (import.meta.client) window.print()
-}
-
-async function downloadPdf(url, filename) {
-  pdfBusy.value = true
-  try {
-    const blob = await $fetch(url, { responseType: 'blob' })
-    const href = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = href
-    a.download = filename
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(href)
-  } catch (e) {
-    useToast().error(e.data?.statusMessage || 'Gagal mengunduh PDF')
-  } finally {
-    pdfBusy.value = false
-  }
-}
-
-async function shareInvoice() {
-  shareBusy.value = true
-  try {
-    const res = await $fetch(`/api/sales/${route.params.id}/share`, { method: 'POST' })
-    const qs = invoiceStyle.value === 'resmi' ? '?tampilan=resmi' : ''
-    const url = `${window.location.origin}${res.path}${qs}`
-    shareInfo.value = { url, expiresAt: res.expiresAt, reused: res.reused }
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `Invoice ${invoice.value?.invoiceNumber || ''}`,
-          text: `Invoice ${invoice.value?.invoiceNumber || ''}`,
-          url
-        })
-        return
-      } catch (e) {
-        if (e?.name === 'AbortError') return
-      }
-    }
-    await navigator.clipboard.writeText(url)
-    useToast().success('Tautan invoice disalin.')
-  } catch (e) {
-    useToast().error(e.data?.statusMessage || 'Gagal membuat tautan')
-  } finally {
-    shareBusy.value = false
-  }
-}
-
-function formatShareExpiry(value) {
-  const dt = new Date(value)
-  if (Number.isNaN(dt.getTime())) return formatDate(value)
-  return dt.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
-}
-
-async function copyShareUrl() {
-  if (!shareInfo.value?.url) return
-  await navigator.clipboard.writeText(shareInfo.value.url)
-  useToast().success('Tautan disalin.')
 }
 </script>
 
@@ -163,7 +76,7 @@ async function copyShareUrl() {
           class="btn-primary"
           type="button"
           :disabled="pdfBusy"
-          @click="downloadPdf(`/api/sales/${route.params.id}/pdf${invoiceStyle === 'resmi' ? '?tampilan=resmi' : ''}`, `${invoice.invoiceNumber || 'invoice'}.pdf`)"
+          @click="download(`/api/sales/${route.params.id}/pdf${suffix}`, `${invoice.invoiceNumber || 'invoice'}.pdf`)"
         >
           <DocumentArrowDownIcon /><template v-if="pdfBusy">Mengunduh…</template><template v-else><span class="hidden sm:inline -mr-1">Unduh</span> PDF</template>
         </button>
@@ -186,10 +99,9 @@ async function copyShareUrl() {
       </div>
     </div>
 
-    <div v-if="invoice" class="invoice-grid grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22.5rem]">
+    <div v-if="invoice" class="sheet-grid grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22.5rem]">
       <FitSheet>
-        <InvoiceOfficialSheet v-if="invoiceStyle === 'resmi'" :invoice="invoice" />
-        <InvoiceSheet v-else :invoice="invoice" />
+        <DocSheet :doc="doc" :mode="style" />
       </FitSheet>
 
       <aside class="no-print space-y-3 lg:space-y-4">
@@ -209,24 +121,7 @@ async function copyShareUrl() {
         </section>
         <button v-if="!paid && canPay" type="button" class="btn-primary w-full" @click="showPay = true"><BanknotesIcon />Catat pembayaran</button>
 
-        <section class="panel p-5 space-y-3">
-          <h2 class="panel-title">Bagikan ke pelanggan</h2>
-          <template v-if="shareInfo">
-            <label class="block">
-              <span class="label">Tautan publik</span>
-              <input :value="shareInfo.url" readonly class="input" @focus="$event.target.select()" />
-            </label>
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" class="btn-secondary" @click="copyShareUrl">Salin tautan</button>
-              <a :href="whatsappUrl" target="_blank" rel="noopener" class="btn-secondary">WhatsApp</a>
-            </div>
-            <p class="text-xs text-ink-500">Berlaku sampai {{ formatShareExpiry(shareInfo.expiresAt) }}.</p>
-          </template>
-          <template v-else>
-            <p class="text-sm text-ink-500">Pelanggan bisa membuka invoice ini tanpa masuk ke aplikasi.</p>
-            <button class="btn-secondary w-full" type="button" :disabled="shareBusy" @click="shareInvoice"><ShareIcon />{{ shareBusy ? 'Membuat…' : 'Bagikan tautan' }}</button>
-          </template>
-        </section>
+        <DocShareCard :endpoint="`/api/sales/${route.params.id}/share`" :title="`Invoice ${invoice.invoiceNumber || ''}`" :business="invoice.business?.name" :suffix="suffix" />
 
         <section v-if="invoice.receipts?.length" class="panel p-5">
           <h2 class="panel-title">Kwitansi</h2>
@@ -242,12 +137,7 @@ async function copyShareUrl() {
           </ul>
         </section>
 
-        <section class="panel p-5 space-y-3">
-          <h2 class="panel-title">Tampilan dokumen</h2>
-          <div class="tab-bar" role="group" aria-label="Tampilan dokumen">
-            <button v-for="s in QUOTE_STYLES" :key="s" type="button" class="tab" :class="invoiceStyle === s ? 'tab--active' : ''" :aria-pressed="invoiceStyle === s" @click="invoiceStyle = s">{{ quoteStyleLabel[s] }}</button>
-          </div>
-        </section>
+        <DocStyleCard v-model="style" />
         <button class="btn-secondary w-full sm:hidden" type="button" @click="printInvoice">Cetak</button>
       </aside>
     </div>

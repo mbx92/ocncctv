@@ -36,6 +36,7 @@ import { shortDate } from '~/utils/dateText.js'
 import { distributeWagesFromServiceSale, wageAllocationLeft } from '~/utils/projectWages.js'
 import { buildProjectInvoicePreview } from '~/utils/invoiceItems.js'
 import { parseQuoteStyle } from '~/utils/quoteStyle.js'
+import { invoiceDoc } from '~/utils/docModel.js'
 import { consumableLotItem, CONSUMABLE_LOT_NAME } from '~/utils/consumableLot.js'
 
 const route = useRoute()
@@ -1486,10 +1487,7 @@ watch(tab, showActiveTab, { flush: 'post' })
         <div class="tab-bar max-sm:!w-full" role="group" aria-label="Tampilan invoice">
           <button v-for="v in [{ id: 'ringkas', label: 'Ringkas' }, { id: 'resmi', label: 'Resmi' }]" :key="v.id" type="button" class="tab max-sm:flex-1 justify-center" :class="invoiceStyle === v.id ? 'tab--active' : ''" :aria-pressed="invoiceStyle === v.id" @click="invoiceStyle = v.id">{{ v.label }}</button>
         </div>
-        <div class="overflow-x-auto rounded-card bg-white">
-          <InvoiceOfficialSheet v-if="invoiceStyle === 'resmi'" :invoice="invoicePreview" />
-          <InvoiceSheet v-else :invoice="invoicePreview" />
-        </div>
+        <FitSheet><DocSheet v-if="invoicePreview" :doc="invoiceDoc(invoicePreview)" :mode="invoiceStyle" /></FitSheet>
       </div>
 
       <!-- Revenue & upah -->

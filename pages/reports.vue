@@ -1,15 +1,9 @@
 <script setup>
-import { PrinterIcon } from '@heroicons/vue/24/outline'
+import { DocumentArrowDownIcon } from '@heroicons/vue/24/outline'
 import { plainText, shortDate } from '~/utils/dateText.js'
+import { REPORT_TABS as TABS, profitLossGroups } from '~/utils/profitLoss.js'
 import { monthName, periodNote, reportRange, rangeText } from '~/utils/period.js'
 
-const TABS = [
-  { key: 'laba-rugi', label: 'Laba rugi' },
-  { key: 'grafik', label: 'Grafik' },
-  { key: 'proyek', label: 'Per proyek' },
-  { key: 'pengeluaran', label: 'Pengeluaran' },
-  { key: 'bulanan', label: 'Tren bulanan' }
-]
 const PERIODS = [
   { key: 'month', label: 'Bulan ini' },
   { key: '30', label: '30 hari' },
@@ -53,28 +47,7 @@ const [{ data: summary, error: summaryError }, { data: byProduct, error: product
 const failed = computed(() => (yearly.value ? monthlyError.value : summaryError.value || productError.value || expenseError.value))
 
 const subtitle = computed(() => (yearly.value ? '12 bulan terakhir' : rangeText(filters.value.dateFrom, filters.value.dateTo)))
-const minus = (v) => (v ? `- ${formatIDR(v)}` : formatIDR(0))
-
-// Laba rugi: rincian, lalu jumlahnya di baris tebal.
-const plGroups = computed(() => {
-  const s = summary.value || {}
-  const services = [
-    { label: 'Termin Proyek Sistem', value: s.systemRevenue },
-    { label: 'Langganan', value: s.subscriptionRevenue },
-    { label: 'Hasil investasi sistem', value: s.investmentRevenue }
-  ].filter((r) => r.value)
-  const income = [
-    { label: services.length ? 'Penjualan dan proyek CCTV' : 'Penjualan kotor', value: formatIDR(s.salesGrossRevenue) },
-    ...services.map((r) => ({ ...r, value: formatIDR(r.value) }))
-  ]
-  if (s.discounts) income.push({ label: 'Diskon', value: minus(s.discounts) })
-  const costs = (byExpense.value?.categories || []).filter((c) => c.operating).map((c) => ({ label: c.name, value: minus(c.amount) }))
-  return [
-    { rows: income, label: 'Pendapatan bersih', total: s.netRevenue },
-    { rows: [{ label: 'Modal barang dan jasa', value: minus(s.cogs) }], label: 'Laba kotor', total: s.grossProfit, note: `${s.grossProfitPercent || 0}% dari pendapatan bersih` },
-    { rows: costs.length ? costs : [{ label: 'Biaya operasional', value: formatIDR(0) }], label: 'Laba bersih', total: s.netProfit, note: `${s.netProfitPercent || 0}% dari pendapatan bersih` }
-  ]
-})
+const plGroups = computed(() => profitLossGroups(summary.value, byExpense.value?.categories))
 const receivedPercent = computed(() => (summary.value?.netRevenue ? Math.round((summary.value.received / summary.value.netRevenue) * 100) : 0))
 const activityNote = computed(() => {
   const s = summary.value || {}
@@ -114,18 +87,11 @@ const yearCards = computed(() => {
 
 const loss = (v) => ((v || 0) < 0 ? 'text-red-600' : '')
 
-// Cetak tab yang terbuka, dengan semua barisnya.
-async function printReport() {
-  const sizes = [productPager.pageSize.value, expensePager.pageSize.value]
-  const pages = [productPager.page.value, expensePager.page.value]
-  productPager.pageSize.value = Math.max(projects.value.length, 1)
-  expensePager.pageSize.value = Math.max(expenses.value.length, 1)
-  productPager.reset()
-  expensePager.reset()
-  await nextTick()
-  window.print()
-  ;[productPager.pageSize.value, expensePager.pageSize.value] = sizes
-  ;[productPager.page.value, expensePager.page.value] = pages
+// PDF dibuat server dari tab yang terbuka, dengan semua barisnya.
+const { busy, download } = useDownload()
+function downloadReport() {
+  const params = new URLSearchParams({ tab: tab.value, ...(yearly.value ? {} : query.value) })
+  download(`/api/reports/pdf?${params}`, `Laporan-${tab.value}-${(!yearly.value && filters.value.dateTo) || today}.pdf`)
 }
 </script>
 
@@ -136,7 +102,7 @@ async function printReport() {
         <h1 class="page-title">Laporan<span class="hidden print:inline">{{ ` ${TABS.find((t) => t.key === tab).label.toLowerCase()}` }}</span></h1>
         <p class="mt-0.5 text-sm text-ink-500">{{ subtitle }}</p>
       </div>
-      <button type="button" class="btn-secondary shrink-0 print:!hidden" @click="printReport"><PrinterIcon />Cetak<span class="hidden sm:inline -ml-1">atau simpan PDF</span></button>
+      <button type="button" class="btn-secondary shrink-0 print:!hidden" :disabled="busy" @click="downloadReport"><DocumentArrowDownIcon />{{ busy ? 'Mengunduh…' : 'Unduh PDF' }}</button>
     </div>
 
     <div class="flex flex-col-reverse gap-3 lg:flex-row lg:items-center lg:justify-between print:hidden">

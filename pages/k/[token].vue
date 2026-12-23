@@ -1,13 +1,11 @@
 <script setup>
-definePageMeta({ layout: false })
+definePageMeta({ layout: 'print' })
 
-const route = useRoute()
-const token = route.params.token
+const token = useRoute().params.token
 const { data: receipt, error } = await useFetch(`/api/public/receipts/${token}`)
-
-useHead({ title: computed(() => (receipt.value ? `Kwitansi ${receipt.value.number}` : 'Kwitansi')) })
+useHead({ title: () => (receipt.value ? `Kwitansi ${receipt.value.number}` : 'Tautan tidak berlaku') })
 </script>
 
 <template>
-  <ReceiptViewer :receipt="receipt" :error="error" :pdf-url="`/api/public/receipts/${token}/pdf`" />
+  <PublicReceipt :receipt="receipt" :failed="Boolean(error)" :pdf-url="`/api/public/receipts/${token}/pdf`" />
 </template>

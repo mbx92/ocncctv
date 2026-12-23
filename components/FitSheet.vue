@@ -2,6 +2,7 @@
 // Mengecilkan lembar dokumen A4 (794 px) supaya pas dengan lebar wadah di layar.
 // Di HP lembarnya sudah cair, dan saat dicetak selalu ukuran asli.
 const SHEET = 794
+defineProps({ center: { type: Boolean, default: false } })
 const box = ref(null)
 const zoom = ref(1)
 let observer = null
@@ -20,15 +21,13 @@ onUnmounted(() => observer?.disconnect())
 
 <template>
   <div ref="box" class="fit-sheet min-w-0 overflow-hidden">
-    <div class="fit-sheet__page" :style="{ zoom }"><slot /></div>
+    <div class="fit-sheet__page" :class="{ 'is-center': center }" :style="{ zoom }"><slot /></div>
   </div>
 </template>
 
 <style scoped>
-.fit-sheet :deep(.doc) {
+.fit-sheet__page:not(.is-center) :deep(.doc) {
   margin: 0;
-  border-radius: 4px;
-  box-shadow: none;
 }
 @media print {
   .fit-sheet {
