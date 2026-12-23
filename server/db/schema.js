@@ -710,6 +710,12 @@ export const appSettings = pgTable('app_settings', {
   quoteOfficialSigner: text('quote_official_signer'),
   quoteOfficialSignHint: text('quote_official_sign_hint'),
   invoiceShareTtlDays: integer('invoice_share_ttl_days').notNull().default(7),
+  // Tampilan bawaan invoice dan penawaran: ringkas | resmi.
+  docStyle: text('doc_style').notNull().default('ringkas'),
+  // Serah terima akses perangkat: satu baris = satu pernyataan; kosong = teks bawaan.
+  accessStatements: text('access_statements'),
+  accessLinkDays: integer('access_link_days').notNull().default(7),
+  accessHideSeconds: integer('access_hide_seconds').notNull().default(30),
   erpSyncBaseUrl: text('erp_sync_base_url'),
   erpSyncApiKey: text('erp_sync_api_key'),
   erpSyncLastAt: timestamp('erp_sync_last_at'),
@@ -1623,5 +1629,113 @@ export const mcpGrants = pgTable(
     accessUniq: uniqueIndex('mcp_grants_access_hash_uidx').on(t.accessHash),
     refreshUniq: uniqueIndex('mcp_grants_refresh_hash_uidx').on(t.refreshHash),
     previousRefreshIdx: pgIndex('mcp_grants_previous_refresh_hash_idx').on(t.previousRefreshHash)
+  })
+)
+
+// Akses perangkat yang dipasang di proyek CCTV. Password hanya disimpan terenkripsi (utils/secretBox.js).
+export const projectAccesses = pgTable(
+  'project_accesses',
+  {
+    id: serial('id').primaryKey(),
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(), // recorder | camera | wifi | app | server | technician | other
+    name: text('name').notNull(),
+    address: text('address'),
+    port: text('port'),
+    username: text('username'),
+    // Null bila tidak ada password, atau sudah dihapus karena OCN tidak menyimpan salinan.
+    passwordEnc: text('password_enc'),
+    // Password bawaan pabrik atau terlalu umum; dihitung saat disimpan.
+    passwordWeak: boolean('password_weak').notNull().default(false),
+    passwordClearedAt: timestamp('password_cleared_at', { withTimezone: true }),
+    serialNumber: text('serial_number'),
+    location: text('location'),
+    notes: text('notes'),
+    // false = khusus OCN, tidak ikut diserahkan ke pelanggan.
+    handover: boolean('handover').notNull().default(true),
+    // Perubahan alamat, username, atau password membuat pelanggan perlu menerima ulang.
+    changedAt: timestamp('changed_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    productIdx: pgIndex('project_accesses_product_id_idx').on(t.productId)
+  })
+)
+
+// Password lama tetap tersimpan supaya perangkat yang belum sempat diganti masih bisa dibuka.
+export const projectAccessPasswords = pgTable(
+  'project_access_passwords',
+  {
+    id: serial('id').primaryKey(),
+    accessId: integer('access_id')
+      .notNull()
+      .references(() => projectAccesses.id, { onDelete: 'cascade' }),
+    username: text('username'),
+    passwordEnc: text('password_enc').notNull(),
+    replacedBy: text('replaced_by').notNull(),
+    replacedAt: timestamp('replaced_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    accessIdx: pgIndex('project_access_passwords_access_id_idx').on(t.accessId)
+  })
+)
+
+// Serah terima akses ke pelanggan. Tautan dan kodenya hanya disimpan sebagai hash.
+export const projectHandovers = pgTable(
+  'project_handovers',
+  {
+    id: serial('id').primaryKey(),
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    number: text('number'), // STA-2612-004, terisi saat ditandatangani
+    recipientName: text('recipient_name').notNull(),
+    recipientRole: text('recipient_role'),
+    recipientPhone: text('recipient_phone'),
+    // Salinan daftar akses tanpa password: [{ accessId, kind, name, address, port, username, serialNumber }]
+    items: jsonb('items').notNull(),
+    statements: jsonb('statements').notNull(),
+    keepCopy: boolean('keep_copy').notNull().default(true),
+    // Hanya bila keepCopy=false: password untuk halaman pelanggan sampai tautan tertutup.
+    revealEnc: text('reveal_enc'),
+    revealUntil: timestamp('reveal_until', { withTimezone: true }),
+    tokenHash: text('token_hash'),
+    codeHash: text('code_hash'),
+    codeAttempts: integer('code_attempts').notNull().default(0),
+    linkExpiresAt: timestamp('link_expires_at', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    // Berapa kali pelanggan meminta ulang setelah menerima.
+    resendCount: integer('resend_count').notNull().default(0),
+    signerName: text('signer_name'),
+    // Jalur SVG tanda tangan pada bidang 320 x 120.
+    signature: text('signature'),
+    signedVia: text('signed_via'), // link | onsite
+    signedAt: timestamp('signed_at', { withTimezone: true }),
+    createdBy: text('created_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    productIdx: pgIndex('project_handovers_product_id_idx').on(t.productId),
+    numberUniq: uniqueIndex('project_handovers_number_uidx').on(t.number),
+    tokenUniq: uniqueIndex('project_handovers_token_hash_uidx').on(t.tokenHash)
+  })
+)
+
+export const projectAccessLogs = pgTable(
+  'project_access_logs',
+  {
+    id: serial('id').primaryKey(),
+    productId: integer('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    accessId: integer('access_id'),
+    summary: text('summary').notNull(),
+    actor: text('actor').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    productIdx: pgIndex('project_access_logs_product_id_idx').on(t.productId, t.id)
   })
 )

@@ -1,4 +1,6 @@
 <script setup>
+import { DEFAULT_STATEMENTS } from '~/utils/deviceAccess.js'
+import { QUOTE_STYLES, quoteStyleLabel } from '~/utils/quoteStyle.js'
 import { ArrowDownTrayIcon, ArrowPathIcon, CheckIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { formatBytes } from '~/utils/coolifyMonitor.js'
 import { suggestedSalePrice } from '~/utils/rab.js'
@@ -29,6 +31,10 @@ const form = ref({
   invoiceFooter: '',
   rabFooter: '',
   invoiceShareTtlDays: 7,
+  docStyle: 'ringkas',
+  accessStatements: '',
+  accessLinkDays: 7,
+  accessHideSeconds: 30,
   defaultMarginPercent: 40,
   salePriceRounding: 500,
   systemSubtotalRounding: 0,
@@ -323,8 +329,23 @@ async function confirmErpSync(projectIds) {
               <div><label class="label" for="set-q-hint">Teks di bawah tanda tangan</label><input id="set-q-hint" v-model="form.quoteOfficialSignHint" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.signHint" /></div>
             </div>
           </section>
+          <section class="set-card">
+            <div><h2 class="panel-title">Serah terima akses</h2><p class="mt-0.5 text-sm text-ink-500">Dipakai saat menyerahkan password perangkat ke pelanggan.</p></div>
+            <div><label class="label" for="set-acc-text">Pernyataan pelanggan</label><textarea id="set-acc-text" v-model="form.accessStatements" class="input" rows="5" :disabled="!isAdmin" :placeholder="DEFAULT_STATEMENTS.join('\n')" /><p class="hint">Satu baris jadi satu pernyataan. Baris soal menyimpan salinan menyesuaikan pilihan saat diserahkan.</p></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div><label class="label">Masa berlaku tautan</label><AppSelect v-model="form.accessLinkDays" :disabled="!isAdmin" :options="[1, 3, 7, 14, 30].map((n) => ({ value: n, label: `${n} hari` }))" /></div>
+              <div><label class="label">Password tertutup lagi setelah</label><AppSelect v-model="form.accessHideSeconds" :disabled="!isAdmin" :options="[15, 30, 60, 120].map((n) => ({ value: n, label: `${n} detik` }))" /></div>
+            </div>
+          </section>
         </div>
         <div class="space-y-3 md:space-y-4">
+          <section class="set-card">
+            <h2 class="panel-title">Tampilan bawaan</h2>
+            <div class="tab-bar" role="group" aria-label="Tampilan bawaan dokumen">
+              <button v-for="s in QUOTE_STYLES" :key="s" type="button" class="tab disabled:opacity-60" :class="form.docStyle === s ? 'tab--active' : ''" :aria-pressed="form.docStyle === s" :disabled="!isAdmin" @click="form.docStyle = s">{{ quoteStyleLabel[s] }}</button>
+            </div>
+            <p class="hint">Untuk invoice dan penawaran. Tetap bisa diganti per dokumen.</p>
+          </section>
           <section class="set-card">
             <h2 class="panel-title">Tautan publik</h2>
             <div>

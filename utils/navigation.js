@@ -14,7 +14,8 @@ import {
   Cog6ToothIcon,
   CodeBracketSquareIcon,
   ArrowPathRoundedSquareIcon,
-  ServerStackIcon
+  ServerStackIcon,
+  KeyIcon
 } from '@heroicons/vue/24/outline'
 import { OPS_ROLES, USER_ROLES } from '~/utils/roles.js'
 
@@ -37,6 +38,7 @@ export const navigationGroups = [
       { to: '/rab', label: 'RAB & Penawaran', icon: ClipboardDocumentListIcon, roles: OPS_ROLES },
       { to: '/packages', label: 'Paket', icon: RectangleStackIcon, roles: OPS_ROLES },
       { to: '/projects', label: 'Proyek', technicianLabel: 'Proyek saya', icon: FolderIcon, roles: USER_ROLES },
+      { to: '/access', label: 'Akses Perangkat', icon: KeyIcon, roles: OPS_ROLES, keywords: 'password nvr dvr kamera wifi serah terima' },
       { to: '/wages', label: 'Upah', icon: BanknotesIcon, roles: ['technician'] }
     ]
   },

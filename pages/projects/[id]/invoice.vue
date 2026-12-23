@@ -9,7 +9,7 @@ const { data: product, error } = await useFetch(`/api/products/${id}`)
 const { data: settings } = await useFetch('/api/settings')
 const { data: projectSales } = await useFetch(`/api/sales?productId=${id}`)
 
-const { style } = useDocStyle()
+const { style } = useDocStyle(() => settings.value?.docStyle)
 usePrintSheet()
 
 const materialCost = computed(() =>

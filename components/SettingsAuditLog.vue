@@ -5,6 +5,8 @@ import { plainText } from '~/utils/dateText.js'
 const { data: logs } = await useFetch('/api/audit-logs')
 
 const entityLabel = {
+  device_access: 'Akses perangkat',
+  device_handover: 'Serah terima akses',
   coolify: 'Server Coolify',
   auth: 'Login',
   material: 'Perlengkapan',

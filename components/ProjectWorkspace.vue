@@ -178,11 +178,21 @@ async function confirmComplete() {
     await refresh()
     useToast().success('Proyek selesai.')
     notifyStockChanges(done?.stockChanges)
+    offerHandover()
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menyelesaikan proyek')
   } finally {
     actingStatus.value = ''
   }
+}
+
+// Akses yang belum diterima pelanggan ditawarkan untuk diserahkan begitu proyek selesai.
+async function offerHandover() {
+  await refreshAccess()
+  if (access.value?.status !== 'pending') return
+  const n = access.value.accesses.filter((a) => a.handover).length
+  const ok = await useConfirm().confirm(`Proyek "${product.value.name}" punya ${n} akses yang belum diterima pelanggan. Serahkan dulu supaya ada bukti terima?`, { title: 'Akses belum diserahkan', confirmText: 'Serahkan akses', cancelText: 'Nanti saja', variant: 'primary' })
+  if (ok) await router.replace({ query: { ...route.query, tab: 'access', aksi: 'serahkan' } })
 }
 
 // Buka lagi proyek selesai → Berjalan (mis. ada item susulan).
@@ -1093,21 +1103,23 @@ const invoicePreview = computed(() =>
   })
 )
 const invoiceStyle = computed({
-  get: () => parseQuoteStyle(route.query.tampilan),
+  get: () => parseQuoteStyle(route.query.tampilan || settings.value?.docStyle),
   set(value) {
     const query = { ...route.query }
-    if (value === 'resmi') query.tampilan = 'resmi'
-    else delete query.tampilan
+    query.tampilan = value
     router.replace({ query })
   }
 })
 
+// Password perangkat pelanggan; dimuat setelah halaman tampil.
+const { data: access, refresh: refreshAccess } = useFetch(`/api/products/${id}/access`, { lazy: true, server: false })
 const tabs = computed(() => [
   { id: 'info', label: 'Ringkasan' },
   { id: 'items', label: 'Item', count: goods.value.length + jasa.value.length || null },
   { id: 'invoice', label: 'Invoice' },
   { id: 'revenue', label: 'Revenue & upah' },
-  { id: 'files', label: 'File', count: fileCount.value || null }
+  { id: 'files', label: 'File', count: fileCount.value || null },
+  { id: 'access', label: 'Akses', count: access.value?.accesses.length || null }
 ])
 
 // Tab Item: satu tabel item RAB + filter; tambahan & consumable ikut filter yang sama.
@@ -1339,6 +1351,10 @@ watch(tab, showActiveTab, { flush: 'post' })
         </section>
       </div>
     </div>
+
+    <!-- Akses -->
+    <ProjectAccessPanel v-else-if="tab === 'access' && access" :project="product" :customer-name="clientName" :data="access" :refresh="refreshAccess" />
+    <p v-else-if="tab === 'access'" class="panel px-4 py-10 text-center text-sm text-ink-500">Memuat akses…</p>
 
     <!-- File -->
     <div v-else-if="tab === 'files'" class="space-y-3 md:space-y-4">
@@ -1629,7 +1645,7 @@ watch(tab, showActiveTab, { flush: 'post' })
         <div v-else-if="tab === 'invoice'" class="grid gap-2">
           <NuxtLink v-if="!projectSale && isAdmin" :to="`/sales?baru=1&proyek=${id}`" class="btn-primary"><ShoppingCartIcon />Catat penjualan</NuxtLink>
           <NuxtLink v-if="projectSale" :to="`/sales/${projectSale.id}/invoice`" class="btn-primary"><DocumentTextIcon />Buka invoice</NuxtLink>
-          <NuxtLink :to="`/projects/${id}/invoice${invoiceStyle === 'resmi' ? '?tampilan=resmi' : ''}`" class="btn-secondary"><PrinterIcon />Cetak</NuxtLink>
+          <NuxtLink :to="`/projects/${id}/invoice?tampilan=${invoiceStyle}`" class="btn-secondary"><PrinterIcon />Cetak</NuxtLink>
           <NuxtLink v-if="product.settlementReceipt" :to="`/receipts/${product.settlementReceipt.id}`" class="btn-secondary"><DocumentTextIcon />Kwitansi pelunasan</NuxtLink>
         </div>
       </aside>
@@ -1835,39 +1851,35 @@ watch(tab, showActiveTab, { flush: 'post' })
       <div class="mt-3 flex justify-end"><a :href="`/api/files/${previewFile.id}?download=1`" class="btn-secondary"><ArrowDownTrayIcon />Unduh</a></div>
     </AppModal>
 
-    <AppModal v-if="commissionForm" title="Tambah komisi" @close="commissionForm = null">
+    <AppModal v-if="commissionForm" title="Tambah komisi" subtitle="Mengurangi laba proyek dan tercatat di Pengeluaran, kategori Komisi." @close="commissionForm = null">
       <form class="space-y-3" @submit.prevent="saveCommission">
         <div>
-          <label class="label">Untuk siapa</label>
-          <input v-model="commissionForm.payee" class="input" required maxlength="80" placeholder="Misalnya Andi (yang mereferensikan klien)" />
+          <label class="label" for="com-payee">Untuk siapa</label>
+          <input id="com-payee" v-model="commissionForm.payee" class="input" required maxlength="80" placeholder="Nama orang yang mereferensikan" />
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="label">Hitung dari</label>
-            <AppSelect
-              v-model="commissionForm.mode"
-              :options="[{ value: 'amount', label: 'Nominal tetap' }, { value: 'percent', label: '% dari pendapatan' }]"
-            />
+        <div>
+          <span class="label">Hitung dari</span>
+          <div class="tab-bar !w-full" role="group" aria-label="Hitung dari">
+            <button v-for="m in [['amount', 'Nominal tetap'], ['percent', '% pendapatan']]" :key="m[0]" type="button" class="tab flex-1 justify-center" :class="commissionForm.mode === m[0] ? 'tab--active' : ''" :aria-pressed="commissionForm.mode === m[0]" @click="commissionForm.mode = m[0]">{{ m[1] }}</button>
           </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
           <div v-if="commissionForm.mode === 'percent'">
-            <label class="label">Persen</label>
-            <input v-model.number="commissionForm.percent" type="number" min="0" max="100" step="0.5" class="input text-right" required />
+            <label class="label" for="com-pct">Persen</label>
+            <div class="relative"><input id="com-pct" v-model.number="commissionForm.percent" type="number" min="0" max="100" step="0.5" class="input pr-8" required /><span class="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-sm text-ink-500">%</span></div>
           </div>
-          <div>
-            <label class="label">Jumlah komisi</label>
-            <IdrInput v-model="commissionForm.amount" required :disabled="commissionForm.mode === 'percent'" />
-          </div>
-          <div><label class="label">Tanggal dibayar</label><DateInput v-model="commissionForm.date" required /></div>
+          <div v-else><label class="label">Jumlah komisi</label><IdrInput v-model="commissionForm.amount" required /></div>
+          <div class="min-w-0"><label class="label">Tanggal dibayar</label><DateInput v-model="commissionForm.date" required /></div>
         </div>
-        <p v-if="commissionForm.mode === 'percent'" class="text-xs text-ink-500">
-          {{ commissionForm.percent }}% × pendapatan {{ formatIDR(commissionBase) }} = {{ formatIDR(commissionForm.amount) }}
-        </p>
-        <div><label class="label">Catatan (opsional)</label><input v-model="commissionForm.notes" class="input" maxlength="120" placeholder="mis. transfer BCA" /></div>
-        <p class="text-xs text-ink-500">Disimpan ke Pengeluaran kategori <strong>Komisi</strong>, terikat ke proyek ini, dan mengurangi laba proyek.</p>
+        <dl v-if="commissionForm.mode === 'percent'" class="sum-box space-y-2">
+          <div class="flex justify-between gap-3 text-sm"><dt class="text-ink-600">{{ formatNumber(commissionForm.percent || 0) }}% dari pendapatan</dt><dd class="font-medium">{{ formatIDR(commissionBase) }}</dd></div>
+          <div class="flex justify-between gap-3 font-semibold"><dt class="text-sm">Jumlah komisi</dt><dd>{{ formatIDR(commissionForm.amount) }}</dd></div>
+        </dl>
+        <div><label class="label" for="com-note">Catatan</label><input id="com-note" v-model="commissionForm.notes" class="input" maxlength="120" placeholder="Opsional, misalnya transfer bank" /></div>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="commissionForm = null">Batal</button>
           <button type="submit" class="btn-primary" :disabled="savingCommission || !commissionForm.amount || !commissionForm.payee.trim()">
-            <CheckIcon class="w-4 h-4" />{{ savingCommission ? 'Menyimpan…' : 'Simpan komisi' }}
+            <CheckIcon />{{ savingCommission ? 'Menyimpan…' : 'Simpan komisi' }}
           </button>
         </div>
       </form>

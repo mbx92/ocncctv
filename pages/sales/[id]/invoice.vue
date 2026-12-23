@@ -37,7 +37,8 @@ async function keepSaleInvoice() {
   }
 }
 
-const { style, suffix } = useDocStyle()
+const { data: settings } = await useFetch('/api/settings')
+const { style, suffix } = useDocStyle(() => settings.value?.docStyle)
 const doc = computed(() => invoice.value && invoiceDoc(invoice.value))
 useHead({ title: () => (invoice.value ? `Invoice ${invoice.value.invoiceNumber}` : 'Invoice') })
 usePrintSheet()

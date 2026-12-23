@@ -4,7 +4,8 @@ import { quoteDoc } from '~/utils/docModel.js'
 
 const id = useRoute().params.id
 const { data: quote, error } = await useFetch(`/api/custom-orders/${id}/quote`)
-const { style, suffix } = useDocStyle()
+const { data: settings } = await useFetch('/api/settings')
+const { style, suffix } = useDocStyle(() => settings.value?.docStyle)
 const doc = computed(() => quote.value && quoteDoc(quote.value))
 useHead({ title: () => (quote.value ? `Penawaran ${quote.value.quoteNumber}` : 'Penawaran') })
 usePrintSheet()

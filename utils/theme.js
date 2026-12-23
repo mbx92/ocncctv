@@ -4,7 +4,7 @@ export const THEME_MODES = [
   { value: 'gelap', label: 'Gelap' },
   { value: 'otomatis', label: 'Ikut perangkat' }
 ]
-const PUBLIC_PATH = /^\/[iqkps]\//
+const PUBLIC_PATH = /^\/[aiqkps]\//
 export const isPublicPath = (path) => PUBLIC_PATH.test(path || '')
 
 export function themeIsDark(mode, systemDark, path = '/') {

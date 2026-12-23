@@ -45,8 +45,7 @@ export function formatDate(value) {
 
 // Pakai komponen tanggal lokal, bukan toISOString() yang berbasis UTC —
 // di WIB/WITA/WIT, UTC masih menunjuk tanggal kemarin sampai pagi hari.
-export function todayStr() {
-  const d = new Date()
+export function todayStr(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
