@@ -16,13 +16,13 @@ export const NOTICE_MIN_DAYS = 30
 export const SUBSCRIPTION_STATUSES = {
   active: { label: 'Aktif', badge: 'bg-emerald-100 text-emerald-700' },
   paused: { label: 'Dijeda', badge: 'bg-amber-100 text-amber-700' },
-  ended: { label: 'Berakhir', badge: 'bg-ink-200 text-ink-500' }
+  ended: { label: 'Berakhir', badge: 'bg-ink-100 text-ink-600' }
 }
 
 export const SUB_INVOICE_STATUSES = {
   unpaid: { label: 'Belum dibayar', badge: 'bg-amber-100 text-amber-700' },
   paid: { label: 'Lunas', badge: 'bg-emerald-100 text-emerald-700' },
-  void: { label: 'Batal', badge: 'bg-ink-200 text-ink-500' }
+  void: { label: 'Batal', badge: 'bg-ink-100 text-ink-600' }
 }
 
 export function cycleLabel(cycle, short = false) {
