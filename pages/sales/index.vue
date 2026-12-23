@@ -304,7 +304,13 @@ async function remove(s) {
   await refreshProducts()
 }
 
-useOpenFromQuery(() => openAdd())
+useOpenFromQuery(({ projectId }) => {
+  openAdd()
+  const p = sellableProducts.value.find((row) => row.id === projectId)
+  if (!p) return
+  form.value.productId = p.id
+  applyProject(p)
+})
 </script>
 
 <template>

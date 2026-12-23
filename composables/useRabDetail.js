@@ -1,5 +1,5 @@
-import { computed, ref, toValue, watch } from 'vue'
-import { rabIsLocked } from '~/utils/rab.js'
+import { computed, onServerPrefetch, ref, toValue, watch } from 'vue'
+import { lineAmount, lineCost, rabIsLocked } from '~/utils/rab.js'
 
 // Deteksi jenis lampiran RAB: berkas 3D, gambar, atau file biasa.
 const MODEL_RE = /\.(stl|obj|3mf|glb|gltf)$/i
@@ -12,7 +12,8 @@ const IMAGE_RE = /\.(png|jpe?g|webp)$/i
 export function useRabDetail(id) {
   const orderId = computed(() => toValue(id))
 
-  const { data: order, refresh } = useFetch(() => `/api/custom-orders/${orderId.value}`)
+  const orderFetch = useFetch(() => `/api/custom-orders/${orderId.value}`)
+  const { data: order, refresh } = orderFetch
   const { data: settings } = useFetch('/api/settings')
 
   // --- Status & izin edit ---
@@ -46,9 +47,9 @@ export function useRabDetail(id) {
     errorMsg.value = ''
     try {
       await $fetch(`/api/custom-orders/${orderId.value}`, {
-      method: 'PUT',
-      body: { ...form.value, consumableLotSale: lotSale.value }
-    })
+        method: 'PUT',
+        body: { ...form.value, consumableLotSale: order.value.consumableLotSale }
+      })
       editing.value = false
       await refresh()
     } catch (e) {
@@ -61,19 +62,44 @@ export function useRabDetail(id) {
   // --- Baris penawaran (draft lokal, baru tersimpan saat Simpan/aksi status) ---
   const lineDraft = ref([])
   const { serviceList, addFromMaster: addTarif, addCustom: addCustomTarif } = useRabTarif(lineDraft)
-  const { lotKind, customLotSale, lotSale, setLotKind } = useRabConsumableLot(
+  const { lotKind, customLotSale, lotSale, setLotKind, syncFrom: syncLot } = useRabConsumableLot(
     () => order.value?.consumableLotSale
   )
   const savingLines = ref(false)
   const lineError = ref('')
 
-  watch(
-    () => order.value?.lines,
-    (lines) => {
-      if (!savingLines.value) lineDraft.value = (lines || []).map((l) => ({ ...l }))
-    },
-    { immediate: true }
-  )
+  // Isi baris yang tersimpan, untuk tahu ada perubahan yang belum disimpan.
+  const lineKey = (lines) =>
+    JSON.stringify((lines || []).map((l) => [l.lineType, l.catalogItemId, l.serviceId, l.packagingId, String(l.name || '').trim(), Number(l.quantity), Number(l.salePrice)]))
+  const savedKey = ref(lineKey([]))
+  const linesDirty = computed(() =>
+    canEdit.value && (lineKey(lineDraft.value) !== savedKey.value || lotSale.value !== order.value?.lotSale))
+
+  function syncLines(lines) {
+    const edited = lineKey(lineDraft.value) !== savedKey.value
+    savedKey.value = lineKey(lines)
+    // Mengubah data atau file ikut memuat ulang RAB; jangan buang ketikan yang belum disimpan.
+    if (!savingLines.value && !(edited && canEdit.value)) lineDraft.value = (lines || []).map((l) => ({ ...l }))
+  }
+  watch(() => order.value?.lines, syncLines, { immediate: true })
+  // watch tidak jalan lagi saat render di server, jadi isi draft begitu datanya datang.
+  onServerPrefetch(async () => {
+    await orderFetch
+    syncLines(order.value?.lines)
+    if (order.value) syncLot(order.value.consumableLotSale)
+  })
+
+  // Angka panel harga, langsung mengikuti draft.
+  const totals = computed(() => {
+    const sum = (type, fn) => lineDraft.value.filter((l) => (l.lineType === 'service') === (type === 'service')).reduce((a, l) => a + fn(l), 0)
+    const goods = sum('goods', lineAmount)
+    const service = sum('service', lineAmount)
+    const cost = sum('goods', lineCost) + sum('service', lineCost)
+    // RAB lama tanpa baris hanya menyimpan harga total.
+    const sale = lineDraft.value.length || canEdit.value ? goods + service + lotSale.value : order.value?.totalSale || 0
+    const profit = sale - cost
+    return { goods, service, lot: lotSale.value, cost, sale, profit, margin: sale ? Math.round((profit / sale) * 100) : 0 }
+  })
 
   async function persistLines() {
     lineError.value = ''
@@ -249,6 +275,8 @@ export function useRabDetail(id) {
     lotSale,
     setLotKind,
     savingLines,
+    linesDirty,
+    totals,
     lineError,
     persistLines,
     saveLines,

@@ -186,7 +186,7 @@ async function downloadPdf() {
       <div class="panel-header">
         <span class="panel-title">Isi paket</span>
       </div>
-      <div class="p-3 sm:p-4">
+      <div>
         <RabLinesEditor
           v-model="lineDraft"
           :margin-percent="marginPercent"

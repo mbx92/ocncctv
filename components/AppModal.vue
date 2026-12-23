@@ -102,6 +102,9 @@ function onFocusIn(e) {
       <div class="absolute inset-0 bg-ink-950/50 touch-none" @click="$emit('close')"></div>
       <div
         ref="panelRef"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title || undefined"
         class="relative panel w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-none sm:rounded-card sm:m-4 touch-pan-y"
         :class="[widthClass, isMobile && metrics.keyboardOpen ? 'pb-3' : 'pb-safe']"
         :style="panelBoxStyle"

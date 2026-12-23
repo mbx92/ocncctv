@@ -1,33 +1,30 @@
 <script setup>
-import {
-  PlusIcon,
-  PencilSquareIcon,
-  TrashIcon,
-  CheckIcon,
-  XMarkIcon,
-  MagnifyingGlassIcon
-} from '@heroicons/vue/24/outline'
-import { PRODUCT_STATUSES, productStatusLabel, productStatusClass, normalizeProductStatus } from '~/utils/productStatus.js'
-import { JOB_TYPES, jobTypeLabel, jobTypeClass } from '~/utils/jobType.js'
-import { PROJECT_PAYMENT_STATUSES, projectPaymentMeta } from '~/utils/projectPayment.js'
+import { AdjustmentsHorizontalIcon, CheckIcon, ListBulletIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { productStatusLabel, productStatusClass, normalizeProductStatus } from '~/utils/productStatus.js'
+import { JOB_TYPES, jobTypeLabel } from '~/utils/jobType.js'
+import { PROJECT_PAYMENT_STATUSES } from '~/utils/projectPayment.js'
+import { PROJECT_GROUPS, groupProjects, projectPaymentView, projectSchedule } from '~/utils/projectView.js'
+import { shortDate } from '~/utils/dateText.js'
 
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const isTechnician = computed(() => useState('authUser').value?.role === 'technician')
 const { data: products, refresh } = await useFetch('/api/products', {
   immediate: !isTechnician.value
 })
-
-const statusLabel = productStatusLabel
+const today = todayStr()
 
 const search = ref('')
 const statusFilter = ref('')
 const jobTypeFilter = ref('')
 const paymentFilter = ref('')
+const showFilters = ref(false)
 const paymentOptions = [
   { value: '', label: 'Semua pembayaran' },
   { value: 'open', label: 'Belum lunas (semua)' },
   ...PROJECT_PAYMENT_STATUSES.map((s) => ({ value: s.value, label: s.label }))
 ]
+const typeOptions = [{ value: '', label: 'Semua tipe' }, ...JOB_TYPES.map((t) => ({ value: t, label: jobTypeLabel[t] }))]
+
 function matchesPayment(p) {
   const st = p.payment?.status || 'none'
   if (!paymentFilter.value) return true
@@ -35,64 +32,52 @@ function matchesPayment(p) {
   return st === paymentFilter.value
 }
 
-function ymd(value) {
-  const raw = String(value || '').slice(0, 10)
-  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : ''
-}
+const rows = computed(() =>
+  (products.value || []).map((p) => ({
+    ...p,
+    group: normalizeProductStatus(p.status),
+    schedule: projectSchedule(p),
+    pay: projectPaymentView(p, today)
+  }))
+)
 
-function projectDate(p) {
-  const status = normalizeProductStatus(p.status)
-  const planned = ymd(p.plannedStartDate)
-  const started = ymd(p.startedAt)
-  const done = ymd(p.completedAt)
-  if (status === 'done' && (done || started || planned)) {
-    return { date: done || started || planned, kind: done ? 'Selesai' : started ? 'Mulai' : 'Rencana' }
-  }
-  if (status === 'pending' && (done || started || planned)) {
-    return { date: done || started || planned, kind: done ? 'Selesai' : started ? 'Mulai' : 'Rencana' }
-  }
-  if (status === 'in_progress' && (started || planned)) {
-    return { date: started || planned, kind: started ? 'Mulai' : 'Rencana' }
-  }
-  if (planned) return { date: planned, kind: 'Rencana' }
-  if (started) return { date: started, kind: 'Mulai' }
-  const created = ymd(p.createdAt)
-  return { date: created, kind: created ? 'Dibuat' : '' }
-}
-
-const filteredProducts = computed(() => {
+// Cocok dengan semua filter selain tab status; dasar angka di tab.
+const matching = computed(() => {
   const q = search.value.trim().toLowerCase()
-  const list = (products.value || []).filter((p) => {
-    if (statusFilter.value && p.status !== statusFilter.value) return false
+  return rows.value.filter((p) => {
     if (jobTypeFilter.value && p.jobType !== jobTypeFilter.value) return false
     if (!matchesPayment(p)) return false
-    if (!q) return true
-    return (
-      p.name.toLowerCase().includes(q) ||
-      (p.description || '').toLowerCase().includes(q) ||
-      (p.customerName || '').toLowerCase().includes(q)
-    )
-  })
-  return [...list].sort((a, b) => {
-    const da = projectDate(a).date
-    const db = projectDate(b).date
-    if (da && db) {
-      const byDate = db.localeCompare(da)
-      if (byDate) return byDate
-    } else if (da) return -1
-    else if (db) return 1
-    return a.name.localeCompare(b.name, 'id')
+    return !q || [p.name, p.customerName, p.description].some((v) => String(v || '').toLowerCase().includes(q))
   })
 })
-const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(
-  filteredProducts,
-  10
+const tabs = computed(() => [
+  { id: '', label: 'Semua', count: matching.value.length },
+  ...PROJECT_GROUPS.map((s) => ({ id: s, label: productStatusLabel[s], count: matching.value.filter((p) => p.group === s).length }))
+])
+const filtered = computed(() =>
+  matching.value
+    .filter((p) => !statusFilter.value || p.group === statusFilter.value)
+    .sort((a, b) =>
+      PROJECT_GROUPS.indexOf(a.group) - PROJECT_GROUPS.indexOf(b.group) ||
+      String(b.schedule.date).localeCompare(String(a.schedule.date)) ||
+      a.name.localeCompare(b.name, 'id'))
 )
+const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(filtered, 10)
 watch([search, statusFilter, jobTypeFilter, paymentFilter], reset)
+const groups = computed(() => groupProjects(paged.value, filtered.value))
 
-const pagedRows = computed(() =>
-  (paged.value || []).map((p) => ({ ...p, schedule: projectDate(p) }))
-)
+const hasFilter = computed(() => !!(search.value || statusFilter.value || jobTypeFilter.value || paymentFilter.value))
+const emptyText = computed(() => (hasFilter.value ? 'Tidak ada proyek yang cocok.' : 'Belum ada proyek.'))
+const subtitle = computed(() => {
+  const running = rows.value.filter((p) => p.group === 'in_progress').length
+  return `${rows.value.length} proyek CCTV dan jaringan, ${running} sedang dikerjakan`
+})
+function rowActions(p) {
+  return [
+    { label: isAdmin.value ? 'Atur item' : 'Lihat item', icon: ListBulletIcon, to: `/projects/${p.id}?tab=items` },
+    isAdmin.value && { label: 'Hapus proyek', icon: TrashIcon, danger: true, onClick: () => remove(p) }
+  ]
+}
 
 const showForm = ref(false)
 const form = ref({})
@@ -127,170 +112,122 @@ useOpenFromQuery(() => openAdd())
 
 <template>
   <TechnicianProjectList v-if="isTechnician" />
-  <div v-else class="space-y-4">
-    <div class="flex items-center justify-between gap-2">
-      <div>
+  <div v-else class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
         <h1 class="page-title">Proyek</h1>
-        <p class="text-xs text-ink-500">Proyek dari ERP masuk sebagai Pending. Sync lewat Pengaturan → Integrasi.</p>
+        <p class="hidden sm:block mt-0.5 text-sm text-ink-500">{{ subtitle }}</p>
       </div>
-      <div class="flex items-center gap-2">
-        <button v-if="isAdmin" class="btn-primary" @click="openAdd">
-          <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Tambah Proyek</span><span class="sm:hidden">Tambah</span>
+      <button v-if="isAdmin" class="btn-primary shrink-0" @click="openAdd">
+        <PlusIcon />Tambah<span class="hidden sm:inline -ml-1">proyek</span>
+      </button>
+    </div>
+
+    <div class="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
+      <div class="tab-bar order-last xl:order-first" role="group" aria-label="Status proyek">
+        <button v-for="t in tabs" :key="t.id" type="button" class="tab" :class="statusFilter === t.id ? 'tab--active' : ''" :aria-pressed="statusFilter === t.id" @click="statusFilter = t.id">
+          {{ t.label }}<span class="text-xs font-medium" :class="statusFilter === t.id ? 'text-accent-500' : 'text-ink-500'">{{ t.count }}</span>
         </button>
       </div>
-    </div>
-
-    <div class="flex flex-col sm:flex-row flex-wrap gap-2">
-      <div class="relative w-full sm:flex-1 sm:min-w-[12rem] md:max-w-xs">
-        <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
-        <input
-          v-model="search"
-          class="input pl-9 w-full"
-          type="search"
-          enterkeyhint="search"
-          autocomplete="off"
-          placeholder="Cari nama atau deskripsi…"
-        />
+      <div class="flex flex-wrap gap-2 md:flex-nowrap">
+        <div class="relative flex-1 min-w-0 md:order-last xl:w-56 xl:flex-none">
+          <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+          <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Nama atau pelanggan" aria-label="Cari proyek" />
+        </div>
+        <button type="button" class="btn-secondary !px-2.5 md:hidden" aria-label="Filter" :aria-expanded="showFilters" :class="jobTypeFilter || paymentFilter ? '!border-accent-500 !text-accent-500' : ''" @click="showFilters = !showFilters"><AdjustmentsHorizontalIcon /></button>
+        <AppSelect v-model="paymentFilter" class="w-full md:!block md:w-48" :class="showFilters ? '' : 'hidden'" :options="paymentOptions" aria-label="Filter pembayaran" />
+        <AppSelect v-model="jobTypeFilter" class="w-full md:!block md:w-36" :class="showFilters ? '' : 'hidden'" :options="typeOptions" aria-label="Filter tipe" />
       </div>
-      <AppSelect v-model="statusFilter" class="w-full sm:w-40" :options="[{ value: '', label: 'Semua status' }, ...PRODUCT_STATUSES.map((s) => ({ value: s, label: statusLabel[s] }))]" />
-      <AppSelect v-model="paymentFilter" class="w-full sm:w-48" :options="paymentOptions" aria-label="Filter pembayaran" />
-      <AppSelect v-model="jobTypeFilter" class="w-full sm:w-44" :options="[{ value: '', label: 'Semua tipe' }, ...JOB_TYPES.map((t) => ({ value: t, label: jobTypeLabel[t] }))]" />
     </div>
 
-    <!-- Tabel (desktop) -->
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
-          <thead>
-            <tr>
-              <th>Proyek</th>
-              <th>Tanggal</th>
-              <th>Status</th>
-              <th>Pembayaran</th>
-              <th class="text-right">Pendapatan</th>
-              <th class="text-right">Laba</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="p in pagedRows" :key="p.id">
-              <td>
-                <NuxtLink :to="`/projects/${p.id}`" class="font-medium text-ink-900 hover:text-accent-600">
-                  {{ p.name }}
-                </NuxtLink>
-                <div v-if="p.customerName" class="text-xs text-ink-500">{{ p.customerName }}</div>
-                <div v-if="p.description && p.description !== p.customerName" class="text-xs text-ink-400">
-                  {{ p.description }}
-                </div>
-                <div v-if="p.erpProjectId" class="text-xs text-ink-500 mt-0.5">Dari ERP</div>
-                <div v-if="p.jobType" class="mt-0.5">
-                  <span class="badge" :class="jobTypeClass(p.jobType)">{{ jobTypeLabel[p.jobType] }}</span>
-                </div>
-              </td>
-              <td class="whitespace-nowrap">
-                <div class="tabular-nums text-xs">{{ p.schedule.date ? formatDate(p.schedule.date) : '—' }}</div>
-                <div v-if="p.schedule.kind" class="text-xs text-ink-500">{{ p.schedule.kind }}</div>
-              </td>
-              <td><span class="badge" :class="productStatusClass(p.status)">{{ statusLabel[p.status] }}</span></td>
-              <td class="whitespace-nowrap">
-                <span class="badge" :class="projectPaymentMeta(p.payment?.status).badge">{{ projectPaymentMeta(p.payment?.status).label }}</span>
-                <div v-if="p.payment?.due" class="text-xs tabular-nums text-ink-500 mt-0.5">sisa {{ formatIDR(p.payment.due) }}</div>
-                <div v-if="p.payment?.dueDate && p.payment.status !== 'paid'" class="text-[11px]" :class="p.payment.status === 'overdue' ? 'text-red-600' : 'text-ink-400'">
-                  tempo {{ formatDate(p.payment.dueDate) }}
-                </div>
-                <div v-else-if="p.payment?.paidAt" class="text-[11px] text-ink-400">{{ formatDate(p.payment.paidAt) }}</div>
-              </td>
-              <td class="num">
-                <span v-if="p.hasScope">{{ formatIDR(p.revenue) }}</span>
-                <span v-else class="text-ink-400 text-xs">belum ada data</span>
-                <div v-if="p.downPaymentTotal" class="text-xs text-ink-400 font-normal">
-                  DP {{ formatIDR(p.downPaymentTotal) }}
-                </div>
-              </td>
-              <td class="num">
-                <span v-if="p.hasScope" :class="(p.profit || 0) >= 0 ? '' : 'text-red-600'">{{ formatIDR(p.profit) }}</span>
-                <span v-else class="text-ink-400 text-xs">—</span>
-              </td>
-              <td class="whitespace-nowrap text-right">
-                <div class="btn-actions justify-end">
-                  <NuxtLink :to="`/projects/${p.id}?tab=items`" class="btn-action">
-                    <PencilSquareIcon class="w-3.5 h-3.5" />{{ isAdmin ? 'Item' : 'Lihat' }}
-                  </NuxtLink>
-                  <button v-if="isAdmin" class="btn-action-danger" @click="remove(p)">
-                    <TrashIcon class="w-3.5 h-3.5" />Hapus
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="7" class="text-center text-ink-500 py-6">
-                {{ search || statusFilter || jobTypeFilter || paymentFilter ? 'Tidak ada proyek yang cocok.' : 'Belum ada proyek.' }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ emptyText }}</p>
+
+    <template v-else>
+      <!-- Tabel (desktop) -->
+      <div class="panel hidden md:block overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="table-std table-roomy">
+            <thead>
+              <tr>
+                <th>Proyek</th>
+                <th>Jadwal</th>
+                <th>Teknisi</th>
+                <th>Pembayaran</th>
+                <th class="text-right">Pendapatan</th>
+                <th class="text-right">Laba</th>
+                <th><span class="sr-only">Aksi</span></th>
+              </tr>
+            </thead>
+            <tbody v-for="g in groups" :key="g.status">
+              <tr class="bg-ink-50">
+                <td colspan="7" class="!py-2.5">
+                  <span class="badge mr-2" :class="productStatusClass(g.status)">{{ productStatusLabel[g.status] }}</span>
+                  <span class="text-xs text-ink-500">{{ g.text }}</span>
+                </td>
+              </tr>
+              <tr v-for="p in g.rows" :key="p.id" class="hover:bg-ink-50/60">
+                <td class="min-w-[11rem]">
+                  <NuxtLink :to="`/projects/${p.id}`" class="font-semibold text-ink-900 hover:text-accent-600">{{ p.name }}</NuxtLink>
+                  <div v-if="p.customerName" class="text-xs text-ink-500">{{ p.customerName }}</div>
+                </td>
+                <td class="whitespace-nowrap">
+                  <template v-if="p.schedule.date">{{ shortDate(p.schedule.date, today) }}<div class="text-xs text-ink-500">{{ p.schedule.kind }}</div></template>
+                  <span v-else class="text-ink-500">Belum ada</span>
+                </td>
+                <td>
+                  <span v-if="p.technicians?.length" class="flex gap-1"><AppAvatar v-for="t in p.technicians" :key="t" :name="t" /></span>
+                  <span v-else class="text-ink-500 whitespace-nowrap">Belum ada</span>
+                </td>
+                <td>
+                  <div class="flex items-center gap-3 whitespace-nowrap">
+                    <ProgressRing :percent="p.pay.percent" :size="36" :stroke="6" :label="`${p.pay.percent}% terbayar`" />
+                    <div><span :class="p.pay.bad ? 'text-red-600' : ''">{{ p.pay.title }}</span><div class="text-xs text-ink-500">{{ p.pay.note }}</div></div>
+                  </div>
+                </td>
+                <td class="num">
+                  <span v-if="p.hasScope" class="font-medium">{{ formatIDR(p.revenue) }}</span>
+                  <span v-else class="text-ink-500">Belum ada data</span>
+                </td>
+                <td class="num">
+                  <span v-if="p.hasScope" class="font-medium" :class="(p.profit || 0) >= 0 ? 'text-green-600' : 'text-red-600'">{{ formatIDR(p.profit) }}</span>
+                  <span v-else class="text-ink-400">–</span>
+                </td>
+                <td class="!py-1 text-right"><RowMenu :items="rowActions(p)" :label="`Aksi untuk ${p.name}`" /></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <AppPagination v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
       </div>
-      <AppPagination
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :total="total"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-      />
-    </div>
 
-    <!-- Kartu (mobile) -->
-    <div class="md:hidden space-y-2">
-      <div v-for="p in pagedRows" :key="p.id" class="panel p-4 space-y-1">
-        <div class="flex items-start justify-between gap-2">
-          <NuxtLink :to="`/projects/${p.id}`" class="font-medium break-words hover:text-accent-600">{{ p.name }}</NuxtLink>
-          <div class="flex flex-col items-end gap-1 shrink-0">
-            <span class="badge" :class="productStatusClass(p.status)">{{ statusLabel[p.status] }}</span>
-            <span class="badge" :class="projectPaymentMeta(p.payment?.status).badge">{{ projectPaymentMeta(p.payment?.status).label }}</span>
+      <!-- Kartu (HP) -->
+      <div class="md:hidden space-y-2">
+        <div v-for="p in paged" :key="p.id" class="panel relative p-4">
+          <div class="flex items-center gap-3">
+            <ProgressRing :percent="p.pay.percent" :size="48" :stroke="8" :label="`${p.pay.percent}% terbayar`" />
+            <div class="min-w-0 flex-1">
+              <NuxtLink :to="`/projects/${p.id}`" class="block font-semibold break-words after:absolute after:inset-0">{{ p.name }}</NuxtLink>
+              <p v-if="p.customerName" class="text-xs text-ink-500 truncate">{{ p.customerName }}</p>
+            </div>
+            <span class="badge shrink-0" :class="productStatusClass(p.status)">{{ productStatusLabel[p.group] }}</span>
+            <RowMenu class="relative -mx-2" :items="rowActions(p)" :label="`Aksi untuk ${p.name}`" />
+          </div>
+          <div class="mt-2.5 flex items-end justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-sm font-medium" :class="p.pay.bad ? 'text-red-600' : ''">{{ p.pay.title }}</p>
+              <p class="text-xs text-ink-500">{{ p.pay.note }}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-1.5 text-xs text-ink-600">
+              <span v-if="p.schedule.date" class="mr-0.5">{{ p.schedule.kind }} {{ shortDate(p.schedule.date, today) }}</span>
+              <AppAvatar v-for="t in (p.technicians || []).slice(0, 3)" :key="t" :name="t" />
+            </div>
           </div>
         </div>
-        <div v-if="p.customerName" class="text-xs text-ink-500">{{ p.customerName }}</div>
-        <div v-if="p.payment?.due" class="text-xs" :class="p.payment.status === 'overdue' ? 'text-red-600' : 'text-ink-500'">
-          Sisa tagihan <span class="tabular-nums">{{ formatIDR(p.payment.due) }}</span><template v-if="p.payment.dueDate"> · tempo {{ formatDate(p.payment.dueDate) }}</template>
-        </div>
-        <div v-if="p.jobType" class="text-xs">
-          <span class="badge" :class="jobTypeClass(p.jobType)">{{ jobTypeLabel[p.jobType] }}</span>
-        </div>
-        <div v-if="p.schedule.date" class="text-xs text-ink-500">
-          <span class="tabular-nums">{{ formatDate(p.schedule.date) }}</span>
-          <span v-if="p.schedule.kind" class="text-ink-400"> · {{ p.schedule.kind }}</span>
-        </div>
-        <div class="text-sm tabular-nums">
-          <span v-if="p.hasScope">Pendapatan {{ formatIDR(p.revenue) }} · Laba {{ formatIDR(p.profit) }}</span>
-          <span v-else class="text-ink-400 text-xs">Belum ada data pendapatan</span>
-          <span v-if="p.downPaymentTotal" class="text-xs text-ink-400"> · DP {{ formatIDR(p.downPaymentTotal) }}</span>
-        </div>
-        <div class="btn-actions pt-1">
-          <NuxtLink :to="`/projects/${p.id}?tab=items`" class="btn-action">
-            <PencilSquareIcon class="w-3.5 h-3.5" />{{ isAdmin ? 'Item' : 'Lihat' }}
-          </NuxtLink>
-          <button v-if="isAdmin" class="btn-action-danger" @click="remove(p)">
-            <TrashIcon class="w-3.5 h-3.5" />Hapus
-          </button>
-        </div>
+        <div class="panel"><AppPagination class="!border-t-0" v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" /></div>
       </div>
-      <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">
-        {{ search || statusFilter || jobTypeFilter ? 'Tidak ada proyek yang cocok.' : 'Belum ada proyek.' }}
-      </p>
-      <div v-else class="panel">
-        <AppPagination
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-        />
-      </div>
-    </div>
+    </template>
 
-    <AppModal v-if="showForm" title="Tambah Proyek" @close="showForm = false">
+    <AppModal v-if="showForm" title="Tambah proyek" @close="showForm = false">
       <form class="space-y-3" @submit.prevent="save">
         <div>
           <label class="label">Nama</label>

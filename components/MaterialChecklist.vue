@@ -1,13 +1,6 @@
 <script setup>
 import { CheckIcon } from '@heroicons/vue/24/outline'
-import {
-  CONSUMABLE_LOT_NAME,
-  CONSUMABLE_LOT_UNIT,
-  CONSUMABLE_LOT_SALE_DEFAULT,
-  CONSUMABLE_LOT_SALE_PRESETS,
-  consumableLotSaleKind,
-  parseConsumableLotSale
-} from '~/utils/consumableLot.js'
+import { CONSUMABLE_LOT_SALE_DEFAULT } from '~/utils/consumableLot.js'
 import { formatPurchaseConversion, purchasePriceOf, purchaseStockMultiplier, purchaseUnitOf } from '~/utils/cableRoll.js'
 
 const props = defineProps({
@@ -46,28 +39,9 @@ function emptyDraft() {
 }
 
 const draft = ref(emptyDraft())
-const lotKind = ref(consumableLotSaleKind(props.lotSale))
-const customLotSale = ref(parseConsumableLotSale(props.lotSale))
+const { lotKind, customLotSale, lotSale, setLotKind } = useRabConsumableLot(() => props.lotSale)
 const saving = ref(false)
 const errorMsg = ref('')
-
-watch(
-  () => props.lotSale,
-  (value) => {
-    lotKind.value = consumableLotSaleKind(value)
-    customLotSale.value = parseConsumableLotSale(value)
-  }
-)
-
-const lotSale = computed(() => {
-  if (lotKind.value === 'custom') return parseConsumableLotSale(customLotSale.value, 0)
-  return Number(lotKind.value) || CONSUMABLE_LOT_SALE_DEFAULT
-})
-
-function setLotKind(kind) {
-  lotKind.value = kind
-  if (kind !== 'custom') customLotSale.value = Number(kind)
-}
 
 watch(
   () => [props.materials, props.usages],
@@ -125,103 +99,49 @@ async function save() {
 <template>
   <div class="space-y-3">
     <p class="text-xs text-ink-500">
-      Centang perlengkapan yang dipakai, isi qty dan harga modal bila masih Rp 0.
-      Pelanggan hanya melihat <strong>{{ CONSUMABLE_LOT_NAME }} 1 {{ CONSUMABLE_LOT_UNIT }}</strong>.
+      Centang perlengkapan yang dipakai, lalu isi jumlah dan harga modal bila masih Rp 0.
     </p>
-    <div v-if="draft.length" class="overflow-x-auto">
-      <table class="table-std text-sm">
-        <thead>
-          <tr>
-            <th class="w-10"></th>
-            <th>Perlengkapan</th>
-            <th class="text-right">Stok</th>
-            <th class="text-right">Harga modal</th>
-            <th class="text-right">Qty dipakai</th>
-            <th class="text-right">Nilai</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in draft" :key="row.materialId" :class="row.checked ? '' : 'opacity-60'">
-            <td>
-              <input
-                type="checkbox"
-                class="h-4 w-4 rounded border-ink-300 accent-teal-600"
-                :checked="row.checked"
-                :disabled="!canEdit"
-                @change="toggle(row, $event.target.checked)"
-              />
-            </td>
-            <td class="font-medium">
-              {{ row.name }}
-              <div v-if="formatPurchaseConversion(row)" class="text-[11px] text-ink-400 font-normal">
-                {{ formatPurchaseConversion(row) }}
-              </div>
-            </td>
-            <td class="num whitespace-nowrap text-ink-500">
-              {{ formatNumber(available(row)) }} {{ row.unit }}
-            </td>
-            <td class="num whitespace-nowrap">
-              <IdrInput
-                v-if="canEdit"
-                v-model="row.pricePerUnit"
-                input-class="w-28 ml-auto"
-              />
-              <span v-else>{{ formatIDR(row.pricePerUnit) }}</span>
-              <div class="text-[11px] text-ink-400">/{{ row.unit }}</div>
-              <div v-if="purchaseStockMultiplier(row) > 1" class="text-[11px] text-ink-400">
-                {{ formatIDR(purchasePriceOf(row)) }}/{{ purchaseUnitOf(row) }}
-              </div>
-            </td>
-            <td class="num whitespace-nowrap">
-              <input
-                v-if="canEdit"
-                :value="row.quantity"
-                type="number"
-                min="0"
-                :max="available(row)"
-                step="1"
-                class="input-num w-20 ml-auto"
-                @input="setQty(row, $event.target.value)"
-              />
-              <span v-else>{{ formatNumber(row.quantity) }} {{ row.unit }}</span>
-            </td>
-            <td class="num">{{ formatIDR(row.quantity * row.pricePerUnit) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <ul v-if="draft.length" class="divide-y divide-ink-200">
+      <li v-for="row in draft" :key="row.materialId" class="flex flex-wrap items-center gap-x-4 gap-y-2 py-2.5 sm:min-h-[3.75rem]">
+        <label class="flex min-w-[10rem] flex-1 items-center gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            class="h-4 w-4 shrink-0 rounded border-ink-300 accent-accent-500"
+            :checked="row.checked"
+            :disabled="!canEdit"
+            @change="toggle(row, $event.target.checked)"
+          />
+          <span class="min-w-0">
+            <span class="block text-sm font-semibold break-words">{{ row.name }}</span>
+            <span class="block text-xs text-ink-500">
+              stok {{ formatNumber(available(row)) }} {{ row.unit }}, {{ formatIDR(row.pricePerUnit) }} per {{ row.unit }}<template v-if="purchaseStockMultiplier(row) > 1">, {{ formatIDR(purchasePriceOf(row)) }} per {{ purchaseUnitOf(row) }}</template>
+            </span>
+            <span v-if="formatPurchaseConversion(row)" class="block text-xs text-ink-500">{{ formatPurchaseConversion(row) }}</span>
+          </span>
+        </label>
+        <div v-if="row.checked" class="flex w-full items-center gap-2 pl-7 sm:w-auto sm:pl-0">
+          <template v-if="canEdit">
+            <label class="unit-input w-24 shrink-0">
+              <input :value="row.quantity" type="number" min="0" :max="available(row)" step="1" inputmode="numeric" :aria-label="`Jumlah ${row.name}`" @input="setQty(row, $event.target.value)" />
+              <span>{{ row.unit }}</span>
+            </label>
+            <IdrInput v-model="row.pricePerUnit" class="min-w-0 flex-1 sm:w-32 sm:flex-none" :aria-label="`Harga modal ${row.name}`" />
+          </template>
+          <span v-else class="text-sm text-ink-600">{{ formatNumber(row.quantity) }} {{ row.unit }}</span>
+          <span class="ml-auto shrink-0 text-right text-sm font-medium sm:min-w-[5.5rem]">{{ formatIDR(row.quantity * row.pricePerUnit) }}</span>
+        </div>
+      </li>
+    </ul>
     <p v-else class="text-sm text-ink-500">Belum ada master perlengkapan. Tambah di menu Perlengkapan.</p>
-    <div class="rounded-panel border border-ink-200 bg-ink-50 px-3 py-2.5 space-y-2">
-      <div class="text-sm font-medium">{{ CONSUMABLE_LOT_NAME }} · 1 {{ CONSUMABLE_LOT_UNIT }}</div>
-      <p class="text-xs text-ink-500">Modal pemakaian {{ formatIDR(lotCost) }}. Harga ke pelanggan dipilih di bawah.</p>
-      <div class="flex flex-wrap gap-1.5">
-        <button
-          v-for="preset in CONSUMABLE_LOT_SALE_PRESETS"
-          :key="preset.id"
-          type="button"
-          class="px-2.5 h-8 rounded-panel border text-sm"
-          :class="lotKind === String(preset.id) ? 'bg-ink-900 text-white border-ink-900' : 'border-ink-200 text-ink-700 hover:bg-white'"
-          :disabled="!canEdit"
-          @click="setLotKind(String(preset.id))"
-        >
-          {{ preset.label }}
-        </button>
-        <button
-          type="button"
-          class="px-2.5 h-8 rounded-panel border text-sm"
-          :class="lotKind === 'custom' ? 'bg-ink-900 text-white border-ink-900' : 'border-ink-200 text-ink-700 hover:bg-white'"
-          :disabled="!canEdit"
-          @click="setLotKind('custom')"
-        >
-          Custom
-        </button>
-      </div>
-      <div v-if="lotKind === 'custom'" class="max-w-[12rem]">
-        <label class="label">Harga lot custom</label>
-        <IdrInput v-model="customLotSale" :disabled="!canEdit" />
-      </div>
-      <div class="text-sm">Harga jual ke pelanggan <span class="num font-medium">{{ formatIDR(lotSale) }}</span></div>
-    </div>
+    <p v-if="usedRows.length" class="text-sm text-ink-600">Modal pemakaian <span class="font-semibold text-ink-900">{{ formatIDR(lotCost) }}</span></p>
+    <RabConsumableLot
+      :lot-kind="lotKind"
+      :custom-lot-sale="customLotSale"
+      :lot-sale="lotSale"
+      :can-edit="canEdit"
+      @set-lot-kind="setLotKind"
+      @update:custom-lot-sale="customLotSale = $event"
+    />
     <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
     <div v-if="canEdit" class="flex justify-end">
       <button type="button" class="btn-primary" :disabled="saving" @click="save">

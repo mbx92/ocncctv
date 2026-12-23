@@ -43,7 +43,7 @@ function go(p) {
   >
     <div class="flex items-center gap-2 min-w-0 order-2 sm:order-1">
       <p class="text-xs text-ink-500 tabular-nums whitespace-nowrap">
-        {{ rangeStart }}–{{ rangeEnd }}
+        Menampilkan {{ rangeStart }}–{{ rangeEnd }}
         <span class="text-ink-400">dari</span>
         {{ total }}
       </p>
@@ -66,12 +66,12 @@ function go(p) {
     >
       <button
         type="button"
-        class="h-9 w-9 shrink-0 rounded-lg inline-flex items-center justify-center text-ink-600 hover:bg-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent disabled:cursor-not-allowed touch-manipulation"
+        class="btn-secondary shrink-0 !px-2.5 sm:!px-3.5"
         :disabled="page === 1"
         aria-label="Halaman sebelumnya"
         @click="go(page - 1)"
       >
-        <ChevronLeftIcon class="w-4 h-4" />
+        <ChevronLeftIcon class="sm:hidden" /><span class="hidden sm:inline">Sebelumnya</span>
       </button>
       <button
         v-for="n in pageNumbers"
@@ -87,12 +87,12 @@ function go(p) {
       </button>
       <button
         type="button"
-        class="h-9 w-9 shrink-0 rounded-lg inline-flex items-center justify-center text-ink-600 hover:bg-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent disabled:cursor-not-allowed touch-manipulation"
+        class="btn-secondary shrink-0 !px-2.5 sm:!px-3.5"
         :disabled="page === totalPages"
         aria-label="Halaman berikutnya"
         @click="go(page + 1)"
       >
-        <ChevronRightIcon class="w-4 h-4" />
+        <ChevronRightIcon class="sm:hidden" /><span class="hidden sm:inline">Berikutnya</span>
       </button>
     </nav>
   </div>

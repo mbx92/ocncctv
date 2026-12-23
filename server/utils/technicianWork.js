@@ -47,6 +47,20 @@ async function paidByProductMap(db, technicianId) {
   return { paid, unassignedPaid }
 }
 
+/** Upah yang sudah dibayar lewat Pengeluaran untuk satu proyek: { [technicianId]: jumlah }. */
+export async function loadPaidWagesForProject(db, productId) {
+  const rows = await db
+    .select({ technicianId: schema.expenses.technicianId, amount: schema.expenses.amount })
+    .from(schema.expenses)
+    .where(and(eq(schema.expenses.relatedProductId, productId), eq(schema.expenses.category, 'technician')))
+  const paid = {}
+  for (const row of rows) {
+    if (!row.technicianId) continue
+    paid[row.technicianId] = (paid[row.technicianId] || 0) + money(row.amount)
+  }
+  return paid
+}
+
 export async function requireLinkedTechnicianId(event) {
   requireTechnician(event)
   const db = useDb()

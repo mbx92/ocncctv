@@ -184,6 +184,28 @@
   .input-num {
     @apply input text-right;
   }
+  /* Angka dengan satuan di dalam kotaknya */
+  .unit-input {
+    @apply flex items-center h-10 px-3 gap-1.5 rounded-panel border border-ink-200 bg-white text-ink-500 cursor-text
+      focus-within:ring-2 focus-within:ring-accent-200 focus-within:border-accent-500;
+  }
+  .unit-input input {
+    @apply w-full min-w-0 bg-transparent text-right text-ink-900 text-base sm:text-sm focus:outline-none;
+    appearance: textfield;
+  }
+  .unit-input input::-webkit-inner-spin-button {
+    appearance: none;
+  }
+  /* Tautan aksi di kartu */
+  .link-action {
+    @apply text-sm font-medium text-accent-500 hover:text-accent-700 whitespace-nowrap touch-manipulation;
+  }
+  .link-add {
+    @apply inline-flex items-center gap-1.5 h-9 text-sm font-medium text-accent-500 hover:text-accent-700 touch-manipulation;
+  }
+  .link-add svg {
+    @apply w-4 h-4 shrink-0;
+  }
   /* Field hitung/readonly yang memakai tinggi .input (modal katalog, subtotal, dll.) */
   .input-display {
     @apply input-num flex items-center justify-end bg-ink-50;
@@ -339,6 +361,13 @@
     @apply pl-4;
   }
   .table-std :is(th, td):last-child {
+    @apply pr-4;
+  }
+  /* Tabel utama halaman daftar: kolom tepi lebih lega */
+  .table-roomy :is(th, td):first-child {
+    @apply pl-6;
+  }
+  .table-roomy :is(th, td):last-child {
     @apply pr-4;
   }
   .table-std > tbody:last-child > tr:last-child > td {

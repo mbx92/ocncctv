@@ -33,6 +33,7 @@ function presentProjectFinance(p, finance) {
     revenue,
     profit,
     wageTotal,
+    technicians: [...new Set((finance?.wages || []).map((w) => w.name).filter(Boolean))],
     expenseTotal,
     downPaymentTotal: (finance?.downPayments || []).reduce(
       (sum, row) => sum + Math.max(Math.round(Number(row.amount) || 0), 0),

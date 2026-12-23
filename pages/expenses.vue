@@ -408,7 +408,19 @@ async function remove(e) {
   await refresh()
 }
 
-useOpenFromQuery(() => openAdd())
+useOpenFromQuery(async ({ projectId, technicianId }) => {
+  openAdd()
+  if (!technicianId) {
+    if (projectId) form.value.relatedProductId = projectId
+    return
+  }
+  // Tombol "Bayar" di proyek: teknisi dan proyeknya langsung terpilih.
+  form.value.technicianId = String(technicianId)
+  form.value.category = 'technician'
+  await loadTechnicianProjects()
+  const work = unpaidWageProjects.value.find((p) => p.id === projectId)
+  if (work && !isWageSelected(work.id)) toggleWage(work)
+})
 </script>
 
 <template>

@@ -1,54 +1,43 @@
 <script setup>
 import { CONSUMABLE_LOT_NAME, CONSUMABLE_LOT_UNIT, CONSUMABLE_LOT_SALE_PRESETS } from '~/utils/consumableLot.js'
 
-defineProps({
+const props = defineProps({
   lotKind: { type: String, default: '50000' },
   customLotSale: { type: Number, default: 50000 },
   lotSale: { type: Number, default: 50000 },
   canEdit: { type: Boolean, default: false }
 })
 const emit = defineEmits(['set-lot-kind', 'update:customLotSale'])
+const options = computed(() => [
+  ...CONSUMABLE_LOT_SALE_PRESETS.map((p) => ({ id: String(p.id), name: p.name, price: formatIDR(p.id) })),
+  { id: 'custom', name: 'Isi sendiri', price: props.lotKind === 'custom' ? formatIDR(props.lotSale) : 'Harga bebas' }
+])
 </script>
 
 <template>
-  <div class="rounded-panel border border-teal-200 bg-teal-50/40 px-3 py-2.5 space-y-2">
-    <div class="text-sm font-medium">{{ CONSUMABLE_LOT_NAME }} · 1 {{ CONSUMABLE_LOT_UNIT }}</div>
-    <p class="text-xs text-ink-500">
-      Setiap RAB punya lot ini. Pelanggan hanya melihat nama lot, bukan rincian perlengkapan.
-      Checklist pemakaian diisi nanti di proyek.
-    </p>
-    <div class="flex flex-wrap gap-1.5">
+  <div class="space-y-3">
+    <div>
+      <div class="flex justify-between gap-3 text-sm font-semibold"><span>Perlengkapan pasang</span><span>{{ formatIDR(lotSale) }}</span></div>
+      <p class="mt-0.5 text-xs text-ink-500">Pelanggan melihat "{{ CONSUMABLE_LOT_NAME }}, 1 {{ CONSUMABLE_LOT_UNIT }}", bukan rinciannya.</p>
+    </div>
+    <div v-if="canEdit" class="grid grid-cols-2 sm:grid-cols-4 gap-2" role="radiogroup" aria-label="Harga perlengkapan pasang">
       <button
-        v-for="preset in CONSUMABLE_LOT_SALE_PRESETS"
-        :key="preset.id"
+        v-for="o in options"
+        :key="o.id"
         type="button"
-        class="px-2.5 h-8 rounded-panel border text-sm"
-        :class="lotKind === String(preset.id) ? 'bg-ink-900 text-white border-ink-900' : 'border-ink-200 text-ink-700 hover:bg-white'"
-        :disabled="!canEdit"
-        @click="emit('set-lot-kind', String(preset.id))"
+        role="radio"
+        :aria-checked="lotKind === o.id"
+        class="rounded-panel border px-3 py-2.5 text-left transition-colors touch-manipulation"
+        :class="lotKind === o.id ? 'border-accent-500 bg-accent-50 ring-1 ring-accent-500' : 'border-ink-200 bg-white hover:border-ink-300'"
+        @click="emit('set-lot-kind', o.id)"
       >
-        {{ preset.label }}
-      </button>
-      <button
-        type="button"
-        class="px-2.5 h-8 rounded-panel border text-sm"
-        :class="lotKind === 'custom' ? 'bg-ink-900 text-white border-ink-900' : 'border-ink-200 text-ink-700 hover:bg-white'"
-        :disabled="!canEdit"
-        @click="emit('set-lot-kind', 'custom')"
-      >
-        Custom
+        <span class="block text-sm font-semibold">{{ o.name }}</span>
+        <span class="block text-xs text-ink-500">{{ o.price }}</span>
       </button>
     </div>
-    <div v-if="lotKind === 'custom'" class="max-w-[12rem]">
-      <label class="label">Harga lot custom</label>
-      <IdrInput
-        :model-value="customLotSale"
-        :disabled="!canEdit"
-        @update:model-value="emit('update:customLotSale', $event)"
-      />
-    </div>
-    <div class="text-sm">
-      Harga jual ke pelanggan <span class="num font-medium">{{ formatIDR(lotSale) }}</span>
+    <div v-if="canEdit && lotKind === 'custom'" class="max-w-[14rem]">
+      <label class="label">Harga perlengkapan</label>
+      <IdrInput :model-value="customLotSale" @update:model-value="emit('update:customLotSale', $event)" />
     </div>
   </div>
 </template>

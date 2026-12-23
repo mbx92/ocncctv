@@ -1,29 +1,23 @@
 <script setup>
 import {
-  CheckIcon,
-  ArrowUpTrayIcon,
-  EyeIcon,
   ArrowDownTrayIcon,
-  TrashIcon,
-  PlusIcon,
-  ListBulletIcon,
-  Squares2X2Icon,
-  PencilSquareIcon,
-  XMarkIcon,
-  DocumentTextIcon,
-  UserIcon,
-  CalendarDaysIcon,
-  CubeIcon,
-  WrenchScrewdriverIcon,
-  FolderIcon,
-  BanknotesIcon,
-  PlayIcon,
-  CheckCircleIcon,
+  ArrowPathIcon,
   ArrowUturnLeftIcon,
-  TruckIcon,
-  PrinterIcon,
+  CalendarDaysIcon,
+  CheckIcon,
+  CheckCircleIcon,
+  ClipboardDocumentListIcon,
+  CubeIcon,
+  DocumentTextIcon,
   ExclamationTriangleIcon,
-  ArrowPathIcon
+  PencilSquareIcon,
+  PlayIcon,
+  PlusIcon,
+  PrinterIcon,
+  ShoppingCartIcon,
+  TrashIcon,
+  TruckIcon,
+  XMarkIcon
 } from '@heroicons/vue/24/outline'
 import { productStatusLabel, productStatusClass, normalizeProductStatus } from '~/utils/productStatus.js'
 import { jobTypeLabel, jobTypeClass } from '~/utils/jobType.js'
@@ -37,6 +31,8 @@ import {
   rabStatusBadge,
   summarizeProjectRevenue
 } from '~/utils/rab.js'
+import { projectSteps } from '~/utils/projectView.js'
+import { shortDate } from '~/utils/dateText.js'
 import { distributeWagesFromServiceSale, wageAllocationLeft } from '~/utils/projectWages.js'
 import { buildProjectInvoicePreview } from '~/utils/invoiceItems.js'
 import { parseQuoteStyle } from '~/utils/quoteStyle.js'
@@ -62,6 +58,7 @@ const info = ref({
   jobType: product.value?.jobType || 'install'
 })
 const savingInfo = ref(false)
+const showInfo = ref(false)
 const plannedStartDate = ref(product.value?.plannedStartDate || '')
 const actingStatus = ref('')
 const projectPhase = computed(() => normalizeProductStatus(product.value?.status))
@@ -83,14 +80,14 @@ watch(
   }
 )
 
-function initials(name) {
-  const parts = String(name || '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-  if (!parts.length) return 'P'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (parts[0][0] + parts[1][0]).toUpperCase()
+function openInfo() {
+  info.value = {
+    name: product.value.name,
+    customerName: clientName.value,
+    description: product.value.description,
+    jobType: product.value.jobType || 'install'
+  }
+  showInfo.value = true
 }
 
 async function saveInfo() {
@@ -110,6 +107,7 @@ async function saveInfo() {
       }
     })
     await refresh()
+    showInfo.value = false
     useToast().success('Info proyek tersimpan.')
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menyimpan')
@@ -241,17 +239,22 @@ const canEditExtras = computed(() => isAdmin.value && !extrasLocked.value)
 const marginPercent = computed(() => settings.value?.defaultMarginPercent ?? 40)
 const priceRounding = computed(() => settings.value?.salePriceRounding ?? 500)
 
+// Menyimpan bagian lain (perlengkapan, DP, file) ikut memuat ulang proyek;
+// item yang sudah diketik tetapi belum disimpan tidak boleh ikut hilang.
+const copyLines = (rows) => (rows || []).map((l) => ({ ...l }))
+const rabQtyOf = (rows) => Object.fromEntries((rows || []).map((l) => [l.id, l.quantity]))
 watch(
   () => product.value?.extraLines,
-  (rows) => {
-    if (!savingExtras.value) extraDraft.value = (rows || []).map((l) => ({ ...l }))
+  (rows, old) => {
+    if (savingExtras.value || JSON.stringify(extraDraft.value) !== JSON.stringify(copyLines(old))) return
+    extraDraft.value = copyLines(rows)
   }
 )
 watch(
   () => product.value?.rab?.lines,
-  (rows) => {
-    if (savingExtras.value) return
-    rabQty.value = Object.fromEntries((rows || []).map((l) => [l.id, l.quantity]))
+  (rows, old) => {
+    if (savingExtras.value || JSON.stringify(rabQty.value) !== JSON.stringify(rabQtyOf(old))) return
+    rabQty.value = rabQtyOf(rows)
   }
 )
 
@@ -496,8 +499,36 @@ watch(
 )
 const savingWages = ref(false)
 const wageMsg = ref('')
+const showWages = ref(false)
 const showTechnicians = ref(false)
 const wageAssignIndex = ref(null)
+
+function openWages() {
+  wageRows.value = (product.value?.wages || []).map(mapWageRow)
+  if (!wageRows.value.length) addWageRow()
+  wageMsg.value = ''
+  showWages.value = true
+}
+function closeWages() {
+  showWages.value = false
+  wageRows.value = (product.value?.wages || []).map(mapWageRow)
+}
+// Upah tersimpan beserta status bayarnya dari Pengeluaran kategori teknisi.
+const wageList = computed(() =>
+  (product.value?.wages || []).map((w) => {
+    const amount = Math.max(Math.round(Number(w.amount) || 0), 0)
+    const paid = Number(product.value?.paidWages?.[w.technicianId]) || 0
+    const left = Math.max(amount - paid, 0)
+    return {
+      ...w,
+      amount,
+      left,
+      status: !amount ? 'Belum diisi' : !left ? 'Sudah dibayar' : paid ? `Kurang ${formatIDR(left)}` : 'Belum dibayar',
+      badge: !amount ? 'bg-ink-100 text-ink-600' : left ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-700',
+      payTo: isAdmin.value && left && w.technicianId ? `/expenses?baru=1&teknisi=${w.technicianId}&proyek=${id}` : ''
+    }
+  })
+)
 
 function addWageRow() {
   wageRows.value.push({ technicianId: '', name: '', amount: 0 })
@@ -706,7 +737,7 @@ const financeMargin = computed(() => {
   if (!revenue) return null
   return Math.round((liveFinance.value.profit / revenue) * 100)
 })
-const previewLines = computed(() => scopeLines.value.slice(0, 5))
+const previewLines = computed(() => scopeLines.value.slice(0, 12))
 const extraLineCount = computed(() => Math.max(scopeLines.value.length - previewLines.value.length, 0))
 
 async function saveWages() {
@@ -718,8 +749,8 @@ async function saveWages() {
       body: { wages: wageRows.value }
     })
     await refresh()
-    wageMsg.value = 'Upah teknisi tersimpan.'
-    setTimeout(() => (wageMsg.value = ''), 3000)
+    showWages.value = false
+    useToast().success('Upah teknisi tersimpan.')
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menyimpan upah')
   } finally {
@@ -775,7 +806,18 @@ watch(
   }
 )
 const savingDp = ref(false)
-const dpMsg = ref('')
+const showDp = ref(false)
+function openDp(add = false) {
+  dpRows.value = (product.value?.downPayments || []).map(mapDpRow)
+  if (add || !dpRows.value.length) addDpRow()
+  showDp.value = true
+}
+function closeDp() {
+  showDp.value = false
+  dpRows.value = (product.value?.downPayments || []).map(mapDpRow)
+}
+const dpList = computed(() => (product.value?.downPayments || []).map(mapDpRow))
+const dpMethodLabel = (method) => (DP_METHODS.find((m) => m.id === method)?.label || '').toLowerCase()
 
 function addDpRow() {
   dpRows.value.push({ id: null, receipt: null, date: todayStr(), amount: 0, method: 'transfer', notes: '' })
@@ -798,7 +840,6 @@ const settlement = computed(() => {
 
 async function saveDownPayments() {
   savingDp.value = true
-  dpMsg.value = ''
   try {
     await $fetch(`/api/products/${id}/down-payments`, {
       method: 'PUT',
@@ -808,8 +849,7 @@ async function saveDownPayments() {
       }
     })
     await refresh()
-    dpMsg.value = 'Uang muka tersimpan.'
-    setTimeout(() => (dpMsg.value = ''), 3000)
+    showDp.value = false
     useToast().success('DP proyek tersimpan. Invoice akan memotong tagihan.')
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menyimpan DP')
@@ -848,6 +888,8 @@ async function saveExtras() {
       }
     })
     await Promise.all([refresh(), refreshRabPurchaseStatus(), refreshSales()])
+    extraDraft.value = copyLines(product.value?.extraLines)
+    rabQty.value = rabQtyOf(product.value?.rab?.lines)
     useToast().success('Lingkup proyek tersimpan')
     notifyStockChanges(saved?.stockChanges)
     await promptSaleResync(saved?.saleSync)
@@ -865,17 +907,7 @@ const uploading = ref(false)
 const uploadProgress = ref('')
 const uploadPercent = ref(0)
 const uploadError = ref('')
-const previewFile = ref(files.value?.[0] || null)
-
-const FILE_VIEW_KEY = 'ocn-product-files-view'
-const filesView = ref('list')
-onMounted(() => {
-  const saved = localStorage.getItem(FILE_VIEW_KEY)
-  if (saved === 'list' || saved === 'grid') filesView.value = saved
-})
-watch(filesView, (v) => {
-  if (import.meta.client) localStorage.setItem(FILE_VIEW_KEY, v)
-})
+const previewFile = ref(null)
 
 function fileExt(name) {
   return (String(name || '').split('.').pop() || '').toUpperCase()
@@ -921,8 +953,14 @@ function uploadOneFile(file, onProgress) {
   })
 }
 
-async function uploadFile(event) {
-  const selected = Array.from(event?.target?.files || fileInput.value?.files || [])
+const dragging = ref(false)
+function dropFiles(event) {
+  dragging.value = false
+  if (!uploading.value) uploadFile(Array.from(event.dataTransfer?.files || []))
+}
+
+async function uploadFile(source) {
+  const selected = Array.isArray(source) ? source : Array.from(source?.target?.files || [])
   if (!selected.length) return
 
   uploading.value = true
@@ -949,7 +987,6 @@ async function uploadFile(event) {
       }
     }
     await refreshFiles()
-    if (lastUploaded) previewFile.value = lastUploaded
     if (errors.length) {
       uploadError.value =
         errors.length === total
@@ -966,6 +1003,10 @@ async function uploadFile(event) {
     uploadPercent.value = 0
     if (fileInput.value) fileInput.value.value = ''
   }
+}
+
+function downloadFile(f) {
+  window.location.assign(`/api/files/${f.id}?download=1`)
 }
 
 async function deleteFile(f) {
@@ -1055,8 +1096,6 @@ const tabs = computed(() => [
   { id: 'revenue', label: 'Revenue & upah' },
   { id: 'files', label: 'File', count: fileCount.value || null }
 ])
-// Panel keuangan & tagihan di kanan; tab File butuh lebar penuh untuk preview.
-const showSidePanel = computed(() => tab.value !== 'files')
 
 // Tab Item: satu tabel item RAB + filter; tambahan & consumable ikut filter yang sama.
 const itemFilter = ref('all')
@@ -1065,18 +1104,49 @@ const rabItemRows = computed(() => [
   ...rabJasa.value.map((line) => ({ line, kind: 'service' }))
 ].filter((r) => itemFilter.value === 'all' || r.kind === itemFilter.value))
 const itemFilters = computed(() => [
-  { id: 'all', label: 'Semua' },
+  { id: 'all', label: 'Semua', count: rabGoods.value.length + rabJasa.value.length + extraDraft.value.length },
   ...(product.value?.rab ? [
     { id: 'goods', label: 'Barang', count: rabGoods.value.length },
     { id: 'service', label: 'Jasa', count: rabJasa.value.length }
   ] : []),
   { id: 'extra', label: 'Tambahan', count: extraDraft.value.length },
-  { id: 'consumable', label: 'Consumable' }
+  { id: 'consumable', label: 'Perlengkapan' }
 ])
-const financePanel = ref(null)
-function scrollToFinance() {
-  financePanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+const today = todayStr()
+const steps = computed(() => projectSteps({ project: product.value, sale: projectSale.value, today }))
+const paidTotal = computed(() => Math.max(liveFinance.value.revenue - outstanding.value, 0))
+const headerMenu = computed(() => [
+  isAdmin.value && { label: 'Ubah info', icon: PencilSquareIcon, onClick: openInfo },
+  isAdmin.value && ['in_progress', 'done'].includes(projectPhase.value) && { label: 'Ubah tanggal', icon: CalendarDaysIcon, onClick: openDates },
+  product.value?.rab && { label: 'Buka RAB', icon: ClipboardDocumentListIcon, to: `/rab/${product.value.rab.id}` },
+  canRabPurchase.value && { label: 'Beli kebutuhan', icon: TruckIcon, onClick: openRabPurchase },
+  isAdmin.value && projectPhase.value === 'done' && { label: 'Buka lagi proyek', icon: ArrowUturnLeftIcon, disabled: !!actingStatus.value, onClick: reopenProject }
+])
+// Rincian dari pendapatan sampai laba, untuk tab Revenue & upah.
+const profitRows = computed(() => {
+  const f = liveFinance.value
+  return [
+    { label: 'Barang', note: `${CONSUMABLE_LOT_NAME} ${formatIDR(f.lotSale)} sudah termasuk`, value: f.goodsSale },
+    { label: 'Jasa', value: f.serviceSale },
+    f.discountAmount && { label: projectSale.value?.discountKind === 'percent' && projectSale.value?.discountPercent ? `Diskon ${projectSale.value.discountPercent}%` : 'Diskon', value: -f.discountAmount },
+    { label: 'Total pendapatan', value: f.revenue, strong: true },
+    { label: 'Modal barang', note: f.materialCost ? `termasuk perlengkapan terpakai ${formatIDR(f.materialCost)}` : '', value: -f.goodsCost },
+    { label: 'Upah teknisi', value: -f.wageTotal },
+    commissionTotal.value && { label: 'Komisi', value: -commissionTotal.value },
+    otherExpenseTotal.value && { label: 'Pengeluaran terkait', value: -otherExpenseTotal.value },
+    { label: 'Laba proyek', value: f.profit, strong: true, bad: f.profit < 0 }
+  ].filter(Boolean)
+})
+const rabRowActions = (line) => [
+  line.omitted
+    ? { label: 'Pulihkan item', icon: ArrowUturnLeftIcon, onClick: () => restoreRabLine(line) }
+    : { label: 'Batalkan item', icon: XMarkIcon, danger: true, onClick: () => omitRabLine(line) }
+]
+function openConsumables() {
+  itemFilter.value = 'consumable'
+  tab.value = 'items'
 }
+const serviceLeft = computed(() => liveFinance.value.netService - liveFinance.value.wageTotal)
 const qtyDelta = (line) => (Number(line.quantity) || 0) - (Number(line.originalQuantity) || 0)
 const tab = computed({
   get() {
@@ -1096,645 +1166,309 @@ watch(
   },
   { immediate: true }
 )
+
+// HP: tab yang aktif bisa berada di luar layar.
+const tabBar = ref(null)
+function showActiveTab() {
+  const bar = tabBar.value
+  const active = bar?.querySelector('.tab--active')
+  if (active) bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2
+}
+onMounted(showActiveTab)
+watch(tab, showActiveTab, { flush: 'post' })
 </script>
 
 <template>
-  <div class="space-y-4" v-if="product">
-    <!-- Header ringkas (semua tab) -->
-    <div class="space-y-2">
-      <NuxtLink to="/projects" class="text-sm text-ink-500 hover:text-accent-600">&larr; Proyek</NuxtLink>
-      <div class="flex flex-col lg:flex-row lg:items-start gap-3">
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <h1 class="page-title min-w-0 break-words">{{ product.name }}</h1>
-            <span class="badge shrink-0" :class="productStatusClass(product.status)">
-              {{ productStatusLabel[product.status] || product.status }}
-            </span>
-            <span v-if="product.jobType" class="badge shrink-0" :class="jobTypeClass(product.jobType)">{{ jobTypeLabel[product.jobType] }}</span>
-            <span v-if="product.rab" class="badge shrink-0" :class="rabStatusBadge[product.rab.status]">RAB · {{ rabStatusLabel[product.rab.status] }}</span>
-            <span v-else-if="product.erpProjectId" class="badge shrink-0 bg-ink-200 text-ink-600">Dari ERP</span>
-            <span v-else class="badge shrink-0 bg-ink-200 text-ink-600">Tanpa RAB</span>
-          </div>
-          <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-500">
-            <span v-if="clientName" class="inline-flex items-center gap-1.5"><UserIcon class="w-4 h-4 text-ink-400" />{{ clientName }}</span>
-            <span v-if="projectPhase === 'waiting' && (plannedStartDate || product.plannedStartDate)" class="inline-flex items-center gap-1.5">
-              <CalendarDaysIcon class="w-4 h-4 text-ink-400" />Rencana {{ formatDate(plannedStartDate || product.plannedStartDate) }}
-            </span>
-            <span v-else-if="product.startedAt" class="inline-flex items-center gap-1.5">
-              <CalendarDaysIcon class="w-4 h-4 text-ink-400" />Mulai {{ formatDate(product.startedAt) }}
-            </span>
-            <span v-if="product.completedAt">Selesai {{ formatDate(product.completedAt) }}</span>
-            <button
-              v-if="isAdmin && (projectPhase === 'in_progress' || projectPhase === 'done')"
-              type="button"
-              class="inline-flex items-center gap-1 text-accent-700 hover:underline"
-              @click="openDates"
-            >
-              <PencilSquareIcon class="w-3.5 h-3.5" />Ubah tanggal
-            </button>
-          </div>
-          <p v-if="product.description" class="mt-1 text-sm text-ink-600 break-words">{{ product.description }}</p>
+  <div v-if="product" class="space-y-3 md:space-y-4">
+    <!-- Kepala halaman (semua tab) -->
+    <div>
+      <NuxtLink to="/projects" class="link-action">‹ Proyek</NuxtLink>
+      <div class="mt-0.5 flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h1 class="page-title break-words">{{ product.name }}</h1>
         </div>
-        <div class="flex flex-wrap gap-2 shrink-0">
-          <NuxtLink v-if="product.rab" :to="`/rab/${product.rab.id}`" class="btn-secondary">Buka RAB</NuxtLink>
-          <button v-if="canRabPurchase" type="button" class="btn-secondary" @click="openRabPurchase">
-            <TruckIcon class="w-4 h-4" />Beli kebutuhan
-          </button>
-          <button v-if="isAdmin && projectPhase === 'done'" type="button" class="btn-secondary" :disabled="!!actingStatus" @click="reopenProject">
-            <ArrowUturnLeftIcon class="w-4 h-4" />{{ actingStatus === 'reopen' ? 'Membuka…' : 'Buka lagi' }}
-          </button>
+        <div class="flex shrink-0 items-center gap-2">
+          <NuxtLink v-if="product.rab" :to="`/rab/${product.rab.id}`" class="btn-secondary hidden lg:inline-flex"><ClipboardDocumentListIcon />Buka RAB</NuxtLink>
+          <button v-if="canRabPurchase" type="button" class="btn-secondary hidden lg:inline-flex" @click="openRabPurchase"><TruckIcon />Beli kebutuhan</button>
           <button v-if="projectPhase === 'in_progress'" type="button" class="btn-primary" :disabled="!!actingStatus" @click="completeProject">
-            <CheckCircleIcon class="w-4 h-4" />{{ actingStatus === 'complete' ? 'Menyimpan…' : 'Selesai' }}
+            <CheckIcon /><template v-if="actingStatus === 'complete'">Menyimpan…</template><template v-else><span class="hidden sm:inline">Tandai selesai</span><span class="sm:hidden">Selesai</span></template>
           </button>
+          <RowMenu :items="headerMenu" label="Aksi proyek" />
         </div>
       </div>
-
-      <div
-        v-if="projectPhase === 'waiting' || projectPhase === 'pending'"
-        class="rounded-panel border border-ink-200 bg-white px-3 py-3 sm:px-4 flex flex-col sm:flex-row sm:items-end gap-3"
-      >
-        <p v-if="projectPhase === 'pending'" class="text-sm text-violet-700 w-full sm:w-auto sm:self-center">
-          Diimpor dari ERP — periksa item & upah, lalu mulai manual.
-        </p>
-        <div class="date-field sm:max-w-xs flex-1">
-          <label class="label">Tanggal akan dimulai</label>
-          <DateInput v-model="plannedStartDate" />
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <button
-            type="button"
-            class="btn-secondary"
-            :disabled="!!actingStatus || plannedStartDate === (product.plannedStartDate || '')"
-            @click="saveSchedule"
-          >
-            <CheckIcon class="w-4 h-4" />{{ actingStatus === 'schedule' ? 'Menyimpan…' : 'Simpan tanggal' }}
-          </button>
-          <button type="button" class="btn-primary" :disabled="!!actingStatus" @click="startProject">
-            <PlayIcon class="w-4 h-4" />{{ actingStatus === 'start' ? 'Memulai…' : 'Mulai proyek' }}
-          </button>
-        </div>
+      <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-500">
+        <span v-if="clientName">{{ clientName }}</span>
+        <span class="badge" :class="productStatusClass(product.status)">{{ productStatusLabel[product.status] || product.status }}</span>
+        <span v-if="product.jobType" class="badge" :class="jobTypeClass(product.jobType)">{{ jobTypeLabel[product.jobType] }}</span>
+        <span v-if="product.rab" class="badge" :class="rabStatusBadge[product.rab.status]">RAB {{ rabStatusLabel[product.rab.status].toLowerCase() }}</span>
+        <span v-else class="badge bg-ink-200 text-ink-600">{{ product.erpProjectId ? 'Dari ERP' : 'Tanpa RAB' }}</span>
       </div>
     </div>
 
-    <div class="tab-bar">
-      <button
-        v-for="t in tabs"
-        :key="t.id"
-        type="button"
-        class="tab"
-        :class="tab === t.id ? 'tab--active' : ''"
-        @click="tab = t.id"
-      >
-        {{ t.label }}<span v-if="t.count" class="ml-1 text-xs text-ink-400">{{ t.count }}</span>
+    <ProjectProgressPanel
+      :steps="steps"
+      :revenue="liveFinance.revenue"
+      :paid="paidTotal"
+      :remaining="outstanding"
+      :profit="liveFinance.profit"
+      :margin="financeMargin"
+    />
+
+    <div v-if="projectPhase === 'waiting' || projectPhase === 'pending'" class="panel p-4 sm:px-6 flex flex-col gap-3 sm:flex-row sm:items-end">
+      <div class="date-field sm:max-w-[14rem]">
+        <label class="label">Rencana mulai</label>
+        <DateInput v-model="plannedStartDate" />
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn-secondary" :disabled="!!actingStatus || plannedStartDate === (product.plannedStartDate || '')" @click="saveSchedule">{{ actingStatus === 'schedule' ? 'Menyimpan…' : 'Simpan tanggal' }}</button>
+        <button type="button" class="btn-primary" :disabled="!!actingStatus" @click="startProject"><PlayIcon />{{ actingStatus === 'start' ? 'Memulai…' : 'Mulai proyek' }}</button>
+      </div>
+      <p v-if="projectPhase === 'pending'" class="text-sm text-ink-500 sm:ml-auto sm:self-center sm:max-w-xs">Masuk dari ERP. Periksa item dan upah dulu, lalu mulai.</p>
+    </div>
+
+    <div v-if="saleOutOfSync" class="rounded-card bg-amber-50 p-4 sm:px-6 flex flex-col gap-3 lg:flex-row lg:items-center" role="status">
+      <ExclamationTriangleIcon class="hidden lg:block w-5 h-5 shrink-0 text-amber-700" />
+      <p class="text-sm text-amber-900 flex-1">
+        {{ saleSync.invoiceNumber ? `Invoice ${saleSync.invoiceNumber}` : 'Invoice penjualan' }} tercatat {{ formatIDR(saleSync.recorded) }}, item sekarang {{ formatIDR(saleSync.current) }}.
+        Hitung ulang jika belum ditagih, atau pertahankan nilainya jika sudah dibayar.
+      </p>
+      <div v-if="isAdmin" class="flex flex-wrap gap-2 shrink-0">
+        <button type="button" class="btn-secondary" :disabled="recallingSale" @click="keepSaleInvoice">Tetap nilai invoice</button>
+        <button type="button" class="btn-secondary" :disabled="recallingSale" @click="recallSale"><ArrowPathIcon :class="recallingSale ? 'animate-spin' : ''" />{{ recallingSale ? 'Menyimpan…' : 'Hitung ulang' }}</button>
+      </div>
+    </div>
+
+    <div ref="tabBar" class="tab-bar" role="group" aria-label="Bagian proyek">
+      <button v-for="t in tabs" :key="t.id" type="button" class="tab" :class="tab === t.id ? 'tab--active' : ''" :aria-pressed="tab === t.id" @click="tab = t.id">
+        {{ t.label }}<span v-if="t.count" class="text-xs font-medium" :class="tab === t.id ? 'text-accent-500' : 'text-ink-500'">{{ t.count }}</span>
       </button>
     </div>
 
-    <div :class="showSidePanel ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_18rem] gap-4 items-start' : ''">
-    <div class="min-w-0 space-y-4">
-    <template v-if="tab === 'info'">
-      <div class="grid grid-cols-1 xl:grid-cols-12 gap-3 items-start">
-        <div class="panel xl:col-span-7 overflow-hidden">
-          <div class="panel-header">
-            <span class="panel-title">Lingkup pekerjaan</span>
-            <button v-if="product.rab || extraLines.length || canEditExtras" type="button" class="text-xs text-accent-600 hover:underline" @click="tab = 'items'">
-              Semua item
-            </button>
+    <!-- Ringkasan -->
+    <div v-if="tab === 'info'" class="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-4 items-start">
+      <section class="panel p-4 md:p-6 lg:col-span-2 min-w-0">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="panel-title">Lingkup pekerjaan</h2>
+          <button type="button" class="link-action" @click="tab = 'items'">{{ canEditExtras ? 'Ubah item' : 'Lihat item' }}</button>
+        </div>
+        <ul v-if="previewLines.length" class="mt-1 divide-y divide-ink-200">
+          <li v-for="line in previewLines" :key="line.id || `${line.source}-${line.lineType}-${line.name}`" class="flex items-center gap-3 py-2.5">
+            <span class="hidden sm:block w-16 shrink-0"><span class="badge" :class="rabLineTypeBadge(line.lineType)">{{ rabLineTypeLabel(line.lineType) }}</span></span>
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold break-words" :class="line.omitted ? 'line-through text-ink-400' : ''">{{ line.name }}</p>
+              <p class="text-xs text-ink-500">
+                {{ formatNumber(line.quantity) }}{{ line.unit ? ` ${line.unit}` : '' }} × {{ formatIDR(line.salePrice) }}<template v-if="line.source === 'extra'">, di luar RAB</template><span v-else-if="line.omitted" class="text-amber-700">, dibatalkan</span><span v-else-if="line.reduced" class="text-amber-700">, di RAB {{ formatNumber(line.originalQuantity) }}</span>
+              </p>
+            </div>
+            <span class="shrink-0 text-sm font-medium">{{ formatIDR(lineAmount(line)) }}</span>
+          </li>
+          <li v-if="extraLineCount" class="py-2.5"><button type="button" class="link-action" @click="tab = 'items'">{{ extraLineCount }} item lagi</button></li>
+          <li v-if="liveFinance.lotSale" class="flex items-center gap-3 py-2.5">
+            <span class="hidden sm:block w-16 shrink-0"><span class="badge bg-ink-100 text-ink-700">Lot</span></span>
+            <div class="min-w-0 flex-1"><p class="text-sm font-semibold">{{ CONSUMABLE_LOT_NAME }}</p><p class="text-xs text-ink-500">1 lot</p></div>
+            <span class="shrink-0 text-sm font-medium">{{ formatIDR(liveFinance.lotSale) }}</span>
+          </li>
+        </ul>
+        <p v-else class="py-8 text-center text-sm text-ink-500">Belum ada item. Tambah barang dan jasa di tab Item.</p>
+        <dl class="mt-2 rounded-panel bg-ink-50 px-4 py-3 space-y-1">
+          <div v-if="liveFinance.discountAmount" class="flex justify-between gap-3 text-sm text-ink-600"><dt>Diskon</dt><dd>- {{ formatIDR(liveFinance.discountAmount) }}</dd></div>
+          <div class="flex items-center justify-between gap-3"><dt class="text-sm text-ink-600">Total nilai proyek</dt><dd class="text-[1.0625rem] font-semibold">{{ formatIDR(liveFinance.revenue) }}</dd></div>
+        </dl>
+      </section>
+
+      <div class="space-y-3 md:space-y-4 min-w-0">
+        <section class="panel p-4 md:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="panel-title">Uang muka</h2>
+            <div v-if="isAdmin" class="flex gap-4">
+              <button v-if="dpList.length" type="button" class="link-action" @click="openDp()">Ubah</button>
+              <button type="button" class="link-action" @click="openDp(true)">Catat DP</button>
+            </div>
           </div>
-          <div v-if="product.rab || extraDraft.length" class="p-3 sm:p-4 space-y-3">
-            <p v-if="product.rab?.notes" class="text-sm text-ink-600">{{ product.rab.notes }}</p>
-            <div class="space-y-2">
-              <div
-                v-for="line in previewLines"
-                :key="line.id || `${line.source}-${line.lineType}-${line.name}`"
-                class="flex items-start justify-between gap-3 text-sm"
-              >
-                <div class="min-w-0">
-                  <span class="badge mr-1" :class="rabLineTypeBadge(line.lineType)">{{ rabLineTypeLabel(line.lineType) }}</span>
-                  <span v-if="line.source === 'extra'" class="badge mr-1 bg-amber-100 text-amber-800">Tambahan</span>
-                  <span v-else-if="line.omitted" class="badge mr-1 bg-ink-200 text-ink-500">Dibatalkan</span>
-                  <span v-else-if="line.reduced" class="badge mr-1 bg-amber-100 text-amber-800">Dikurangi</span>
-                  <span class="font-medium break-words" :class="line.omitted ? 'line-through text-ink-400' : ''">{{ line.name }}</span>
-                  <div class="text-xs text-ink-400 mt-0.5">
-                    {{ formatNumber(line.quantity) }}{{ line.unit ? ` ${line.unit}` : '' }}
-                    <span v-if="line.reduced && line.originalQuantity">
-                      · RAB {{ formatNumber(line.originalQuantity) }}
-                    </span>
-                  </div>
-                </div>
-                <span class="tabular-nums text-ink-700 shrink-0">{{ formatIDR(lineAmount(line)) }}</span>
+          <ul v-if="dpList.length" class="mt-3 space-y-2">
+            <li v-for="row in dpList" :key="row.id" class="flex items-center gap-3 rounded-panel bg-ink-50 p-3">
+              <DocumentTextIcon class="w-5 h-5 shrink-0 text-accent-500" />
+              <div class="min-w-0 flex-1">
+                <NuxtLink v-if="row.receipt" :to="`/receipts/${row.receipt.id}`" class="block truncate text-sm font-semibold hover:text-accent-600" :title="row.receipt.number">{{ row.receipt.number }}</NuxtLink>
+                <button v-else-if="isAdmin" type="button" class="link-action" :disabled="issuingDpId === row.id" @click="issueDpReceipt(row)">{{ issuingDpId === row.id ? 'Menerbitkan…' : 'Terbitkan kwitansi' }}</button>
+                <p v-else class="text-sm">Belum ada kwitansi</p>
+                <p class="text-xs text-ink-500">{{ shortDate(row.date, today) }}, {{ dpMethodLabel(row.method) }}<template v-if="row.notes">, {{ row.notes }}</template></p>
               </div>
-              <p v-if="!previewLines.length" class="text-sm text-ink-500">Belum ada item. Tambah di tab Item.</p>
-              <button
-                v-if="extraLineCount"
-                type="button"
-                class="text-xs text-accent-600 hover:underline"
-                @click="tab = 'items'"
-              >
-                +{{ extraLineCount }} item lagi
-              </button>
-            </div>
-          </div>
-          <div v-else class="p-6 text-sm text-ink-500 text-center">
-            Proyek ini belum terkait RAB. Tambah barang dan jasa di tab Item.
-          </div>
-        </div>
+              <span class="shrink-0 text-sm font-semibold">{{ formatIDR(row.amount) }}</span>
+            </li>
+          </ul>
+          <p v-else class="mt-2 text-sm text-ink-500">Belum ada DP dari pelanggan.</p>
+        </section>
 
-        <div class="panel xl:col-span-5">
-          <div class="panel-header"><span class="panel-title">Ubah info</span></div>
-          <form class="p-3 sm:p-4 space-y-3" @submit.prevent="saveInfo">
-            <div>
-              <label class="label">Nama</label>
-              <input v-model="info.name" class="input" required :disabled="!isAdmin" />
-            </div>
-            <div>
-              <label class="label">Pelanggan</label>
-              <input
-                v-model="info.customerName"
-                class="input"
-                :required="Boolean(product.rab)"
-                :disabled="!isAdmin"
-                placeholder="nama klien / toko"
-              />
-            </div>
-            <JobTypePicker v-model="info.jobType" :disabled="!isAdmin" />
-            <div>
-              <label class="label">Deskripsi</label>
-              <textarea v-model="info.description" class="input" rows="3" :disabled="!isAdmin" placeholder="Ringkas lokasi, paket, atau catatan lapangan" />
-            </div>
-            <button v-if="isAdmin" type="submit" class="btn-primary w-full" :disabled="savingInfo">
-              <CheckIcon class="w-4 h-4" />{{ savingInfo ? 'Menyimpan…' : 'Simpan' }}
-            </button>
-          </form>
-        </div>
-      </div>
+        <section class="panel p-4 md:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="panel-title">Teknisi dan upah</h2>
+            <button v-if="isAdmin" type="button" class="link-action" @click="openWages">Atur upah</button>
+          </div>
+          <ul v-if="wageList.length" class="mt-2 space-y-3">
+            <li v-for="w in wageList" :key="w.id" class="flex items-center gap-3">
+              <AppAvatar :name="w.name" />
+              <div class="min-w-0 flex-1"><p class="truncate text-sm font-semibold">{{ w.name }}</p><p class="text-xs text-ink-500">{{ w.status }}</p></div>
+              <span class="shrink-0 text-sm font-medium">{{ formatIDR(w.amount) }}</span>
+            </li>
+          </ul>
+          <p v-else class="mt-2 text-sm text-ink-500">Belum ada teknisi.</p>
+        </section>
 
-      <div class="panel overflow-hidden">
-        <div class="panel-header !flex-wrap gap-2">
-          <span class="panel-title">Uang muka (DP)</span>
-          <button v-if="isAdmin" type="button" class="btn-secondary shrink-0 ml-auto" @click="addDpRow">
-            <PlusIcon class="w-3.5 h-3.5" />Catat DP
-          </button>
-        </div>
-        <div class="p-3 sm:p-4 space-y-3">
-          <p class="text-xs text-ink-500">
-            Catat uang muka pelanggan di sini. Saat invoice penjualan dibuat, DP dipotong dari tagihan.
-            Kas DP sudah dihitung sebelum penjualan dicatat.
-          </p>
-          <div v-for="(row, i) in dpRows" :key="row.id || `new-${i}`" class="rounded-panel border border-ink-200 p-3 space-y-2">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <NuxtLink
-                v-if="row.receipt"
-                :to="`/receipts/${row.receipt.id}`"
-                class="inline-flex items-center gap-1 tabular-nums font-semibold text-accent-600 hover:underline"
-              >
-                <DocumentTextIcon class="w-3.5 h-3.5" />{{ row.receipt.number }}
-              </NuxtLink>
-              <span v-else-if="!row.id" class="text-ink-400">Kwitansi terbit setelah DP disimpan</span>
-              <button
-                v-else-if="isAdmin"
-                type="button"
-                class="btn-action"
-                :disabled="issuingDpId === row.id"
-                @click="issueDpReceipt(row)"
-              >
-                <DocumentTextIcon class="w-3.5 h-3.5" />{{ issuingDpId === row.id ? 'Menerbitkan…' : 'Terbitkan kwitansi' }}
-              </button>
-              <span v-else class="text-ink-400">Belum ada kwitansi</span>
-              <NuxtLink v-if="row.receipt" :to="`/receipts/${row.receipt.id}`" class="btn-action">Lihat kwitansi</NuxtLink>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div class="date-field">
-                <label class="label">Tanggal</label>
-                <DateInput v-model="row.date" :disabled="!isAdmin" required />
-              </div>
-              <div>
-                <label class="label">Jumlah</label>
-                <IdrInput v-model="row.amount" :disabled="!isAdmin" input-class="w-full" />
-              </div>
-              <div>
-                <label class="label">Metode</label>
-                <AppSelect v-model="row.method" :options="DP_METHODS.map((m) => ({ value: m.id, label: m.label }))" :disabled="!isAdmin" />
-              </div>
-            </div>
-            <div class="flex items-end gap-2">
-              <div class="flex-1 min-w-0">
-                <label class="label">Catatan</label>
-                <input v-model="row.notes" class="input" :disabled="!isAdmin" placeholder="opsional — mis. transfer BCA" />
-              </div>
-              <button
-                v-if="isAdmin"
-                type="button"
-                class="text-red-500 hover:text-red-700 text-lg leading-none px-1 mb-2 shrink-0"
-                @click="dpRows.splice(i, 1)"
-              >
-                &times;
-              </button>
-            </div>
+        <section class="panel p-4 md:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="panel-title">Catatan</h2>
+            <button v-if="isAdmin" type="button" class="link-action" @click="openInfo">Ubah</button>
           </div>
-          <p v-if="!dpRows.length" class="text-sm text-ink-500 text-center py-4">
-            Belum ada DP. Klik "Catat DP" jika pelanggan sudah transfer uang muka.
-          </p>
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div class="text-sm">
-              <span class="text-ink-500">Total DP</span>
-              <span class="tabular-nums font-semibold ml-2">{{ formatIDR(liveDpTotal) }}</span>
-              <span class="text-ink-400 mx-1">·</span>
-              <span class="text-ink-500">Sisa</span>
-              <span class="tabular-nums ml-2">{{ formatIDR(outstanding) }}</span>
-              <span v-if="salePaid" class="badge ml-1 bg-emerald-100 text-emerald-700">Lunas</span>
-            </div>
-            <div v-if="isAdmin" class="flex items-center gap-2">
-              <span v-if="dpMsg" class="text-sm text-green-600">{{ dpMsg }}</span>
-              <button type="button" class="btn-primary" :disabled="savingDp" @click="saveDownPayments">
-                <CheckIcon class="w-4 h-4" />{{ savingDp ? 'Menyimpan…' : 'Simpan DP' }}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </template>
-
-    <div v-else-if="tab === 'files'" class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-      <div class="lg:col-span-4">
-        <div class="panel overflow-hidden flex flex-col lg:sticky lg:top-3">
-          <div class="panel-header !flex-wrap gap-2 sticky top-0 z-10 bg-white">
-            <span class="panel-title">File</span>
-            <div class="flex items-center gap-1.5 ml-auto shrink-0">
-              <div class="inline-flex rounded-panel border border-ink-200 overflow-hidden">
-                <button
-                  type="button"
-                  class="p-1.5 transition-colors"
-                  :class="filesView === 'list' ? 'bg-ink-100 text-ink-800' : 'text-ink-400 hover:text-ink-700 hover:bg-ink-50'"
-                  title="List view"
-                  aria-label="List view"
-                  @click="filesView = 'list'"
-                >
-                  <ListBulletIcon class="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  class="p-1.5 transition-colors border-l border-ink-200"
-                  :class="filesView === 'grid' ? 'bg-ink-100 text-ink-800' : 'text-ink-400 hover:text-ink-700 hover:bg-ink-50'"
-                  title="Grid view"
-                  aria-label="Grid view"
-                  @click="filesView = 'grid'"
-                >
-                  <Squares2X2Icon class="w-4 h-4" />
-                </button>
-              </div>
-              <label v-if="isAdmin" class="btn-secondary cursor-pointer shrink-0">
-                <ArrowUpTrayIcon class="w-3.5 h-3.5" />{{ uploading ? `${uploadPercent}%` : 'Upload File' }}
-                <input
-                  ref="fileInput"
-                  type="file"
-                  accept=".stl,.obj,.3mf,.glb,.gltf,.png,.jpg,.jpeg,.webp,.gif,.pdf,.zip"
-                  multiple
-                  class="hidden"
-                  :disabled="uploading"
-                  @change="uploadFile"
-                />
-              </label>
-            </div>
-          </div>
-          <div v-if="uploading" class="px-3 sm:px-4 pt-3 space-y-1.5">
-            <div class="flex items-center justify-between gap-2 text-xs text-ink-500">
-              <span class="truncate min-w-0">{{ uploadProgress || 'Mengunggah...' }}</span>
-              <span class="tabular-nums shrink-0 tabular-nums">{{ uploadPercent }}%</span>
-            </div>
-            <div class="h-2 rounded-full bg-ink-100 overflow-hidden" role="progressbar" :aria-valuenow="uploadPercent" aria-valuemin="0" aria-valuemax="100">
-              <div
-                class="h-full bg-accent-500 rounded-full transition-[width] duration-150 ease-out"
-                :style="{ width: Math.max(uploadPercent, 2) + '%' }"
-              />
-            </div>
-          </div>
-          <p v-if="uploadError" class="px-3 sm:px-4 pt-3 text-sm text-red-600 whitespace-pre-line">{{ uploadError }}</p>
-
-          <div v-if="files?.length && filesView === 'list'" class="max-h-[18.75rem] overflow-y-auto overscroll-contain">
-            <ul class="divide-y divide-ink-100">
-              <li
-                v-for="f in files"
-                :key="f.id"
-                class="p-3 space-y-1 cursor-pointer"
-                :class="{ 'bg-accent-50': previewFile?.id === f.id }"
-                @click="previewFile = f"
-              >
-                <div class="font-mono text-sm break-all line-clamp-2">{{ f.filename }}</div>
-                <div class="text-xs text-ink-500">
-                  {{ formatSize(f.sizeBytes) }} - {{ formatDate(f.createdAt) }}
-                </div>
-                <div class="flex items-center gap-3 flex-wrap">
-                  <span
-                    class="inline-flex items-center gap-1 text-xs font-medium"
-                    :class="previewFile?.id === f.id ? 'text-accent-700' : 'text-accent-600'"
-                  >
-                    <EyeIcon class="w-3.5 h-3.5" />{{ previewFile?.id === f.id ? 'Ditampilkan' : 'Preview' }}
-                  </span>
-                  <a
-                    :href="`/api/files/${f.id}?download=1`"
-                    class="inline-flex items-center gap-1 text-xs font-medium text-teal-600 hover:text-teal-700"
-                    @click.stop
-                  >
-                    <ArrowDownTrayIcon class="w-3.5 h-3.5" />Unduh
-                  </a>
-                  <button
-                    v-if="isAdmin"
-                    type="button"
-                    class="inline-flex items-center gap-1 text-xs font-medium text-ink-600 hover:text-ink-800"
-                    @click.stop="openRename(f)"
-                  >
-                    <PencilSquareIcon class="w-3.5 h-3.5" />Rename
-                  </button>
-                  <button
-                    v-if="isAdmin"
-                    type="button"
-                    class="inline-flex items-center gap-1 text-xs font-medium text-red-500 hover:text-red-700"
-                    @click.stop="deleteFile(f)"
-                  >
-                    <TrashIcon class="w-3.5 h-3.5" />Hapus
-                  </button>
-                </div>
-              </li>
-            </ul>
-          </div>
-
-          <div v-else-if="files?.length && filesView === 'grid'" class="max-h-[18.75rem] overflow-y-auto overscroll-contain p-2">
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                v-for="f in files"
-                :key="f.id"
-                type="button"
-                class="text-left rounded-panel border p-2 space-y-1.5 transition-colors"
-                :class="previewFile?.id === f.id ? 'border-accent-400 bg-accent-50' : 'border-ink-200 hover:border-ink-300 bg-white'"
-                @click="previewFile = f"
-              >
-                <div
-                  class="aspect-square rounded border border-ink-100 bg-ink-50 flex items-center justify-center overflow-hidden"
-                  :class="previewFile?.id === f.id ? 'border-accent-200' : ''"
-                >
-                  <img
-                    v-if="isImage(f.filename)"
-                    :src="`/api/files/${f.id}`"
-                    alt=""
-                    class="w-full h-full object-cover"
-                  />
-                  <span v-else class="text-[10px] font-mono font-semibold uppercase tracking-wide text-ink-500">{{ fileExt(f.filename) }}</span>
-                </div>
-                <div class="font-mono text-[11px] leading-snug break-all line-clamp-2 min-h-[2rem]">{{ f.filename }}</div>
-                <div class="text-[10px] text-ink-400">{{ formatSize(f.sizeBytes) }}</div>
-                <div class="flex items-center gap-2 pt-0.5" @click.stop>
-                  <a
-                    :href="`/api/files/${f.id}?download=1`"
-                    class="text-teal-600 hover:text-teal-700"
-                    title="Unduh"
-                    aria-label="Unduh"
-                  >
-                    <ArrowDownTrayIcon class="w-3.5 h-3.5" />
-                  </a>
-                  <button
-                    v-if="isAdmin"
-                    type="button"
-                    class="text-ink-600 hover:text-ink-800"
-                    title="Rename"
-                    aria-label="Rename"
-                    @click="openRename(f)"
-                  >
-                    <PencilSquareIcon class="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    v-if="isAdmin"
-                    type="button"
-                    class="text-red-500 hover:text-red-700"
-                    title="Hapus"
-                    aria-label="Hapus"
-                    @click="deleteFile(f)"
-                  >
-                    <TrashIcon class="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          <p v-else class="p-4 text-sm text-ink-500">
-            Belum ada file. Gambar, PDF, ZIP, atau model 3D — bisa pilih banyak file, maks 100 MB per file.
-          </p>
-        </div>
-      </div>
-
-      <div class="panel lg:col-span-8 overflow-hidden">
-        <div class="panel-header">
-          <span class="panel-title truncate min-w-0">{{ previewFile ? previewFile.filename : 'Preview' }}</span>
-        </div>
-        <div class="h-[42vh] sm:h-[50vh] lg:h-[70vh] bg-ink-50">
-          <ClientOnly v-if="previewFile && isModel(previewFile.filename)">
-            <ModelViewer
-              :key="previewFile.id"
-              :src="`/api/files/${previewFile.id}`"
-              :filename="previewFile.filename"
-              class="h-full"
-            />
-          </ClientOnly>
-          <img
-            v-else-if="previewFile && isImage(previewFile.filename)"
-            :src="`/api/files/${previewFile.id}`"
-            alt=""
-            class="w-full h-full object-contain bg-ink-50"
-          />
-          <iframe
-            v-else-if="previewFile && isPdf(previewFile.filename)"
-            :src="`/api/files/${previewFile.id}`"
-            class="w-full h-full bg-white"
-            title="Preview PDF"
-          />
-          <div
-            v-else-if="previewFile"
-            class="w-full h-full flex flex-col items-center justify-center gap-3 text-sm text-ink-500 px-4 text-center"
-          >
-            <DocumentTextIcon class="w-10 h-10 text-ink-300" />
-            <p>Tidak ada preview untuk file ini.</p>
-            <a :href="`/api/files/${previewFile.id}?download=1`" class="btn-secondary">
-              <ArrowDownTrayIcon class="w-4 h-4" />Unduh
-            </a>
-          </div>
-          <div v-else class="w-full h-full flex items-center justify-center text-sm text-ink-500 px-4 text-center">
-            Pilih file di panel kiri untuk melihat preview.
-          </div>
-        </div>
+          <p v-if="product.description" class="mt-1 text-sm text-ink-600 whitespace-pre-line break-words">{{ product.description }}</p>
+          <p v-if="product.rab?.notes && !(product.description || '').includes(product.rab.notes)" class="mt-1 text-sm text-ink-600 break-words">Dari RAB: {{ product.rab.notes }}</p>
+          <p v-if="!product.description && !product.rab?.notes" class="mt-1 text-sm text-ink-500">Belum ada catatan lokasi atau lapangan.</p>
+        </section>
       </div>
     </div>
 
-    <div v-else-if="tab === 'items'" class="space-y-3">
-      <template v-if="product.rab">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-xs text-ink-500">
-            Qty aktual boleh lebih kecil dari RAB (atau 0 = batal). Penawaran RAB tidak berubah. Item tambahan lapangan ada di bagian Tambahan.
-          </p>
-          <div class="flex items-center gap-2 shrink-0">
-            <button
-              v-if="canEditExtras"
-              type="button"
-              class="btn-primary"
-              :disabled="savingExtras"
-              @click="saveExtras"
-            >
-              <CheckIcon class="w-4 h-4" />{{ savingExtras ? 'Menyimpan…' : 'Simpan' }}
-            </button>
+    <!-- File -->
+    <div v-else-if="tab === 'files'" class="space-y-3 md:space-y-4">
+      <div
+        v-if="isAdmin"
+        class="rounded-card border p-6 text-center transition-colors"
+        :class="dragging ? 'border-accent-500 bg-accent-50' : 'border-ink-200 bg-ink-50'"
+        @dragover.prevent="dragging = true"
+        @dragleave.prevent="dragging = false"
+        @drop.prevent="dropFiles"
+      >
+        <template v-if="uploading">
+          <p class="truncate text-sm font-medium">{{ uploadProgress || 'Mengunggah…' }}</p>
+          <div class="mx-auto mt-3 h-2 max-w-sm overflow-hidden rounded-full bg-ink-200" role="progressbar" :aria-valuenow="uploadPercent" aria-valuemin="0" aria-valuemax="100">
+            <div class="h-full rounded-full bg-accent-500 transition-[width] duration-150 ease-out" :style="{ width: Math.max(uploadPercent, 2) + '%' }" />
           </div>
+          <p class="mt-1.5 text-xs text-ink-500">{{ uploadPercent }}%</p>
+        </template>
+        <template v-else>
+          <label class="btn-secondary cursor-pointer focus-within:ring-2 focus-within:ring-accent-200">
+            <PlusIcon />Pilih file
+            <input ref="fileInput" type="file" accept=".stl,.obj,.3mf,.glb,.gltf,.png,.jpg,.jpeg,.webp,.gif,.pdf,.zip" multiple class="sr-only" @change="uploadFile" />
+          </label>
+          <p class="mt-2.5 text-xs text-ink-500"><span class="hidden md:inline">atau seret foto, PDF, ZIP, dan model 3D ke sini. </span><span class="md:hidden">Foto, PDF, ZIP, atau model 3D. </span>Maks 100 MB per file.</p>
+        </template>
+      </div>
+      <p v-if="uploadError" class="text-sm text-red-600 whitespace-pre-line">{{ uploadError }}</p>
+      <ul v-if="files?.length" class="grid grid-cols-2 lg:grid-cols-4 gap-2 md:gap-4">
+        <li v-for="f in files" :key="f.id" class="panel relative p-3 min-w-0">
+          <div class="grid h-28 sm:h-36 place-items-center overflow-hidden rounded-panel bg-ink-50">
+            <img v-if="isImage(f.filename)" :src="`/api/files/${f.id}`" alt="" loading="lazy" class="h-full w-full object-cover" />
+            <component :is="isModel(f.filename) ? CubeIcon : DocumentTextIcon" v-else class="w-8 h-8 text-ink-400" />
+          </div>
+          <div class="mt-2.5 flex items-start">
+            <div class="min-w-0 flex-1">
+              <button type="button" class="block max-w-full truncate text-left text-sm font-semibold after:absolute after:inset-0" :title="f.filename" @click="previewFile = f">{{ f.filename }}</button>
+              <p class="text-xs text-ink-500">{{ formatSize(f.sizeBytes) }}, {{ shortDate(f.createdAt, today) }}</p>
+            </div>
+            <RowMenu
+              class="relative -mr-1.5 -mt-1"
+              :label="`Aksi untuk ${f.filename}`"
+              :items="[
+                { label: 'Unduh', icon: ArrowDownTrayIcon, onClick: () => downloadFile(f) },
+                isAdmin && { label: 'Ubah nama', icon: PencilSquareIcon, onClick: () => openRename(f) },
+                isAdmin && { label: 'Hapus file', icon: TrashIcon, danger: true, onClick: () => deleteFile(f) }
+              ]"
+            />
+          </div>
+        </li>
+      </ul>
+      <p v-else class="panel px-4 py-10 text-center text-sm text-ink-500">Belum ada file.</p>
+    </div>
+
+    <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_20rem] gap-3 md:gap-4 items-start">
+      <!-- Item -->
+      <div v-if="tab === 'items'" class="min-w-0 space-y-3 md:space-y-4">
+        <div class="tab-bar" role="group" aria-label="Jenis item">
+          <button v-for="f in itemFilters" :key="f.id" type="button" class="tab" :class="itemFilter === f.id ? 'tab--active' : ''" :aria-pressed="itemFilter === f.id" @click="itemFilter = f.id">
+            {{ f.label }}<span v-if="f.count != null" class="text-xs font-medium" :class="itemFilter === f.id ? 'text-accent-500' : 'text-ink-500'">{{ f.count }}</span>
+          </button>
         </div>
 
-      </template>
-
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="f in itemFilters"
-          :key="f.id"
-          type="button"
-          class="px-3 py-1 rounded-full text-xs font-medium border"
-          :class="itemFilter === f.id ? 'bg-ink-900 text-white border-ink-900' : 'bg-white text-ink-600 border-ink-200 hover:border-ink-400'"
-          @click="itemFilter = f.id"
-        >
-          {{ f.label }}<span v-if="f.count != null" class="ml-1 opacity-70">{{ f.count }}</span>
-        </button>
-      </div>
-
-      <div v-if="product.rab && ['all', 'goods', 'service'].includes(itemFilter)" class="panel overflow-hidden">
-        <div class="panel-header"><span class="panel-title">Item dari RAB</span></div>
-        <!-- HP: kartu dengan tombol − / + -->
-        <ul class="md:hidden divide-y divide-ink-100">
-          <li v-for="{ line, kind } in rabItemRows" :key="`m-${kind}-${line.id || line.name}`" class="p-3 space-y-2" :class="line.omitted ? 'opacity-60' : ''">
-            <div class="flex items-start gap-2">
-              <span class="badge shrink-0" :class="kind === 'service' ? rabLineTypeBadge('service') : 'bg-ink-200 text-ink-600'">{{ kind === 'service' ? rabLineTypeLabel('service') : 'Barang' }}</span>
-              <div class="min-w-0 flex-1">
-                <div class="font-medium text-sm" :class="line.omitted ? 'line-through' : ''">{{ line.name }}</div>
-                <div class="text-xs text-ink-500">
-                  {{ formatIDR(line.salePrice) }} · RAB {{ formatNumber(line.originalQuantity) }}{{ line.unit ? ` ${line.unit}` : '' }}
+        <template v-if="product.rab && ['all', 'goods', 'service'].includes(itemFilter)">
+          <!-- HP -->
+          <ul class="md:hidden space-y-2">
+            <li v-for="{ line, kind } in rabItemRows" :key="`m-${kind}-${line.id || line.name}`" class="panel p-4">
+              <div class="flex items-start gap-2">
+                <div class="min-w-0 flex-1">
+                  <p class="text-sm font-semibold break-words" :class="line.omitted ? 'line-through text-ink-400' : ''">{{ line.name }}</p>
+                  <p class="text-xs text-ink-500">{{ formatIDR(line.salePrice) }}<template v-if="kind === 'goods'">, modal {{ formatIDR(line.costPrice) }}</template></p>
                 </div>
+                <RowMenu v-if="canEditExtras" class="-mr-2 -mt-1.5" :items="rabRowActions(line)" :label="`Aksi untuk ${line.name}`" />
               </div>
-              <div class="tabular-nums text-sm shrink-0">{{ formatIDR(lineAmount(line)) }}</div>
-            </div>
-            <div class="flex items-center gap-2">
-              <template v-if="canEditExtras">
-                <button type="button" class="btn-secondary !px-3" aria-label="Kurangi" :disabled="!line.quantity" @click="setRabQty(line, (Number(line.quantity) || 0) - 1)">−</button>
-                <input
-                  :value="line.quantity"
-                  type="number"
-                  min="0"
-                  :max="line.originalQuantity"
-                  class="input-num w-20"
-                  :class="qtyDelta(line) ? '!border-amber-400 !bg-amber-50' : ''"
-                  @input="setRabQty(line, $event.target.value)"
-                />
-                <button type="button" class="btn-secondary !px-3" aria-label="Tambah" :disabled="line.quantity >= line.originalQuantity" @click="setRabQty(line, (Number(line.quantity) || 0) + 1)">+</button>
-              </template>
-              <span v-else class="text-sm">{{ formatNumber(line.quantity) }}{{ line.unit ? ` ${line.unit}` : '' }}</span>
-              <span v-if="qtyDelta(line) && !line.omitted" class="text-xs text-amber-700">{{ formatNumber(qtyDelta(line)) }}{{ line.unit ? ` ${line.unit}` : '' }}</span>
-              <span class="flex-1" />
-              <template v-if="canEditExtras">
-                <button v-if="!line.omitted" type="button" class="btn-action-danger" @click="omitRabLine(line)">Batal</button>
-                <button v-else type="button" class="btn-action" @click="restoreRabLine(line)">Pulihkan</button>
-              </template>
-            </div>
-          </li>
-          <li v-if="!rabItemRows.length" class="p-6 text-center text-sm text-ink-500">Tidak ada item di RAB ini.</li>
-        </ul>
-        <div class="hidden md:block overflow-x-auto">
-          <table class="table-std">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th class="text-right">Qty RAB</th>
-                <th class="text-right">Qty aktual</th>
-                <th class="text-right">Modal</th>
-                <th class="text-right">Harga jual</th>
-                <th class="text-right">Jumlah</th>
-                <th v-if="canEditExtras"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="{ line, kind } in rabItemRows" :key="`${kind}-${line.id || line.name}`" :class="line.omitted ? 'opacity-60' : ''">
-                <td>
-                  <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="badge shrink-0" :class="kind === 'service' ? rabLineTypeBadge('service') : 'bg-ink-200 text-ink-600'">{{ kind === 'service' ? rabLineTypeLabel('service') : 'Barang' }}</span>
-                    <span class="font-medium" :class="line.omitted ? 'line-through' : ''">{{ line.name }}</span>
-                  </div>
-                  <div v-if="line.code" class="text-xs font-mono text-ink-400">{{ line.code }}</div>
-                </td>
-                <td class="num whitespace-nowrap text-ink-400">
-                  {{ formatNumber(line.originalQuantity) }}{{ line.unit ? ` ${line.unit}` : '' }}
-                </td>
-                <td class="num whitespace-nowrap">
-                  <input
-                    v-if="canEditExtras"
-                    :value="line.quantity"
-                    type="number"
-                    min="0"
-                    :max="line.originalQuantity"
-                    step="1"
-                    class="input-num w-20 ml-auto"
-                    :class="qtyDelta(line) ? '!border-amber-400 !bg-amber-50' : ''"
-                    @input="setRabQty(line, $event.target.value)"
-                  />
-                  <span v-else>{{ formatNumber(line.quantity) }}{{ line.unit ? ` ${line.unit}` : '' }}</span>
-                  <div v-if="qtyDelta(line) && !line.omitted" class="text-[11px] text-amber-700">{{ qtyDelta(line) > 0 ? '+' : '' }}{{ formatNumber(qtyDelta(line)) }}{{ line.unit ? ` ${line.unit}` : '' }}</div>
-                </td>
-                <td class="num">{{ kind === 'goods' ? formatIDR(line.costPrice) : '—' }}</td>
-                <td class="num">{{ formatIDR(line.salePrice) }}</td>
-                <td class="num">{{ formatIDR(lineAmount(line)) }}</td>
-                <td v-if="canEditExtras" class="text-right whitespace-nowrap">
-                  <button v-if="!line.omitted" type="button" class="btn-action-danger" @click="omitRabLine(line)">Batal</button>
-                  <button v-else type="button" class="btn-action" @click="restoreRabLine(line)">Pulihkan</button>
-                </td>
-              </tr>
-              <tr v-if="!rabItemRows.length">
-                <td :colspan="canEditExtras ? 7 : 6" class="text-center text-ink-500 py-6">Tidak ada item di RAB ini.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <div v-if="!product.rab" class="flex items-center justify-between gap-2">
-        <p class="text-xs text-ink-500">Proyek ini tidak punya RAB. Item di bawah ini hanya tambahan lapangan.</p>
-        <button
-          v-if="canRabPurchase"
-          type="button"
-          class="btn-secondary shrink-0"
-          @click="openRabPurchase"
-        >
-          <TruckIcon class="w-4 h-4" />Beli kebutuhan
-        </button>
-      </div>
-
-      <div v-show="itemFilter === 'all' || itemFilter === 'extra'" class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Tambahan di luar RAB</span>
-        </div>
-        <div class="p-4 space-y-3">
-          <p class="text-xs text-ink-500">
-            Barang katalog, stok Produk, atau jasa yang muncul di lapangan. Tidak mengubah penawaran RAB.
-          </p>
-          <RabLinesEditor
-            v-model="extraDraft"
-            :disabled="!canEditExtras"
-            :margin-percent="marginPercent"
-            :price-rounding="priceRounding"
-          />
-          <p v-if="extraError" class="text-sm text-red-600">{{ extraError }}</p>
-          <div v-if="canEditExtras" class="flex justify-end">
-            <button type="button" class="btn-primary" :disabled="savingExtras" @click="saveExtras">
-              <CheckIcon class="w-4 h-4" />{{ savingExtras ? 'Menyimpan…' : 'Simpan perubahan item' }}
-            </button>
+              <dl class="mt-2 space-y-2 text-sm">
+                <div class="flex justify-between gap-3"><dt class="text-xs leading-5 text-ink-500">RAB</dt><dd>{{ formatNumber(line.originalQuantity) }} {{ line.unit }}</dd></div>
+                <div class="flex items-center justify-between gap-3">
+                  <dt class="text-xs text-ink-500">Dipakai<span v-if="qtyDelta(line)" class="block text-amber-700">{{ line.omitted ? 'dibatalkan' : `kurang ${formatNumber(-qtyDelta(line))}` }}</span></dt>
+                  <dd>
+                    <label v-if="canEditExtras" class="unit-input w-36" :class="qtyDelta(line) ? '!border-amber-400 !bg-amber-50' : ''">
+                      <input :value="line.quantity" type="number" min="0" :max="line.originalQuantity" inputmode="numeric" :aria-label="`Dipakai ${line.name}`" @input="setRabQty(line, $event.target.value)" /><span>{{ line.unit }}</span>
+                    </label>
+                    <template v-else>{{ formatNumber(line.quantity) }} {{ line.unit }}</template>
+                  </dd>
+                </div>
+                <div class="flex justify-between gap-3"><dt class="text-xs leading-5 text-ink-500">Jumlah</dt><dd class="font-semibold">{{ formatIDR(lineAmount(line)) }}</dd></div>
+              </dl>
+            </li>
+          </ul>
+          <!-- Desktop -->
+          <div class="panel hidden md:block overflow-hidden">
+            <table class="table-std table-roomy">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th>RAB</th>
+                  <th>Dipakai</th>
+                  <th class="text-right">Jumlah</th>
+                  <th v-if="canEditExtras"><span class="sr-only">Aksi</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="{ line, kind } in rabItemRows" :key="`${kind}-${line.id || line.name}`">
+                  <td>
+                    <span class="font-semibold break-words" :class="line.omitted ? 'line-through text-ink-400' : ''">{{ line.name }}</span>
+                    <div class="text-xs text-ink-500">{{ formatIDR(line.salePrice) }}<template v-if="kind === 'goods'">, modal {{ formatIDR(line.costPrice) }}</template></div>
+                  </td>
+                  <td class="whitespace-nowrap">{{ formatNumber(line.originalQuantity) }} {{ line.unit }}</td>
+                  <td class="whitespace-nowrap">
+                    <label v-if="canEditExtras" class="unit-input w-28" :class="qtyDelta(line) ? '!border-amber-400 !bg-amber-50' : ''">
+                      <input :value="line.quantity" type="number" min="0" :max="line.originalQuantity" step="1" :aria-label="`Dipakai ${line.name}`" @input="setRabQty(line, $event.target.value)" /><span>{{ line.unit }}</span>
+                    </label>
+                    <template v-else>{{ formatNumber(line.quantity) }} {{ line.unit }}</template>
+                    <div v-if="qtyDelta(line)" class="mt-0.5 text-xs text-amber-700">{{ line.omitted ? 'dibatalkan' : `kurang ${formatNumber(-qtyDelta(line))}` }}</div>
+                  </td>
+                  <td class="num font-medium">{{ formatIDR(lineAmount(line)) }}</td>
+                  <td v-if="canEditExtras" class="!pl-0 w-10 text-right"><RowMenu :items="rabRowActions(line)" :label="`Aksi untuk ${line.name}`" /></td>
+                </tr>
+              </tbody>
+            </table>
+            <p v-if="!rabItemRows.length" class="px-4 py-8 text-center text-sm text-ink-500">Tidak ada item di RAB ini.</p>
           </div>
-          <p v-else-if="extrasLocked" class="text-xs text-ink-400">
-            Proyek selesai — tambahan tidak bisa diubah.
-            <button v-if="isAdmin" type="button" class="text-accent-700 hover:underline" @click="reopenProject">Buka lagi proyek</button>
-          </p>
-        </div>
-      </div>
+        </template>
 
-      <div v-show="itemFilter === 'all' || itemFilter === 'consumable'" class="panel overflow-hidden">
-        <div class="panel-header"><span class="panel-title">{{ CONSUMABLE_LOT_NAME }}</span></div>
-        <div class="p-3 sm:p-4">
+        <section v-show="itemFilter === 'all' || itemFilter === 'extra'" class="panel overflow-hidden">
+          <div class="px-4 pt-4 pb-3 md:px-6">
+            <h2 class="panel-title">{{ product.rab ? 'Tambahan di luar RAB' : 'Item proyek' }}</h2>
+            <p class="text-xs text-ink-500">{{ product.rab ? 'Barang atau jasa yang muncul di lapangan. Penawaran RAB tidak berubah.' : 'Proyek ini tidak punya RAB, jadi semua item dicatat di sini.' }}</p>
+          </div>
+          <RabLinesEditor v-model="extraDraft" :disabled="!canEditExtras" :margin-percent="marginPercent" :price-rounding="priceRounding" :show-totals="false" />
+          <p v-if="!extraDraft.length && !canEditExtras" class="px-4 pb-6 md:px-6 text-sm text-ink-500">Tidak ada tambahan.</p>
+          <p v-if="extrasLocked" class="px-4 pb-4 md:px-6 pt-2 text-xs text-ink-500">
+            Proyek selesai, item tidak bisa diubah.
+            <button v-if="isAdmin" type="button" class="link-action !text-xs" @click="reopenProject">Buka lagi proyek</button>
+          </p>
+        </section>
+
+        <div v-if="canEditExtras && itemFilter !== 'consumable'" class="lg:hidden">
+          <p v-if="extraError" class="mb-2 text-sm text-red-600">{{ extraError }}</p>
+          <button type="button" class="btn-primary w-full" :disabled="savingExtras" @click="saveExtras"><CheckIcon />{{ savingExtras ? 'Menyimpan…' : 'Simpan item' }}</button>
+        </div>
+
+        <section v-show="itemFilter === 'all' || itemFilter === 'consumable'" class="panel p-4 md:p-6">
+          <h2 class="panel-title mb-1">Perlengkapan terpakai</h2>
           <MaterialChecklist
             :project-id="id"
             :materials="materials"
@@ -1744,482 +1478,156 @@ watch(
             :can-edit="canEditExtras"
             @saved="onChecklistSaved"
           />
+        </section>
+      </div>
+
+      <!-- Invoice -->
+      <div v-else-if="tab === 'invoice'" class="min-w-0 space-y-3 md:space-y-4">
+        <div class="tab-bar max-sm:!w-full" role="group" aria-label="Tampilan invoice">
+          <button v-for="v in [{ id: 'ringkas', label: 'Ringkas' }, { id: 'resmi', label: 'Resmi' }]" :key="v.id" type="button" class="tab max-sm:flex-1 justify-center" :class="invoiceStyle === v.id ? 'tab--active' : ''" :aria-pressed="invoiceStyle === v.id" @click="invoiceStyle = v.id">{{ v.label }}</button>
+        </div>
+        <div class="overflow-x-auto rounded-card bg-white">
+          <InvoiceOfficialSheet v-if="invoiceStyle === 'resmi'" :invoice="invoicePreview" />
+          <InvoiceSheet v-else :invoice="invoicePreview" />
         </div>
       </div>
-    </div>
 
-    <div v-else-if="tab === 'invoice'" class="space-y-3">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <p class="text-xs text-ink-500">
-          Preview tagihan dari qty aktual. Item RAB terpisah dari tambahan atau penggantian di lapangan.
-          <span v-if="invoicePreview.preview"> Nomor invoice muncul setelah penjualan dicatat.</span>
-        </p>
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <div class="inline-flex rounded-panel overflow-hidden border border-ink-200 h-9">
-            <button
-              type="button"
-              class="px-3 text-sm"
-              :class="invoiceStyle === 'ringkas' ? 'bg-ink-900 text-white' : 'text-ink-600 hover:bg-ink-50'"
-              @click="invoiceStyle = 'ringkas'"
-            >
-              Ringkas
-            </button>
-            <button
-              type="button"
-              class="px-3 text-sm"
-              :class="invoiceStyle === 'resmi' ? 'bg-ink-900 text-white' : 'text-ink-600 hover:bg-ink-50'"
-              @click="invoiceStyle = 'resmi'"
-            >
-              Resmi
-            </button>
-          </div>
-          <NuxtLink
-            v-if="projectSale"
-            :to="`/sales/${projectSale.id}/invoice`"
-            class="btn-secondary"
-          >
-            Invoice penjualan
-          </NuxtLink>
-          <NuxtLink
-            v-if="product?.settlementReceipt"
-            :to="`/receipts/${product.settlementReceipt.id}`"
-            class="btn-secondary"
-          >
-            <DocumentTextIcon class="w-4 h-4" />Kwitansi pelunasan
-          </NuxtLink>
-          <NuxtLink
-            :to="`/projects/${id}/invoice${invoiceStyle === 'resmi' ? '?tampilan=resmi' : ''}`"
-            class="btn-primary"
-          >
-            <PrinterIcon class="w-4 h-4" />Cetak
-          </NuxtLink>
-        </div>
-      </div>
-      <div class="overflow-x-auto rounded-panel border border-ink-200 bg-ink-100">
-        <InvoiceOfficialSheet v-if="invoiceStyle === 'resmi'" :invoice="invoicePreview" />
-        <InvoiceSheet v-else :invoice="invoicePreview" />
-      </div>
-    </div>
+      <!-- Revenue & upah -->
+      <div v-else class="min-w-0 space-y-3 md:space-y-4">
+        <dl class="grid grid-cols-2 gap-2 sm:gap-0 sm:grid-cols-3 sm:rounded-card sm:bg-white sm:p-2">
+          <div class="rounded-card bg-white p-4"><dt class="text-xs sm:text-sm text-ink-500">Pendapatan barang</dt><dd class="mt-1 text-base sm:text-xl font-semibold tracking-[-0.015em]">{{ formatIDR(liveFinance.goodsSale) }}<span class="block text-xs font-normal tracking-normal text-ink-500">termasuk lot</span></dd></div>
+          <div class="rounded-card bg-white p-4"><dt class="text-xs sm:text-sm text-ink-500">Pendapatan jasa</dt><dd class="mt-1 text-base sm:text-xl font-semibold tracking-[-0.015em]">{{ formatIDR(liveFinance.serviceSale) }}<span class="block text-xs font-normal tracking-normal text-ink-500">jadi dasar upah</span></dd></div>
+          <div class="rounded-card bg-white p-4 max-sm:col-span-2"><dt class="text-xs sm:text-sm text-ink-500">Sisa jasa untuk usaha</dt><dd class="mt-1 text-base sm:text-xl font-semibold tracking-[-0.015em]" :class="serviceLeft < 0 ? 'text-red-600' : ''">{{ formatIDR(serviceLeft) }}<span class="block text-xs font-normal tracking-normal text-ink-500">setelah {{ liveFinance.materialCost ? 'perlengkapan dan ' : '' }}upah</span></dd></div>
+        </dl>
 
-    <div v-else-if="tab === 'revenue'" class="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
-      <div class="panel overflow-hidden">
-        <div class="panel-header"><span class="panel-title">Revenue proyek</span></div>
-        <div class="divide-y divide-ink-100">
-          <div class="px-3 py-2.5 flex items-start justify-between gap-3">
-            <div>
-              <div class="text-sm">Pendapatan barang</div>
-              <div class="text-xs text-ink-400">Harga jual item (RAB + tambahan + {{ CONSUMABLE_LOT_NAME }})</div>
-            </div>
-            <div class="num text-sm">{{ formatIDR(liveFinance.goodsSale) }}</div>
+        <section class="panel p-4 md:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="panel-title">Pembagian upah</h2>
+            <button v-if="isAdmin" type="button" class="link-action" @click="openWages">{{ wageList.length ? 'Atur upah' : 'Tambah teknisi' }}</button>
           </div>
-          <div class="px-3 py-2.5 flex items-start justify-between gap-3 bg-ink-50/60">
-            <div>
-              <div class="text-sm">{{ CONSUMABLE_LOT_NAME }}</div>
-              <div class="text-xs text-ink-400">1 Lot di invoice pelanggan</div>
+          <ul v-if="wageList.length" class="mt-1 divide-y divide-ink-200">
+            <li v-for="w in wageList" :key="w.id" class="flex items-center gap-3 py-3">
+              <AppAvatar :name="w.name" />
+              <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ w.name }}</span>
+              <div class="flex flex-col items-end gap-1 sm:flex-row-reverse sm:items-center sm:gap-4">
+                <span class="text-sm font-semibold sm:min-w-[6.5rem] text-right">{{ formatIDR(w.amount) }}</span>
+                <span class="badge" :class="w.badge">{{ w.status }}</span>
+              </div>
+              <NuxtLink v-if="w.payTo" :to="w.payTo" class="btn-secondary !h-9 !min-h-9">Bayar</NuxtLink>
+            </li>
+          </ul>
+          <p v-else class="mt-2 text-sm text-ink-500">Belum ada pembagian upah.</p>
+          <p v-if="liveFinance.wageTotal > liveFinance.netService" class="mt-2 text-xs text-amber-700">Upah lebih besar dari sisa jasa setelah perlengkapan ({{ formatIDR(liveFinance.netService) }}).</p>
+        </section>
+
+        <section class="panel p-4 md:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="panel-title">Pengeluaran terkait</h2>
+            <div v-if="isAdmin" class="flex gap-4">
+              <button type="button" class="link-action" @click="openCommission">Tambah komisi</button>
+              <NuxtLink :to="`/expenses?baru=1&proyek=${id}`" class="link-action">Catat</NuxtLink>
             </div>
-            <div class="num text-sm">{{ formatIDR(liveFinance.lotSale) }}</div>
           </div>
-          <div class="px-3 py-2.5 flex items-start justify-between gap-3">
-            <div>
-              <div class="text-sm">Pendapatan jasa</div>
-              <div class="text-xs text-ink-400">Harga jual pemasangan / jasa</div>
+          <ul v-if="projectExpenses.length" class="mt-1 divide-y divide-ink-200">
+            <li v-for="row in commissionRows" :key="row.id" class="flex items-center gap-3 py-2.5">
+              <div class="min-w-0 flex-1"><p class="truncate text-sm font-semibold">Komisi {{ commissionPayee(row) }}</p><p class="text-xs text-ink-500">{{ shortDate(row.date, today) }}, komisi</p></div>
+              <span class="shrink-0 text-sm font-medium">{{ formatIDR(row.allocatedAmount ?? row.amount) }}</span>
+              <RowMenu v-if="isAdmin" class="-mr-2 -my-1" :items="[{ label: 'Hapus komisi', icon: TrashIcon, danger: true, onClick: () => removeCommission(row) }]" />
+            </li>
+            <li v-for="row in otherExpenses" :key="row.id" class="flex items-center gap-3 py-2.5">
+              <div class="min-w-0 flex-1"><p class="truncate text-sm font-semibold">{{ row.description || row.categoryName || row.category }}</p><p class="text-xs text-ink-500">{{ shortDate(row.date, today) }}, {{ String(row.categoryName || row.category).toLowerCase() }}</p></div>
+              <span class="shrink-0 text-sm font-medium">{{ formatIDR(row.allocatedAmount ?? row.amount) }}</span>
+            </li>
+          </ul>
+          <p v-else class="mt-2 text-sm text-ink-500">Belum ada bensin, ongkir, atau biaya lain untuk proyek ini.</p>
+          <NuxtLink v-if="projectExpenses.length" :to="`/expenses?productId=${id}`" class="link-action mt-2 inline-block">Lihat di Pengeluaran</NuxtLink>
+        </section>
+
+        <section class="panel p-4 md:p-6">
+          <h2 class="panel-title">Rincian laba</h2>
+          <dl class="mt-1 divide-y divide-ink-200 text-sm">
+            <div v-for="r in profitRows" :key="r.label" class="flex justify-between gap-3 py-2.5" :class="r.strong ? 'font-semibold' : ''">
+              <dt class="min-w-0">{{ r.label }}<span v-if="r.note" class="block text-xs text-ink-500">{{ r.note }}</span></dt>
+              <dd class="shrink-0" :class="r.bad ? 'text-red-600' : ''">{{ r.value < 0 ? '- ' : '' }}{{ formatIDR(Math.abs(r.value)) }}</dd>
             </div>
-            <div class="num text-sm">{{ formatIDR(liveFinance.serviceSale) }}</div>
-          </div>
-          <div v-if="jasaLines.length" class="px-3 py-2 border-t border-ink-100 bg-ink-50/50">
-            <div class="text-xs font-medium text-ink-500 mb-1.5">Rincian jasa</div>
-            <ul class="space-y-1 text-xs text-ink-600">
-              <li v-for="line in jasaLines" :key="line.id || line.name" class="flex justify-between gap-3">
-                <span class="min-w-0 truncate">
-                  {{ line.name }}
-                  <span class="text-ink-400">· {{ formatNumber(line.quantity) }}{{ line.unit ? ` ${line.unit}` : '' }}</span>
-                </span>
-                <span class="num shrink-0">{{ formatIDR(lineAmount(line)) }}</span>
-              </li>
+          </dl>
+          <template v-if="jasaLines.length">
+            <h3 class="mt-3 text-xs font-semibold text-ink-500">Isi jasa</h3>
+            <ul class="mt-1 space-y-1 text-xs text-ink-600">
+              <li v-for="line in jasaLines" :key="line.id || line.name" class="flex justify-between gap-3"><span class="min-w-0 truncate">{{ line.name }}, {{ formatNumber(line.quantity) }} {{ line.unit }}</span><span class="shrink-0">{{ formatIDR(lineAmount(line)) }}</span></li>
             </ul>
-          </div>
-          <div
-            v-if="liveFinance.discountAmount"
-            class="px-3 py-2.5 flex items-center justify-between gap-3 font-medium"
-          >
-            <span>Total sebelum diskon</span>
-            <span class="num">{{ formatIDR(liveFinance.grossRevenue) }}</span>
-          </div>
-          <div v-if="liveFinance.discountAmount" class="px-3 py-2.5 flex items-start justify-between gap-3 bg-ink-50/60">
-            <div>
-              <div class="text-sm">Diskon</div>
-              <div class="text-xs text-ink-400">
-                Dari penjualan
-                <span v-if="projectSale?.discountKind === 'percent' && projectSale?.discountPercent">
-                  · {{ projectSale.discountPercent }}%
-                </span>
-              </div>
-            </div>
-            <div class="num text-sm">− {{ formatIDR(liveFinance.discountAmount) }}</div>
-          </div>
-          <div class="px-3 py-2.5 flex items-center justify-between gap-3 font-medium bg-ink-50">
-            <span>Total pendapatan</span>
-            <span class="num">{{ formatIDR(liveFinance.revenue) }}</span>
-          </div>
-          <div class="px-3 py-2.5 flex items-start justify-between gap-3">
-            <div>
-              <div class="text-sm">Modal barang</div>
-              <div class="text-xs text-ink-400">Harga pokok item katalog</div>
-            </div>
-            <div class="num text-sm">− {{ formatIDR(liveFinance.goodsCost) }}</div>
-          </div>
-          <div v-if="liveFinance.materialCost" class="px-3 py-2.5 flex items-start justify-between gap-3 bg-ink-50/60">
-            <div>
-              <div class="text-sm">Modal {{ CONSUMABLE_LOT_NAME }}</div>
-              <div class="text-xs text-ink-400">HPP lot. Juga mengurangi dasar upah teknisi</div>
-            </div>
-            <div class="num text-sm">− {{ formatIDR(liveFinance.materialCost) }}</div>
-          </div>
-          <div v-if="liveFinance.materialCost" class="px-3 py-2.5 flex items-center justify-between gap-3 font-medium">
-            <span>Sisa jasa untuk upah</span>
-            <span class="num">{{ formatIDR(liveFinance.netService) }}</span>
-          </div>
-          <div class="px-3 py-2.5 flex items-start justify-between gap-3">
-            <div>
-              <div class="text-sm">Upah teknisi</div>
-              <div class="text-xs text-ink-400">
-                Dari sisa jasa {{ formatIDR(liveFinance.netService) }}
-                <span v-if="liveFinance.serviceSale"> · belum dibagi {{ formatIDR(wageUnallocated) }}</span>
-              </div>
-            </div>
-            <div class="num text-sm">− {{ formatIDR(liveFinance.wageTotal) }}</div>
-          </div>
-          <div class="px-3 py-2.5 flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="text-sm">Komisi</div>
-              <div class="text-xs text-ink-400">
-                {{ commissionRows.length ? `${commissionRows.length} penerima · tercatat di Pengeluaran` : 'Fee perantara / marketing yang membawa proyek' }}
-              </div>
-              <button v-if="isAdmin" type="button" class="mt-1 inline-flex items-center gap-1 text-xs text-accent-700 hover:underline" @click="openCommission">
-                <PlusIcon class="w-3.5 h-3.5" />Tambah komisi
-              </button>
-            </div>
-            <div class="num text-sm">− {{ formatIDR(commissionTotal) }}</div>
-          </div>
-          <div v-if="commissionRows.length" class="px-3 py-2 border-t border-ink-100 bg-ink-50/50">
-            <ul class="space-y-1 text-xs text-ink-600">
-              <li v-for="row in commissionRows" :key="row.id" class="flex items-center justify-between gap-3">
-                <span class="min-w-0 truncate">
-                  {{ commissionPayee(row) }}
-                  <span class="text-ink-400">· {{ formatDate(row.date) }}</span>
-                </span>
-                <span class="flex items-center gap-2 shrink-0">
-                  <span class="num">{{ formatIDR(row.allocatedAmount ?? row.amount) }}</span>
-                  <button v-if="isAdmin" type="button" class="text-ink-400 hover:text-red-600" title="Hapus komisi" @click="removeCommission(row)">
-                    <TrashIcon class="w-3.5 h-3.5" />
-                  </button>
-                </span>
-              </li>
-            </ul>
-          </div>
-          <div class="px-3 py-2.5 flex items-start justify-between gap-3 bg-ink-50/60">
-            <div>
-              <div class="text-sm">Pengeluaran terkait</div>
-              <div class="text-xs text-ink-400">
-                {{
-                  otherExpenses.length
-                    ? `${otherExpenses.length} catatan di pengeluaran`
-                    : 'Bensin, ongkir, dan biaya lain yang diikat ke proyek ini'
-                }}
-              </div>
-            </div>
-            <div class="num text-sm">− {{ formatIDR(otherExpenseTotal) }}</div>
-          </div>
-          <div v-if="otherExpenses.length" class="px-3 py-2 border-t border-ink-100 bg-ink-50/50">
-            <ul class="space-y-1 text-xs text-ink-600">
-              <li v-for="row in otherExpenses" :key="row.id" class="flex justify-between gap-3">
-                <span class="min-w-0 truncate">
-                  {{ row.categoryName || row.category }}
-                  <span class="text-ink-400">· {{ row.description }}</span>
-                </span>
-                <span class="num shrink-0">{{ formatIDR(row.allocatedAmount ?? row.amount) }}</span>
-              </li>
-            </ul>
-            <NuxtLink :to="`/expenses?productId=${id}`" class="mt-2 inline-block text-xs text-accent-600 hover:underline">
-              Lihat di pengeluaran
-            </NuxtLink>
-          </div>
-          <div class="px-3 py-3 flex items-center justify-between gap-3 font-semibold bg-ink-50">
-            <span>Laba proyek</span>
-            <span class="num text-base" :class="liveFinance.profit >= 0 ? 'text-accent-600' : 'text-red-600'">
-              {{ formatIDR(liveFinance.profit) }}
-            </span>
-          </div>
-          <div class="px-3 py-2.5 flex items-start justify-between gap-3">
-            <div>
-              <div class="text-sm">Uang muka (DP)</div>
-              <div class="text-xs text-ink-400">Sudah diterima, dipotong di invoice</div>
-            </div>
-            <div class="num text-sm">{{ liveDpTotal ? `− ${formatIDR(liveDpTotal)}` : formatIDR(0) }}</div>
-          </div>
-          <div v-if="settlement" class="px-3 py-2.5 flex items-start justify-between gap-3">
-            <div>
-              <div class="text-sm">Pelunasan invoice</div>
-              <div class="text-xs text-ink-400">
-                {{ projectSale.invoiceNumber || 'Invoice' }}<template v-if="settlement.paidAt"> · dibayar {{ formatDate(settlement.paidAt) }}</template><template v-if="settlement.method"> · {{ settlement.method }}</template>
-              </div>
-            </div>
-            <div class="num text-sm">− {{ formatIDR(settlement.amount) }}</div>
-          </div>
-          <div class="px-3 py-2.5 flex items-center justify-between gap-3 font-medium">
-            <span>
-              Sisa tagihan
-              <span v-if="salePaid" class="badge ml-1 bg-emerald-100 text-emerald-700">Lunas</span>
-            </span>
-            <span class="num" :class="salePaid ? 'text-emerald-700' : ''">{{ formatIDR(outstanding) }}</span>
-          </div>
-        </div>
-        <p v-if="!product.rab && !extraLines.length" class="px-3 py-3 text-xs text-ink-400 border-t border-ink-100">
-          Belum ada RAB atau item tambahan. Pendapatan 0 sampai ada baris item.
-        </p>
-        <p
-          v-else-if="liveFinance.wageTotal > liveFinance.netService"
-          class="px-3 py-3 text-xs text-amber-700 border-t border-ink-100"
-        >
-          Upah teknisi lebih besar dari sisa jasa setelah perlengkapan.
-        </p>
-      </div>
+          </template>
+        </section>
 
-      <div class="panel overflow-hidden">
-        <div class="panel-header !flex-wrap gap-2">
-          <span class="panel-title">Upah teknisi</span>
-          <div v-if="isAdmin" class="flex flex-wrap items-center gap-2 ml-auto">
-            <button
-              v-if="liveFinance.serviceSale"
-              type="button"
-              class="btn-secondary shrink-0"
-              title="Bagi rata sisa jasa setelah perlengkapan"
-              @click="autoDivideWages"
-            >
-              Bagi otomatis
-            </button>
-            <button type="button" class="btn-secondary shrink-0" @click="addWageRow">
-              <PlusIcon class="w-3.5 h-3.5" />Teknisi
-            </button>
+        <section class="panel p-4 md:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="panel-title">Perlengkapan terpakai</h2>
+            <button v-if="canEditExtras" type="button" class="link-action" @click="openConsumables">Ubah jumlah</button>
           </div>
-        </div>
-        <div class="p-3 sm:p-4 space-y-3">
-          <p class="text-xs text-ink-500">
-            Pilih teknisi lalu klik <strong>Bagi otomatis</strong> untuk membagi rata sisa jasa
-            ({{ formatIDR(liveFinance.netService) }}). Perlengkapan terpakai dipotong dulu dari pendapatan jasa.
-            Simpan pembagian di sini; catat kas di Pengeluaran saat sudah dibayar.
-          </p>
-          <div v-for="(row, i) in wageRows" :key="i" class="flex items-start gap-2">
-            <div class="flex-1 min-w-0 space-y-2 sm:space-y-0 sm:grid sm:grid-cols-2 sm:gap-2">
-              <div>
-                <label class="label">Teknisi</label>
-                <div class="flex gap-2 min-w-0">
-                  <AppSelect
-                    class="flex-1"
-                    v-model="row.technicianId"
-                    :options="[
-                      ...(row.name && row.technicianId && !techniciansFor(i).some((t) => String(t.id) === String(row.technicianId)) ? [{ value: row.technicianId, label: row.name }] : []),
-                      ...techniciansFor(i).map((t) => ({ value: String(t.id), label: t.name }))
-                    ]"
-                    placeholder="Pilih teknisi..."
-                    search-placeholder="Cari teknisi…"
-                    :disabled="!isAdmin"
-                    @change="onWageTechnician(row)"
-                  />
-                  <button
-                    v-if="isAdmin"
-                    type="button"
-                    class="btn-secondary shrink-0"
-                    title="Kelola teknisi"
-                    @click="openTechnicians(i)"
-                  >
-                    <PlusIcon class="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-              <div>
-                <label class="label">Upah</label>
-                <IdrInput v-model="row.amount" :disabled="!isAdmin" input-class="w-full" />
-              </div>
-            </div>
-            <button
-              v-if="isAdmin"
-              type="button"
-              class="text-red-500 hover:text-red-700 text-lg leading-none px-1 mt-6 shrink-0"
-              @click="wageRows.splice(i, 1)"
-            >
-              &times;
-            </button>
-          </div>
-          <p v-if="!wageRows.length" class="text-sm text-ink-500 text-center py-4">
-            Belum ada pembagian upah. Klik "+ Teknisi".
-          </p>
-          <div v-if="isAdmin" class="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
-            <button type="button" class="btn-primary w-full sm:w-auto" :disabled="savingWages" @click="saveWages">
-              <CheckIcon class="w-4 h-4" />{{ savingWages ? 'Menyimpan…' : 'Simpan upah' }}
-            </button>
-            <span v-if="wageMsg" class="text-sm text-green-600">{{ wageMsg }}</span>
-          </div>
-        </div>
-      </div>
+          <ul v-if="materialUsages.length" class="mt-1 divide-y divide-ink-200 text-sm">
+            <li v-for="row in materialUsageSummary" :key="row.materialId" class="flex items-center justify-between gap-3 py-2.5">
+              <div class="min-w-0"><p class="font-semibold truncate">{{ row.name }}</p><p class="text-xs text-ink-500">{{ formatNumber(row.quantity) }} {{ row.unit }}</p></div>
+              <span class="shrink-0">{{ formatIDR(row.amount) }}</span>
+            </li>
+          </ul>
+          <p v-else class="mt-2 text-sm text-ink-500">Belum ada perlengkapan yang dicentang.</p>
+        </section>
 
-      <div class="panel overflow-hidden lg:col-span-2">
-        <div class="panel-header">
-          <span class="panel-title">{{ CONSUMABLE_LOT_NAME }}</span>
-          <button v-if="canEditExtras" type="button" class="text-xs text-accent-600 hover:underline ml-auto" @click="tab = 'items'">
-            Ubah qty
-          </button>
-        </div>
-        <div class="p-3 sm:p-4 space-y-3">
-          <p class="text-xs text-ink-500">
-            Qty dicatat di tab Item. Stok berkurang, modal masuk HPP lot, dan dasar upah teknisi berkurang.
-            Pelanggan hanya melihat {{ CONSUMABLE_LOT_NAME }} 1 Lot.
-          </p>
-          <div v-if="materialUsages.length" class="overflow-x-auto">
-            <table class="table-std text-sm">
-              <thead>
-                <tr>
-                  <th>Perlengkapan</th>
-                  <th class="text-right">Qty</th>
-                  <th class="text-right">Nilai</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in materialUsageSummary" :key="row.materialId">
-                  <td>{{ row.name }}</td>
-                  <td class="num">{{ formatNumber(row.quantity) }} {{ row.unit }}</td>
-                  <td class="num">{{ formatIDR(row.amount) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-else class="text-sm text-ink-500">Belum ada perlengkapan yang dicentang di proyek ini.</p>
-          <div class="rounded-panel border border-ink-200 bg-ink-50 px-3 py-2.5 text-sm flex items-center justify-between gap-3">
-            <span>{{ CONSUMABLE_LOT_NAME }} · 1 Lot</span>
-            <span class="num font-medium">{{ formatIDR(liveFinance.lotSale) }}</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="panel overflow-hidden lg:col-span-2">
-        <div class="panel-header"><span class="panel-title">Jejak stok produk</span></div>
-        <div class="p-3 sm:p-4">
+        <section class="panel p-4 md:p-6">
+          <h2 class="panel-title mb-1">Jejak stok</h2>
           <StockLotTrace :project-id="id" />
-        </div>
-      </div>
-    </div>
-
-    </div>
-
-    <!-- Panel kanan: keuangan & tagihan, menempel di semua tab kecuali File -->
-    <aside v-if="showSidePanel" ref="financePanel" class="space-y-3 lg:sticky lg:top-4">
-      <div class="panel overflow-hidden">
-        <div class="panel-header"><span class="panel-title">Keuangan proyek</span></div>
-        <dl class="p-4 space-y-2 text-sm">
-          <div class="flex justify-between gap-3">
-            <dt class="text-ink-500">Pendapatan</dt>
-            <dd class="tabular-nums font-semibold text-teal-700">{{ formatIDR(liveFinance.revenue) }}</dd>
-          </div>
-          <div v-if="liveFinance.discountAmount" class="flex justify-between gap-3 text-xs">
-            <dt class="text-ink-400">termasuk diskon</dt><dd class="tabular-nums text-ink-500">− {{ formatIDR(liveFinance.discountAmount) }}</dd>
-          </div>
-          <div class="flex justify-between gap-3">
-            <dt class="text-ink-500">Modal barang</dt><dd class="tabular-nums">{{ formatIDR(liveFinance.goodsCost) }}</dd>
-          </div>
-          <div class="flex justify-between gap-3">
-            <dt class="text-ink-500">Upah teknisi <span class="text-ink-400">({{ wageRows.length }})</span></dt><dd class="tabular-nums">{{ formatIDR(liveFinance.wageTotal) }}</dd>
-          </div>
-          <div v-if="commissionTotal" class="flex justify-between gap-3">
-            <dt class="text-ink-500">Komisi</dt><dd class="tabular-nums">{{ formatIDR(commissionTotal) }}</dd>
-          </div>
-          <div v-if="otherExpenseTotal" class="flex justify-between gap-3">
-            <dt class="text-ink-500">Pengeluaran</dt><dd class="tabular-nums">{{ formatIDR(otherExpenseTotal) }}</dd>
-          </div>
-          <div class="flex justify-between gap-3 pt-2 border-t border-ink-100">
-            <dt class="font-semibold">Laba</dt>
-            <dd class="tabular-nums font-semibold" :class="liveFinance.profit >= 0 ? 'text-green-700' : 'text-red-600'">{{ formatIDR(liveFinance.profit) }}</dd>
-          </div>
-          <div class="text-xs text-ink-400 text-right">{{ financeMargin == null ? 'belum ada omzet' : `margin ${financeMargin}%` }}</div>
-        </dl>
-        <button type="button" class="w-full px-4 py-2 text-xs text-accent-700 hover:bg-ink-50 border-t border-ink-100 text-left" @click="tab = 'revenue'">
-          Rincian revenue & upah →
-        </button>
+        </section>
       </div>
 
-      <div class="panel overflow-hidden">
-        <div class="panel-header"><span class="panel-title">Tagihan</span></div>
-        <dl class="p-4 space-y-2 text-sm">
-          <div class="flex justify-between gap-3">
-            <dt class="text-ink-500">Uang muka (DP)</dt><dd class="tabular-nums">{{ formatIDR(liveDpTotal) }}</dd>
-          </div>
-          <div class="flex justify-between gap-3">
-            <dt class="text-ink-500">Invoice</dt>
-            <dd class="text-right min-w-0">
-              <NuxtLink v-if="projectSale" :to="`/sales/${projectSale.id}/invoice`" class="tabular-nums text-xs text-accent-700 hover:underline">{{ projectSale.invoiceNumber || `Penjualan #${projectSale.id}` }}</NuxtLink>
-              <span v-else class="text-ink-400 text-xs">belum dicatat</span>
-              <span v-if="projectSale" class="badge ml-1" :class="projectSale.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">
-                {{ projectSale.paymentStatus === 'paid' ? 'Lunas' : 'Belum lunas' }}
-              </span>
-            </dd>
-          </div>
-          <div v-if="settlement" class="flex justify-between gap-3">
-            <dt class="text-ink-500 min-w-0">
-              Pelunasan
-              <span v-if="settlement.paidAt" class="block text-xs text-ink-400">{{ formatDate(settlement.paidAt) }}<template v-if="settlement.method"> · {{ settlement.method }}</template></span>
-            </dt>
-            <dd class="tabular-nums whitespace-nowrap">{{ formatIDR(settlement.amount) }}</dd>
-          </div>
-          <div class="flex justify-between gap-3 pt-2 border-t border-ink-100">
-            <dt class="font-semibold">Sisa tagihan</dt>
-            <dd class="tabular-nums font-semibold" :class="salePaid ? 'text-emerald-700' : 'text-amber-700'">
-              {{ formatIDR(outstanding) }}
-            </dd>
-          </div>
-        </dl>
-        <div v-if="saleOutOfSync" class="mx-3 mb-3 rounded-panel border border-amber-200 bg-amber-50 p-3 space-y-2">
-          <div class="flex items-start gap-2">
-            <ExclamationTriangleIcon class="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <p class="text-xs text-amber-950">
-              {{ saleSync.invoiceNumber ? `Invoice ${saleSync.invoiceNumber}` : 'Invoice penjualan' }} tercatat {{ formatIDR(saleSync.recorded) }},
-              item sekarang {{ formatIDR(saleSync.current) }}. Hitung ulang jika belum ditagih, atau kunci nilai jika sudah dibayar.
-            </p>
-          </div>
-          <div v-if="isAdmin" class="flex flex-wrap gap-2">
-            <button type="button" class="btn-secondary !py-1 !px-2 text-xs" :disabled="recallingSale" @click="keepSaleInvoice">Tetap nilai invoice</button>
-            <button type="button" class="btn-secondary !py-1 !px-2 text-xs" :disabled="recallingSale" @click="recallSale">
-              <ArrowPathIcon class="w-3.5 h-3.5" :class="recallingSale ? 'animate-spin' : ''" />{{ recallingSale ? 'Menyimpan…' : 'Hitung ulang' }}
-            </button>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 border-t border-ink-100 text-xs">
-          <button type="button" class="px-3 py-2 text-accent-700 hover:bg-ink-50 text-left" @click="tab = 'info'">Kelola DP →</button>
-          <button type="button" class="px-3 py-2 text-accent-700 hover:bg-ink-50 text-left border-l border-ink-100" @click="tab = 'invoice'">Invoice →</button>
-        </div>
-      </div>
-    </aside>
-    </div>
+      <!-- Kanan: keuangan & tagihan -->
+      <aside class="space-y-3 md:space-y-4 lg:sticky lg:top-4">
+        <p v-if="tab === 'invoice' && !projectSale" class="rounded-panel bg-accent-100 px-4 py-3 text-sm text-accent-700">Nomor invoice terbit setelah penjualan dicatat.</p>
 
-    <!-- HP: ringkasan laba & sisa tagihan menempel di bawah -->
-    <div v-if="showSidePanel" class="lg:hidden h-14" aria-hidden="true" />
-    <button
-      v-if="showSidePanel"
-      type="button"
-      class="lg:hidden fixed inset-x-0 bottom-nav-safe md:bottom-0 md:left-60 z-30 bg-ink-900 text-white px-4 py-2.5 flex items-center gap-4 text-left"
-      @click="scrollToFinance"
-    >
-      <span class="min-w-0">
-        <span class="block text-xs text-ink-300">Laba</span>
-        <span class="block tabular-nums font-semibold" :class="liveFinance.profit >= 0 ? 'text-emerald-300' : 'text-red-300'">{{ formatIDR(liveFinance.profit) }}</span>
-      </span>
-      <span class="min-w-0">
-        <span class="block text-xs text-ink-300">Sisa tagihan</span>
-        <span class="block tabular-nums font-semibold text-amber-300">{{ formatIDR(outstanding) }}</span>
-      </span>
-      <span class="ml-auto text-xs text-ink-300">Rincian ↓</span>
-    </button>
+        <section class="panel p-4 md:p-6" :class="tab === 'revenue' ? 'hidden lg:block' : ''">
+          <h2 class="panel-title">Keuangan proyek</h2>
+          <dl class="mt-2 space-y-2.5 text-sm">
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Pendapatan</dt><dd class="font-semibold">{{ formatIDR(liveFinance.revenue) }}</dd></div>
+            <div v-if="liveFinance.discountAmount" class="flex justify-between gap-3"><dt class="text-ink-500">Diskon</dt><dd>{{ formatIDR(liveFinance.discountAmount) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Modal barang</dt><dd class="font-semibold">{{ formatIDR(liveFinance.goodsCost) }}</dd></div>
+            <div v-if="liveFinance.wageTotal" class="flex justify-between gap-3"><dt class="text-ink-500">Upah teknisi</dt><dd class="font-semibold">{{ formatIDR(liveFinance.wageTotal) }}</dd></div>
+            <div v-if="commissionTotal" class="flex justify-between gap-3"><dt class="text-ink-500">Komisi</dt><dd class="font-semibold">{{ formatIDR(commissionTotal) }}</dd></div>
+            <div v-if="otherExpenseTotal" class="flex justify-between gap-3"><dt class="text-ink-500">Pengeluaran</dt><dd class="font-semibold">{{ formatIDR(otherExpenseTotal) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Laba<template v-if="financeMargin != null">, margin {{ financeMargin }}%</template></dt><dd class="font-semibold" :class="liveFinance.profit < 0 ? 'text-red-600' : 'text-green-600'">{{ formatIDR(liveFinance.profit) }}</dd></div>
+          </dl>
+        </section>
+
+        <section class="panel p-4 md:p-6">
+          <h2 class="panel-title">Tagihan</h2>
+          <dl class="mt-2 space-y-2.5 text-sm">
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">DP diterima</dt><dd class="font-semibold">{{ formatIDR(liveDpTotal) }}</dd></div>
+            <div v-if="projectSale" class="flex justify-between gap-3">
+              <dt class="text-ink-500">Invoice</dt>
+              <dd class="text-right min-w-0"><NuxtLink :to="`/sales/${projectSale.id}/invoice`" class="link-action">{{ projectSale.invoiceNumber || `Penjualan ${projectSale.id}` }}</NuxtLink> <span class="badge" :class="salePaid ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'">{{ salePaid ? 'Lunas' : 'Belum lunas' }}</span></dd>
+            </div>
+            <div v-if="settlement" class="flex justify-between gap-3">
+              <dt class="text-ink-500">Pelunasan<span v-if="settlement.paidAt" class="block text-xs">{{ shortDate(settlement.paidAt, today) }}<template v-if="settlement.method">, {{ settlement.method.toLowerCase() }}</template></span></dt>
+              <dd class="font-semibold">{{ formatIDR(settlement.amount) }}</dd>
+            </div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Sisa tagihan</dt><dd class="font-semibold">{{ formatIDR(outstanding) }}</dd></div>
+          </dl>
+        </section>
+
+        <div v-if="tab === 'items' && canEditExtras" class="hidden lg:block">
+          <p v-if="extraError" class="text-sm text-red-600">{{ extraError }}</p>
+          <button type="button" class="btn-primary w-full" :disabled="savingExtras" @click="saveExtras"><CheckIcon />{{ savingExtras ? 'Menyimpan…' : 'Simpan item' }}</button>
+        </div>
+        <div v-else-if="tab === 'invoice'" class="grid gap-2">
+          <NuxtLink v-if="!projectSale && isAdmin" :to="`/sales?baru=1&proyek=${id}`" class="btn-primary"><ShoppingCartIcon />Catat penjualan</NuxtLink>
+          <NuxtLink v-if="projectSale" :to="`/sales/${projectSale.id}/invoice`" class="btn-primary"><DocumentTextIcon />Buka invoice</NuxtLink>
+          <NuxtLink :to="`/projects/${id}/invoice${invoiceStyle === 'resmi' ? '?tampilan=resmi' : ''}`" class="btn-secondary"><PrinterIcon />Cetak</NuxtLink>
+          <NuxtLink v-if="product.settlementReceipt" :to="`/receipts/${product.settlementReceipt.id}`" class="btn-secondary"><DocumentTextIcon />Kwitansi pelunasan</NuxtLink>
+        </div>
+      </aside>
+    </div>
 
     <TechnicianManageModal
       v-if="showTechnicians"
+      nested
       @close="closeTechnicians"
       @created="onTechnicianCreated"
       @changed="refreshTechnicians"
@@ -2230,7 +1638,7 @@ watch(
       <form v-else class="space-y-4" @submit.prevent="submitRabPurchase">
         <div
           v-if="rabPurchaseDraft"
-          class="rounded-panel border border-sky-200 bg-sky-50 px-3 py-2.5 text-xs text-sky-900 space-y-1"
+          class="rounded-panel bg-sky-50 px-3 py-2.5 text-xs text-sky-900 space-y-1"
         >
           <div class="flex flex-wrap items-center gap-2">
             <span class="badge bg-white/80 text-sky-800 border border-sky-200">
@@ -2271,7 +1679,7 @@ watch(
                     <span class="sr-only">Pilih</span>
                     <input
                       type="checkbox"
-                      class="h-4 w-4 rounded border-ink-300 accent-teal-600"
+                      class="h-4 w-4 rounded border-ink-300 accent-accent-500"
                       :checked="rabPurchaseAllSelected"
                       :indeterminate="rabPurchaseSelectedCount > 0 && !rabPurchaseAllSelected"
                       @change="selectAllRabPurchaseLines($event.target.checked)"
@@ -2293,7 +1701,7 @@ watch(
                   <td class="py-3 w-10">
                     <input
                       type="checkbox"
-                      class="h-4 w-4 rounded border-ink-300 accent-teal-600 mt-1"
+                      class="h-4 w-4 rounded border-ink-300 accent-accent-500 mt-1"
                       :checked="Boolean(rabPurchaseSelected[rabLineKey(line, i)])"
                       :aria-label="`Pilih ${line.name}`"
                       @change="toggleRabPurchaseLine(line, i, $event.target.checked)"
@@ -2469,6 +1877,88 @@ watch(
       </div>
     </AppModal>
 
+    <AppModal v-if="showInfo" title="Ubah info proyek" @close="showInfo = false">
+      <form class="space-y-3" @submit.prevent="saveInfo">
+        <div><label class="label">Nama</label><input v-model="info.name" class="input" required /></div>
+        <div><label class="label">Pelanggan</label><input v-model="info.customerName" class="input" :required="Boolean(product.rab)" placeholder="nama klien / toko" /></div>
+        <JobTypePicker v-model="info.jobType" />
+        <div><label class="label">Catatan</label><textarea v-model="info.description" class="input" rows="4" placeholder="Lokasi, paket, atau catatan lapangan" /></div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="showInfo = false"><XMarkIcon />Batal</button>
+          <button type="submit" class="btn-primary" :disabled="savingInfo"><CheckIcon />{{ savingInfo ? 'Menyimpan…' : 'Simpan' }}</button>
+        </div>
+      </form>
+    </AppModal>
+
+    <AppModal v-if="showDp" title="Uang muka" @close="closeDp">
+      <form class="space-y-3" @submit.prevent="saveDownPayments">
+        <p class="text-xs text-ink-500">Kwitansi terbit setelah disimpan. DP dipotong dari tagihan saat invoice dibuat.</p>
+        <div v-for="(row, i) in dpRows" :key="row.id || `new-${i}`" class="rounded-panel bg-ink-50 p-3 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold">{{ row.receipt?.number || (row.id ? 'Tanpa kwitansi' : 'DP baru') }}</span>
+            <button type="button" class="btn-action-danger" @click="dpRows.splice(i, 1)"><TrashIcon />Hapus</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="date-field"><label class="label">Tanggal</label><DateInput v-model="row.date" required /></div>
+            <div><label class="label">Jumlah</label><IdrInput v-model="row.amount" /></div>
+            <div><label class="label">Metode</label><AppSelect v-model="row.method" :options="DP_METHODS.map((m) => ({ value: m.id, label: m.label }))" /></div>
+          </div>
+          <div><label class="label">Catatan</label><input v-model="row.notes" class="input" placeholder="opsional, mis. transfer BCA" /></div>
+        </div>
+        <button type="button" class="link-add" @click="addDpRow"><PlusIcon />Tambah DP lain</button>
+        <p class="text-sm text-ink-500">Total DP <span class="font-semibold text-ink-900">{{ formatIDR(liveDpTotal) }}</span>, sisa {{ formatIDR(outstanding) }}</p>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="closeDp"><XMarkIcon />Batal</button>
+          <button type="submit" class="btn-primary" :disabled="savingDp"><CheckIcon />{{ savingDp ? 'Menyimpan…' : 'Simpan DP' }}</button>
+        </div>
+      </form>
+    </AppModal>
+
+    <AppModal v-if="showWages" title="Atur upah teknisi" @close="closeWages">
+      <form class="space-y-3" @submit.prevent="saveWages">
+        <div class="flex items-center justify-between gap-3 rounded-panel bg-ink-50 p-3 text-sm">
+          <span class="text-ink-600">Sisa jasa {{ formatIDR(liveFinance.netService) }}<span class="block text-xs text-ink-500">belum dibagi {{ formatIDR(wageUnallocated) }}</span></span>
+          <button v-if="liveFinance.serviceSale" type="button" class="btn-secondary shrink-0" @click="autoDivideWages">Bagi rata</button>
+        </div>
+        <p v-if="wageMsg" class="text-sm text-green-600" role="status">{{ wageMsg }}</p>
+        <div v-for="(row, i) in wageRows" :key="i" class="grid grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] gap-2">
+          <AppSelect
+            v-model="row.technicianId"
+            aria-label="Teknisi"
+            :options="[
+              ...(row.name && row.technicianId && !techniciansFor(i).some((t) => String(t.id) === String(row.technicianId)) ? [{ value: row.technicianId, label: row.name }] : []),
+              ...techniciansFor(i).map((t) => ({ value: String(t.id), label: t.name }))
+            ]"
+            placeholder="Pilih teknisi"
+            search-placeholder="Cari teknisi…"
+            @change="onWageTechnician(row)"
+          />
+          <button type="button" class="btn-action-danger !h-10 !px-3 sm:order-last" aria-label="Hapus teknisi dari proyek" @click="wageRows.splice(i, 1)"><TrashIcon /></button>
+          <IdrInput v-model="row.amount" class="max-sm:col-span-2" />
+        </div>
+        <div class="flex flex-wrap gap-x-5">
+          <button type="button" class="link-add" @click="addWageRow"><PlusIcon />Tambah teknisi</button>
+          <button type="button" class="link-add !text-ink-500" @click="openTechnicians(wageRows.findIndex((r) => !r.technicianId))">Kelola daftar teknisi</button>
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="closeWages"><XMarkIcon />Batal</button>
+          <button type="submit" class="btn-primary" :disabled="savingWages"><CheckIcon />{{ savingWages ? 'Menyimpan…' : 'Simpan upah' }}</button>
+        </div>
+      </form>
+    </AppModal>
+
+    <AppModal v-if="previewFile" :title="previewFile.filename" size="xl" @close="previewFile = null">
+      <div class="h-[60vh] overflow-hidden rounded-panel bg-ink-50">
+        <ClientOnly v-if="isModel(previewFile.filename)">
+          <ModelViewer :key="previewFile.id" :src="`/api/files/${previewFile.id}`" :filename="previewFile.filename" class="h-full" />
+        </ClientOnly>
+        <img v-else-if="isImage(previewFile.filename)" :src="`/api/files/${previewFile.id}`" alt="" class="w-full h-full object-contain" />
+        <iframe v-else-if="isPdf(previewFile.filename)" :src="`/api/files/${previewFile.id}`" class="w-full h-full bg-white" title="Pratinjau PDF" />
+        <div v-else class="h-full grid place-items-center text-sm text-ink-500">File ini tidak punya pratinjau.</div>
+      </div>
+      <div class="mt-3 flex justify-end"><a :href="`/api/files/${previewFile.id}?download=1`" class="btn-secondary"><ArrowDownTrayIcon />Unduh</a></div>
+    </AppModal>
+
     <AppModal v-if="commissionForm" title="Tambah komisi" @close="commissionForm = null">
       <form class="space-y-3" @submit.prevent="saveCommission">
         <div>
@@ -2541,7 +2031,7 @@ watch(
       </form>
     </AppModal>
 
-    <AppModal v-if="renameTarget" title="Rename file" @close="closeRename">
+    <AppModal v-if="renameTarget" title="Ubah nama file" @close="closeRename">
       <form class="space-y-3" @submit.prevent="saveRename">
         <div>
           <label class="label">Nama</label>

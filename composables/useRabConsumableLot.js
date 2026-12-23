@@ -39,6 +39,7 @@ export function useRabConsumableLot(source) {
     customLotSale,
     lotSale,
     setLotKind,
+    syncFrom,
     presets: CONSUMABLE_LOT_SALE_PRESETS
   }
 }
