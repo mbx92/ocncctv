@@ -89,9 +89,13 @@ export function capitalPosition({ capitalRows, salesRows, expenseRows, machineRo
   const totalExpenses = totalCashOut(expenseRows)
   const equipmentAssets = equipmentAssetTotal(machineRows)
   // Termin Proyek Sistem & Langganan yang sudah dibayar.
+  const personalDraw = personalDrawWithdrawals(capitalRows)
   const serviceInflow = Math.max(Math.round(Number(serviceRevenue) || 0), 0)
   return {
     ...owner,
+    depositCount: capitalRows.filter((r) => r.type === 'deposit').length,
+    withdrawalCount: capitalRows.filter((r) => r.type === 'withdrawal').length,
+    personalDraw,
     salesRevenue,
     salesReceivable: receivable,
     serviceRevenue: serviceInflow,
@@ -100,6 +104,6 @@ export function capitalPosition({ capitalRows, salesRows, expenseRows, machineRo
     equipmentAssets,
     // Penarikan dari selisih pengeluaran pribadi sudah masuk pengeluaran,
     // jadi tidak dikurangi lagi dari estimasi kas.
-    estimatedCash: owner.netCapital + salesRevenue + serviceInflow - totalExpenses + personalDrawWithdrawals(capitalRows)
+    estimatedCash: owner.netCapital + salesRevenue + serviceInflow - totalExpenses + personalDraw
   }
 }

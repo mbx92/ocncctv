@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, lte } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
+import { isOperatingExpenseCategory } from '../../utils/expensePl.js'
 import { toDateStr } from '../../utils/dates.js'
 
 // Rekap pengeluaran per kategori + daftar entri pada rentang tanggal.
@@ -51,6 +52,8 @@ export default defineEventHandler(async (event) => {
     categories: [...perCategory.values()]
       .map((c) => ({
         ...c,
+        // Masuk biaya di laba rugi; sisanya hanya memotong kas.
+        operating: isOperatingExpenseCategory(c.category),
         percent: total ? Math.round((c.amount / total) * 100) : 0
       }))
       .sort((a, b) => b.amount - a.amount),

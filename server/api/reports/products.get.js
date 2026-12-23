@@ -12,6 +12,7 @@ export default defineEventHandler(async (event) => {
       productId: s.productId,
       customOrderId: s.customOrderId || null,
       productName: s.productName || (s.customOrderId ? 'RAB' : '(proyek terhapus)'),
+      customerName: s.customerName || null,
       hppPerUnit: s.hppPerUnit,
       units: 0,
       orders: 0,

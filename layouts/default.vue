@@ -34,7 +34,7 @@ async function logout() {
 <template>
   <div class="app-shell min-h-screen md:flex max-w-full">
     <header
-      class="app-topbar md:hidden sticky top-0 z-40 flex items-center gap-2 px-4 pt-safe min-h-topbar-safe"
+      class="app-topbar print:hidden md:hidden sticky top-0 z-40 flex items-center gap-2 px-4 pt-safe min-h-topbar-safe"
       :class="darkTop ? 'app-topbar--dark bg-ink-900 text-white' : 'bg-ink-100/95 text-ink-900 backdrop-blur-md'"
     >
       <NuxtLink to="/" class="flex items-center gap-2 font-semibold" aria-label="OCN, ke beranda">
@@ -47,7 +47,7 @@ async function logout() {
       <span v-else-if="authUser" class="ml-auto text-sm text-ink-500 truncate max-w-[10rem]">{{ authUser.username }}</span>
     </header>
 
-    <aside class="app-sidebar hidden md:flex w-60 h-screen sticky top-0 shrink-0 flex-col pt-safe pb-safe">
+    <aside class="app-sidebar hidden print:!hidden md:flex w-60 h-screen sticky top-0 shrink-0 flex-col pt-safe pb-safe">
       <NuxtLink to="/" class="app-brand px-5 pt-6 pb-2 flex items-center gap-2.5 font-semibold text-ink-900">
         <OcnMark class="w-8 h-8" />OCN
       </NuxtLink>

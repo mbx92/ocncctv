@@ -1,4 +1,5 @@
 import { daysBetween, ymd } from './dateText.js'
+import { addDays } from './subscriptions.js'
 
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
@@ -41,4 +42,35 @@ export function periodTitle(period, today) {
 /** Keterangan kecil di bawah angka: "bulan ini", "tahun ini". */
 export function periodNote(period) {
   return { month: 'bulan ini', last: 'bulan lalu', year: 'tahun ini', 30: '30 hari terakhir', range: 'tanggal pilihan' }[period] || 'semua tanggal'
+}
+
+/** Batas tanggal untuk laporan: 'month', '30', 'year'. */
+export function reportRange(period, today) {
+  if (period === '30') return { dateFrom: addDays(today, -29), dateTo: today }
+  if (period === 'year') return { dateFrom: `${today.slice(0, 4)}-01-01`, dateTo: today }
+  return { dateFrom: `${today.slice(0, 7)}-01`, dateTo: today }
+}
+
+/** "1 sampai 23 Desember 2026"; bulan dan tahun ditulis sekali bila sama. */
+export function rangeText(from, to) {
+  const part = (value) => {
+    const s = ymd(value)
+    if (!s) return null
+    const [y, m, d] = s.split('-').map(Number)
+    return { y, m, d, text: `${d} ${MONTHS[m - 1]} ${y}` }
+  }
+  const a = part(from)
+  const b = part(to)
+  if (!a && !b) return 'Semua tanggal'
+  if (!a) return `Sampai ${b.text}`
+  if (!b) return `Sejak ${a.text}`
+  if (ymd(from) === ymd(to)) return b.text
+  if (a.y !== b.y) return `${a.text} sampai ${b.text}`
+  return a.m === b.m ? `${a.d} sampai ${b.text}` : `${a.d} ${MONTHS[a.m - 1]} sampai ${b.text}`
+}
+
+/** "2026-12" jadi "Desember 2026". */
+export function monthName(key) {
+  const [y, m] = String(key).split('-')
+  return `${MONTHS[Number(m) - 1]} ${y}`
 }

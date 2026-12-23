@@ -50,9 +50,7 @@ const grandTotal = computed(() => filtered.value.reduce((a, e) => a + e.amount, 
 const byCategory = computed(() => {
   const map = new Map()
   for (const e of filtered.value) map.set(e.categoryLabel, (map.get(e.categoryLabel) || 0) + e.amount)
-  const list = [...map].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount)
-  const max = Math.max(...list.map((c) => c.amount), 1)
-  return list.map((c) => ({ ...c, width: Math.max((c.amount / max) * 100, 2) }))
+  return [...map].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount)
 })
 const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(filtered, 10)
 watch([search, category, productId, period, dateFrom, dateTo], reset)
@@ -496,12 +494,7 @@ useOpenFromQuery(({ projectId, technicianId }) => {
         <section class="panel p-5" aria-label="Total pengeluaran">
           <p class="text-2xl font-semibold tracking-[-0.02em]">{{ formatIDR(grandTotal) }}</p>
           <p class="text-xs text-ink-500">{{ totalNote }}</p>
-          <ul v-if="byCategory.length" class="mt-4 space-y-3.5">
-            <li v-for="c in byCategory" :key="c.name">
-              <div class="flex items-baseline justify-between gap-3 text-sm"><span class="min-w-0 break-words">{{ c.name }}</span><span class="shrink-0 font-medium">{{ formatIDR(c.amount) }}</span></div>
-              <div class="mt-1.5 h-2 rounded-full bg-accent-500" :style="{ width: `${c.width}%` }"></div>
-            </li>
-          </ul>
+          <CategoryBars v-if="byCategory.length" :items="byCategory" class="mt-4" />
         </section>
 
         <section class="panel p-5">

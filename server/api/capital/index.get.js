@@ -1,7 +1,8 @@
-import { and, gte, lte, eq, desc } from 'drizzle-orm'
+import { eq, desc } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { capitalPosition } from '../../utils/capitalPosition.js'
 import { loadUnsoldProjectDownPayments } from '../../utils/projectRevenue.js'
+import { toDateStr } from '../../utils/dates.js'
 import { loadServiceRevenueSummary } from '../../utils/serviceRevenue.js'
 
 // Modal kas = setoran − penarikan.
@@ -12,16 +13,10 @@ export default defineEventHandler(async (event) => {
   const q = getQuery(event)
   const db = useDb()
 
-  const conds = []
-  if (q.type) conds.push(eq(schema.capitalTransactions.type, q.type))
-  if (q.dateFrom) conds.push(gte(schema.capitalTransactions.date, q.dateFrom))
-  if (q.dateTo) conds.push(lte(schema.capitalTransactions.date, q.dateTo))
-
-  const [transactions, salesRows, expenseRows, machineRows, unsoldDownPayments] = await Promise.all([
+  const [capitalRows, salesRows, expenseRows, machineRows, unsoldDownPayments] = await Promise.all([
     db
       .select()
       .from(schema.capitalTransactions)
-      .where(conds.length ? and(...conds) : undefined)
       .orderBy(desc(schema.capitalTransactions.date), desc(schema.capitalTransactions.id)),
     db
       .select({
@@ -52,12 +47,20 @@ export default defineEventHandler(async (event) => {
   ])
 
   const summary = capitalPosition({
-    capitalRows: transactions,
+    capitalRows,
     salesRows,
     expenseRows,
     machineRows,
     unsoldDownPayments,
     serviceRevenue: (await loadServiceRevenueSummary(db)).total
+  })
+
+  // Filter hanya untuk daftar mutasi. Posisi modal selalu dihitung dari semua mutasi.
+  const from = toDateStr(q.dateFrom)
+  const to = toDateStr(q.dateTo)
+  const transactions = capitalRows.filter((r) => {
+    const date = toDateStr(r.date)
+    return (!q.type || r.type === q.type) && (!from || date >= from) && (!to || date <= to)
   })
 
   return {
