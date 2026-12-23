@@ -21,14 +21,13 @@ async function save() {
 </script>
 
 <template>
-  <AppModal title="Hubungkan langganan" @close="$emit('close')">
+  <AppModal title="Hubungkan langganan" :subtitle="`${app.name} akan ikut aturan blokir langganan ini kalau tagihannya telat.`" @close="$emit('close')">
     <form class="space-y-4" @submit.prevent="save">
-      <p class="text-sm text-ink-600">Aplikasi <b class="text-ink-900">{{ app.name }}</b> akan ikut aturan blokir langganan ini bila tagihannya telat.</p>
       <div v-if="pending || options.length">
         <label class="label">Langganan</label>
         <AppSelect v-model="picked" :options="options" placeholder="Pilih klien…" aria-label="Langganan" searchable />
       </div>
-      <p v-else class="text-sm text-ink-600">Belum ada langganan. <NuxtLink to="/subscriptions" class="font-semibold text-accent-700 hover:underline">Buat dulu di menu Langganan</NuxtLink>.</p>
+      <p v-else class="text-sm text-ink-600">Belum ada langganan. <NuxtLink to="/subscriptions" class="link-action">Buat dulu di menu Langganan</NuxtLink>.</p>
       <div class="flex justify-end gap-2">
         <button type="button" class="btn-secondary" @click="$emit('close')">Batal</button>
         <button class="btn-primary" :disabled="!picked || saving">{{ saving ? 'Menghubungkan…' : 'Hubungkan' }}</button>

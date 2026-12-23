@@ -15,6 +15,8 @@ export default defineEventHandler(async () => {
     return {
       ...row,
       lineCount: lines.length,
+      hasGoods: lines.some((l) => l.lineType !== 'service'),
+      hasServices: lines.some((l) => l.lineType === 'service'),
       totalSale: withTotals.totalSale,
       totalCost: withTotals.totalCost,
       margin: withTotals.margin

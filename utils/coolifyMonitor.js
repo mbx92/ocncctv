@@ -66,6 +66,23 @@ export function sortDatabases(rows) {
 // Berjalan, tidak terhubung ke langganan, dan bukan milik sendiri.
 export const isUnbilled = (a) => ['running', 'check'].includes(a.state.key) && !a.subscription && !a.own
 
+// Warna titik di topologi. "off" = aplikasi sendiri yang sengaja mati.
+export function appTone(a) {
+  if (a.state.key === 'running') return 'ok'
+  if (a.state.key === 'check') return 'warn'
+  if (a.state.key === 'suspended') return 'bad'
+  if (a.state.key === 'down') return a.own ? 'off' : 'bad'
+  return 'off'
+}
+
+// Tingkat dan jumlah masalah satu server: server putus atau aplikasi mati = merah.
+export function serverTone(server, apps) {
+  const count = apps.filter((a) => ['warn', 'bad'].includes(appTone(a))).length
+  if (server.reachable === false) return { tone: 'bad', count: Math.max(count, 1) }
+  if (!count) return { tone: server.reachable === null ? 'off' : 'ok', count: 0 }
+  return { tone: apps.some((a) => a.state.key === 'down' && !a.own) ? 'bad' : 'warn', count }
+}
+
 export const DISK_WARN_PERCENT = 80
 
 const listNames = (rows) => (rows.length > 2 ? `${rows.slice(0, 2).map((r) => r.name).join(', ')}, dan ${rows.length - 2} lainnya` : rows.map((r) => r.name).join(' dan '))

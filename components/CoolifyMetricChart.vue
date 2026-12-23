@@ -45,16 +45,16 @@ const tip = computed(() => {
 <template>
   <section>
     <div class="flex items-center justify-between gap-3 mb-2">
-      <h3 class="flex items-center gap-2 text-xs font-medium text-ink-600">
+      <h3 class="flex items-center gap-2 font-semibold">
         {{ title }}
-        <span v-if="current !== null" class="text-lg font-bold tabular-nums normal-case" :class="warn ? 'text-amber-800' : 'text-ink-900'">{{ Math.round(current) }}%</span>
-        <span v-if="warn" class="badge bg-amber-100 text-amber-700 normal-case tracking-normal">Hampir penuh</span>
+        <span v-if="current !== null" class="text-xl font-semibold tracking-[-0.015em]" :class="warn ? 'text-amber-700' : 'text-ink-900'">{{ Math.round(current) }}%</span>
+        <span v-if="warn" class="badge bg-amber-100 text-amber-700">Hampir penuh</span>
       </h3>
       <span class="text-xs text-ink-500 text-right">{{ summary }}</span>
     </div>
-    <p v-if="!range" class="rounded-md bg-ink-50 px-3 py-6 text-center text-sm text-ink-500">Riwayat belum terkumpul.</p>
+    <p v-if="!range" class="rounded-panel bg-ink-50 px-3 py-6 text-center text-sm text-ink-500">Riwayat belum terkumpul.</p>
     <div v-else class="flex gap-2">
-      <div class="w-8 shrink-0 relative text-[11px] text-ink-500 tabular-nums" aria-hidden="true">
+      <div class="w-8 shrink-0 relative text-xs text-ink-500" aria-hidden="true">
         <span v-for="g in [100, 50, 0]" :key="g" class="absolute -translate-y-1/2" :style="{ top: `${(y(g) / H) * 104}px` }">{{ g }}%</span>
       </div>
       <div class="flex-1 min-w-0">
@@ -65,14 +65,14 @@ const tip = computed(() => {
             <path :d="line" fill="none" class="stroke-accent-600" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
             <line v-if="limit !== null" x1="0" :x2="W" :y1="y(limit)" :y2="y(limit)" class="stroke-amber-700" stroke-dasharray="4 4" vector-effect="non-scaling-stroke" />
           </svg>
-          <span v-if="limit !== null" class="absolute left-1 text-[11px] text-amber-800 pointer-events-none" :style="{ top: `${(y(limit) / H) * 100 + 2}%` }">Batas peringatan {{ limit }}%</span>
           <template v-if="tip">
             <span class="absolute inset-y-0 w-px bg-ink-400 pointer-events-none" :style="{ left: tip.left }"></span>
             <span class="absolute w-2.5 h-2.5 -ml-[5px] -mt-[5px] rounded-full bg-accent-600 ring-2 ring-white pointer-events-none" :style="{ left: tip.left, top: tip.top }"></span>
-            <span class="absolute -top-2 rounded bg-ink-900 px-2 py-1 text-xs text-white whitespace-nowrap pointer-events-none" :style="{ left: tip.left, transform: `translateX(${tip.shift})` }"><b>{{ tip.text }}</b> · {{ tip.time }}</span>
+            <span class="absolute -top-2 rounded bg-ink-900 px-2 py-1 text-xs text-white whitespace-nowrap pointer-events-none" :style="{ left: tip.left, transform: `translateX(${tip.shift})` }"><b>{{ tip.text }}</b> {{ tip.time }}</span>
           </template>
         </div>
-        <div class="flex justify-between text-[11px] text-ink-500 tabular-nums mt-1" aria-hidden="true"><span v-for="(t, i) in ticks" :key="i">{{ t }}</span><span>Terbaru</span></div>
+        <div class="flex justify-between text-xs text-ink-500 mt-1" aria-hidden="true"><span v-for="(t, i) in ticks" :key="i">{{ t }}</span><span>Terbaru</span></div>
+        <p v-if="limit !== null" class="mt-1 text-xs text-amber-700">Garis putus-putus: batas peringatan {{ limit }}%</p>
       </div>
     </div>
   </section>
