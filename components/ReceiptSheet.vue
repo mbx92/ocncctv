@@ -346,10 +346,6 @@ const rows = computed(() => [
   text-decoration-color: rgb(122 133 146 / 0.6);
 }
 @media print {
-  @page {
-    size: A5 landscape;
-    margin: 0;
-  }
   .receipt-sheet {
     box-shadow: none;
     margin: 0;

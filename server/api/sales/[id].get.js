@@ -1,3 +1,4 @@
+import { eq, inArray } from 'drizzle-orm'
 import { getSettings } from '../../utils/settings.js'
 import { ensureSaleInvoiceNumber, loadSaleInvoiceRow, buildInvoicePayload } from '../../utils/invoice.js'
 import { useDb, schema } from '../../db/index.js'
@@ -14,5 +15,41 @@ export default defineEventHandler(async (event) => {
   })
   const settings = await getSettings()
   const invoice = await buildInvoicePayload(db, schema, payload, settings)
-  return { ...invoice, settlementReceipt: await activeSettlementReceipt(db, id) }
+  // Tambahan khusus halaman admin; tidak ikut ke tautan publik.
+  const [extra] = await db
+    .select({ paymentNotes: schema.sales.paymentNotes, imageKey: schema.products.imageKey })
+    .from(schema.sales)
+    .leftJoin(schema.products, eq(schema.sales.productId, schema.products.id))
+    .where(eq(schema.sales.id, id))
+  const numbers = invoice.receipts.map((r) => r.number)
+  const receiptIds = numbers.length
+    ? await db
+        .select({ id: schema.paymentReceipts.id, number: schema.paymentReceipts.number })
+        .from(schema.paymentReceipts)
+        .where(inArray(schema.paymentReceipts.number, numbers))
+    : []
+  const idByNumber = new Map(receiptIds.map((r) => [r.number, r.id]))
+  return {
+    ...invoice,
+    receipts: invoice.receipts.map((r) => ({ ...r, id: idByNumber.get(r.number) || null })),
+    settlementReceipt: await activeSettlementReceipt(db, id),
+    sale: {
+      ...extra,
+      id,
+      productId: payload.productId,
+      productName: invoice.title,
+      invoiceNumber: payload.invoiceNumber,
+      customerName: payload.customerName || payload.customCustomerName,
+      quantity: payload.quantity,
+      salePricePerUnit: payload.salePricePerUnit,
+      paymentStatus: payload.paymentStatus,
+      paymentMethod: payload.paymentMethod,
+      paidAt: payload.paidAt,
+      dueDate: payload.dueDate,
+      discountAmount: payload.discountAmount,
+      discountKind: payload.discountKind,
+      discountPercent: payload.discountPercent,
+      downPaymentAmount: payload.downPaymentAmount
+    }
+  }
 })

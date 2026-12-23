@@ -196,6 +196,32 @@
   .unit-input input::-webkit-inner-spin-button {
     appearance: none;
   }
+  /* Ringkasan hitungan di dialog: <dl class="sum-box"><div><dt><dd></div></dl> */
+  .sum-box {
+    @apply rounded-panel bg-ink-50 p-4 space-y-2 text-sm;
+  }
+  .sum-box > div {
+    @apply flex items-baseline justify-between gap-3;
+  }
+  .sum-box dt {
+    @apply text-ink-500;
+  }
+  .sum-box dd {
+    @apply font-medium text-right whitespace-nowrap;
+  }
+  .sum-box > .sum-box__total {
+    @apply pt-1;
+  }
+  .sum-box__total dt {
+    @apply font-semibold text-ink-900;
+  }
+  .sum-box__total dd {
+    @apply text-lg font-semibold tracking-[-0.01em];
+  }
+  /* Keterangan berwarna di dialog; warnanya dari kelas bg-*-100 text-*-700 */
+  .note-box {
+    @apply rounded-panel px-4 py-3 text-sm;
+  }
   /* Tautan aksi di kartu */
   .link-action {
     @apply text-sm font-medium text-accent-500 hover:text-accent-700 whitespace-nowrap touch-manipulation;

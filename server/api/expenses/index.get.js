@@ -84,10 +84,10 @@ export default defineEventHandler(async (event) => {
 
   return list.map((e) => {
     const fromMachine = Boolean(e.fromMachine)
-    const bought = purchaseLabels.get(e.id)
-    if (bought?.length) return { ...e, productName: bought.join(', '), fromPurchase: true, fromMachine }
     const names = namesByExp[e.id]
-    if (names?.length) return { ...e, productName: names.join(', '), fromPurchase: false, fromMachine }
-    return { ...e, fromPurchase: false, fromMachine }
+    const projectName = names?.length ? names.join(', ') : e.productName
+    const bought = purchaseLabels.get(e.id)
+    if (bought?.length) return { ...e, projectName, productName: bought.join(', '), fromPurchase: true, fromMachine }
+    return { ...e, projectName, productName: projectName, fromPurchase: false, fromMachine }
   })
 })

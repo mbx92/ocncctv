@@ -16,6 +16,7 @@ const active = (to) => route.path === to || route.path.startsWith(`${to}/`)
       :class="active(t.to) ? 'tab--active' : ''"
     >
       {{ t.label }}
+      <span v-if="t.count != null" class="text-xs font-medium" :class="active(t.to) ? 'text-accent-500' : 'text-ink-500'">{{ t.count }}</span>
       <span
         v-if="t.syncDot"
         class="inline-block w-1.5 h-1.5 rounded-full "

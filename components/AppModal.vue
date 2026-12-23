@@ -3,6 +3,7 @@ import { XMarkIcon } from '@heroicons/vue/24/outline'
 
 const props = defineProps({
   title: { type: String, default: '' },
+  subtitle: { type: String, default: '' },
   size: { type: String, default: 'md' }, // md | lg | xl
   nested: { type: Boolean, default: false }
 })
@@ -111,8 +112,11 @@ function onFocusIn(e) {
         @focusin="onFocusIn"
       >
         <div class="panel-header sticky top-0 bg-white z-10 sm:px-5 sm:pt-5">
-          <span class="text-lg font-semibold tracking-[-0.01em]">{{ title }}</span>
-          <button type="button" class="grid place-items-center w-9 h-9 -my-1 -mr-1.5 shrink-0 rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900" aria-label="Tutup" @click="$emit('close')">
+          <div class="min-w-0">
+            <span class="block text-lg font-semibold tracking-[-0.01em]">{{ title }}</span>
+            <span v-if="subtitle" class="block text-sm font-normal text-ink-500">{{ subtitle }}</span>
+          </div>
+          <button type="button" class="grid place-items-center self-start w-9 h-9 -my-1 -mr-1.5 shrink-0 rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900" aria-label="Tutup" @click="$emit('close')">
             <XMarkIcon class="w-5 h-5" />
           </button>
         </div>

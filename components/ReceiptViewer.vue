@@ -58,6 +58,10 @@ async function shareWhatsApp() {
     shareBusy.value = false
   }
 }
+
+// Lewat useHead: aturan @page di blok gaya komponen ikut terbawa ke halaman lain
+// sehingga invoice dan penawaran tercetak A5.
+useHead({ style: [{ innerHTML: '@media print { @page { size: A5 landscape !important; margin: 0 !important; } }' }] })
 </script>
 
 <template>
@@ -87,12 +91,3 @@ async function shareWhatsApp() {
     </div>
   </div>
 </template>
-
-<style>
-@media print {
-  @page {
-    size: A5 landscape;
-    margin: 0;
-  }
-}
-</style>

@@ -51,7 +51,7 @@ const strip = computed(() => {
   return [
     { label: 'Pendapatan', value: d.pl?.netRevenue, note: `${d.pl?.orderCount || 0} transaksi`, to: '/reports' },
     { label: 'Kas keluar', value: d.pl?.totalCashOut, note: change(d.vsPrev?.totalCashOut || 0), to: '/expenses' },
-    { label: 'Piutang', value: d.receivables?.total, note: late ? `${late} tagihan terlambat` : 'tidak ada yang terlambat', bad: late > 0, to: '/sales' },
+    { label: 'Piutang', value: d.receivables?.total, note: late ? `${late} tagihan terlambat` : 'tidak ada yang terlambat', bad: late > 0, to: '/sales?status=unpaid' },
     { label: 'Berulang per bulan', value: d.mrr?.amount, note: `${d.mrr?.count || 0} langganan aktif`, to: '/subscriptions' }
   ]
 })

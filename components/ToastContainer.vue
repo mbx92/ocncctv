@@ -31,7 +31,7 @@ function leave() {
   <ClientOnly>
     <Teleport to="body">
       <div
-        class="fixed inset-x-0 z-[300] flex px-3 sm:px-6 pointer-events-none justify-center sm:justify-end"
+        class="print:hidden fixed inset-x-0 z-[300] flex px-3 sm:px-6 pointer-events-none justify-center sm:justify-end"
         :class="isTop ? 'top-0 pt-safe' : 'bottom-0 pb-safe'"
         aria-live="polite"
       >

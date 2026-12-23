@@ -3,7 +3,8 @@ import { AdjustmentsHorizontalIcon, CheckIcon, DocumentTextIcon, FolderIcon, Mag
 import { RAB_STATUSES, rabStatusLabel, rabStatusBadge } from '~/utils/rab.js'
 import { JOB_TYPES, jobTypeLabel } from '~/utils/jobType.js'
 import { RAB_FOLLOW_UP_DAYS, rabAge, rabSummary } from '~/utils/rabView.js'
-import { daysBetween, shortDate, ymd } from '~/utils/dateText.js'
+import { shortDate } from '~/utils/dateText.js'
+import { PERIOD_OPTIONS, inPeriod } from '~/utils/period.js'
 
 const route = useRoute()
 const { data: orders, refresh } = await useFetch('/api/custom-orders')
@@ -17,27 +18,13 @@ const dateFrom = ref('')
 const dateTo = ref('')
 const showFilters = ref(false)
 const typeOptions = [{ value: '', label: 'Semua tipe' }, ...JOB_TYPES.map((t) => ({ value: t, label: jobTypeLabel[t] }))]
-const periodOptions = [
-  { value: '', label: 'Semua tanggal' },
-  { value: 'month', label: 'Bulan ini' },
-  { value: '30', label: '30 hari terakhir' },
-  { value: 'year', label: 'Tahun ini' },
-  { value: 'range', label: 'Pilih tanggal…' }
-]
-function inPeriod(row) {
-  const date = ymd(row.date)
-  if (period.value === 'month') return date.slice(0, 7) === today.slice(0, 7)
-  if (period.value === 'year') return date.slice(0, 4) === today.slice(0, 4)
-  if (period.value === '30') return daysBetween(date, today) >= 0 && daysBetween(date, today) < 30
-  if (period.value === 'range') return (!dateFrom.value || date >= dateFrom.value) && (!dateTo.value || date <= dateTo.value)
-  return true
-}
+const rowInPeriod = (row) => inPeriod(row.date, period.value, { today, from: dateFrom.value, to: dateTo.value })
 
 const matching = computed(() => {
   const q = search.value.trim().toLowerCase()
   return (orders.value || []).filter((row) =>
     (!jobType.value || row.jobType === jobType.value) &&
-    inPeriod(row) &&
+    rowInPeriod(row) &&
     (!q || `${row.title} ${row.customerName}`.toLowerCase().includes(q)))
 })
 const tabs = computed(() => [
@@ -127,15 +114,7 @@ useOpenFromQuery(() => openAdd())
       <button class="btn-primary shrink-0" @click="openAdd"><PlusIcon />Buat<span class="hidden sm:inline -ml-1">RAB</span></button>
     </div>
 
-    <dl class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 lg:gap-0 lg:rounded-card lg:bg-white lg:p-2">
-      <div v-for="c in cards" :key="c.label" class="rounded-card bg-white p-4 min-w-0">
-        <dt class="text-xs sm:text-sm text-ink-500">{{ c.label }}</dt>
-        <dd class="mt-1">
-          <span class="block text-base sm:text-xl font-semibold tracking-[-0.015em]">{{ c.value }}</span>
-          <span class="block mt-0.5 text-xs" :class="c.tone || 'text-ink-500'">{{ c.note }}</span>
-        </dd>
-      </div>
-    </dl>
+    <StatStrip :cards="cards" />
 
     <div class="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
       <div class="tab-bar order-last xl:order-first" role="group" aria-label="Status RAB">
@@ -150,7 +129,7 @@ useOpenFromQuery(() => openAdd())
         </div>
         <button type="button" class="btn-secondary !px-2.5 md:hidden" aria-label="Filter" :aria-expanded="showFilters" :class="jobType || period ? '!border-accent-500 !text-accent-500' : ''" @click="showFilters = !showFilters"><AdjustmentsHorizontalIcon /></button>
         <AppSelect v-model="jobType" class="w-full md:!block md:w-36" :class="showFilters ? '' : 'hidden'" :options="typeOptions" aria-label="Filter tipe" />
-        <AppSelect v-model="period" class="w-full md:!block md:w-44" :class="showFilters ? '' : 'hidden'" :options="periodOptions" aria-label="Filter tanggal" />
+        <AppSelect v-model="period" class="w-full md:!block md:w-44" :class="showFilters ? '' : 'hidden'" :options="PERIOD_OPTIONS" aria-label="Filter tanggal" />
       </div>
     </div>
     <div v-if="period === 'range'" class="grid grid-cols-2 gap-2 max-w-sm xl:ml-auto">
