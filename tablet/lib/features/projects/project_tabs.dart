@@ -8,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../widgets/app_table.dart';
 import '../../widgets/common.dart';
+import '../access/access_data.dart' show projectAccessProvider;
 import '../rab/item_picker.dart';
 import '../rab/rab_detail_data.dart';
 import '../rab/rab_dialogs.dart';
@@ -18,6 +19,7 @@ import 'project_dialogs.dart';
 Future<void> refreshProject(WidgetRef ref, int id) async {
   ref.invalidate(projectDetailProvider(id));
   ref.invalidate(projectListProvider);
+  ref.invalidate(projectAccessProvider(id));
   try {
     await ref.read(projectDetailProvider(id).future);
   } catch (_) {

@@ -8,6 +8,8 @@ import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../widgets/app_table.dart' show SearchBox;
 import '../../widgets/common.dart';
+import '../access/access_data.dart';
+import '../access/access_tab.dart';
 import '../auth/auth.dart';
 import '../rab/rab_detail_data.dart';
 import '../sales/project_invoice_tab.dart';
@@ -19,12 +21,13 @@ import 'project_tabs.dart';
 
 /// Proyek: daftar di kiri, detail bertab di kanan. Potret: bergantian.
 class ProjectsScreen extends ConsumerWidget {
-  const ProjectsScreen({super.key, this.selectedId, this.initialTab});
+  const ProjectsScreen({super.key, this.selectedId, this.initialTab, this.action});
 
   final int? selectedId;
 
   /// Nama tab yang langsung dibuka, mis. dari halaman Akses.
   final String? initialTab;
+  final AccessAction? action;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -58,7 +61,13 @@ class ProjectsScreen extends ConsumerWidget {
         final id = selectedId;
         final detail = id == null
             ? null
-            : _Detail(key: GlobalObjectKey<_DetailState>(id), id: id, wide: wide, initialTab: initialTab);
+            : _Detail(
+                key: GlobalObjectKey<_DetailState>(id),
+                id: id,
+                wide: wide,
+                initialTab: initialTab,
+                action: action,
+              );
         if (!wide && detail != null) return detail;
         final header = PageHeader(
           title: 'Proyek',
@@ -268,14 +277,15 @@ class _ProjectRow extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Detail
 
-enum _Tab { info, items, invoice, revenue, files }
+enum _Tab { info, items, invoice, revenue, access, files }
 
 class _Detail extends ConsumerStatefulWidget {
-  const _Detail({super.key, required this.id, required this.wide, this.initialTab});
+  const _Detail({super.key, required this.id, required this.wide, this.initialTab, this.action});
 
   final int id;
   final bool wide;
   final String? initialTab;
+  final AccessAction? action;
 
   @override
   ConsumerState<_Detail> createState() => _DetailState();
@@ -283,6 +293,7 @@ class _Detail extends ConsumerStatefulWidget {
 
 class _DetailState extends ConsumerState<_Detail> {
   late _Tab _tab = _Tab.values.asNameMap()[widget.initialTab] ?? _Tab.info;
+  late AccessAction? _action = widget.action;
   final _draft = ItemsDraft();
   final _scroll = ScrollController();
 
@@ -291,6 +302,7 @@ class _DetailState extends ConsumerState<_Detail> {
     super.didUpdateWidget(old);
     final wish = _Tab.values.asNameMap()[widget.initialTab];
     if (old.initialTab != widget.initialTab && wish != null) _tab = wish;
+    if (old.action != widget.action) _action = widget.action;
   }
 
   @override
@@ -319,6 +331,7 @@ class _DetailState extends ConsumerState<_Detail> {
   Widget _detail(ProjectDetail p, bool isAdmin) {
     _draft.sync(p);
     final files = ref.watch(projectFilesProvider(p.id)).value;
+    final access = ref.watch(projectAccessProvider(p.id)).value;
     final wide = widget.wide;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -331,6 +344,7 @@ class _DetailState extends ConsumerState<_Detail> {
             TabItem(_Tab.items, 'Item', count: p.itemCount, key: const Key('project-tab-items')),
             const TabItem(_Tab.invoice, 'Invoice', key: Key('project-tab-invoice')),
             const TabItem(_Tab.revenue, 'Revenue & upah', key: Key('project-tab-revenue')),
+            TabItem(_Tab.access, 'Akses', count: access?.accesses.length, key: const Key('project-tab-access')),
             TabItem(_Tab.files, 'File', count: files?.length, key: const Key('project-tab-files')),
           ],
           value: _tab,
@@ -341,6 +355,14 @@ class _DetailState extends ConsumerState<_Detail> {
           _Tab.info => ProjectInfoTab(p: p, canEdit: isAdmin, onOpenItems: () => _open(_Tab.items)),
           _Tab.items => ProjectItemsTab(p: p, draft: _draft, canEdit: isAdmin),
           _Tab.revenue => ProjectRevenueTab(p: p, canEdit: isAdmin),
+          _Tab.access => ProjectAccessTab(
+            projectId: p.id,
+            projectName: p.name,
+            customerName: p.customerName ?? '',
+            projectDone: p.status == ProjectStatus.done,
+            action: _action,
+            onActionTaken: () => _action = null,
+          ),
           _Tab.files => ProjectFilesTab(projectId: p.id),
           _Tab.invoice => ProjectInvoiceTab(p: p, canEdit: isAdmin),
         },

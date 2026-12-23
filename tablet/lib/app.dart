@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'core/providers.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
+import 'features/access/access_screen.dart';
+import 'features/access/access_tab.dart' show AccessAction;
 import 'features/auth/auth.dart';
 import 'features/auth/login_screen.dart';
 import 'features/calendar/calendar_screen.dart';
@@ -102,8 +104,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/projects', pageBuilder: (_, _) => page(const _ProjectsOrTechnician())),
           GoRoute(
             path: '/projects/:id',
-            pageBuilder: (_, s) =>
-                page(_withId(s, (id) => _ProjectsOrTechnician(selectedId: id, tab: s.uri.queryParameters['tab']))),
+            pageBuilder: (_, s) => page(
+              _withId(
+                s,
+                (id) => _ProjectsOrTechnician(
+                  selectedId: id,
+                  tab: s.uri.queryParameters['tab'],
+                  action: s.uri.queryParameters['aksi'],
+                ),
+              ),
+            ),
           ),
           GoRoute(
             path: '/sales/:id/invoice',
@@ -117,6 +127,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/sales/:id',
             pageBuilder: (_, s) => page(_withId(s, (id) => SalesScreen(key: const ValueKey('sales'), selectedId: id))),
           ),
+          GoRoute(path: '/access', pageBuilder: (_, _) => page(const AccessScreen())),
           GoRoute(path: '/stock', pageBuilder: (_, _) => page(const StockScreen())),
           GoRoute(path: '/catalog', pageBuilder: (_, _) => page(const CatalogScreen())),
           GoRoute(path: '/finance', pageBuilder: (_, _) => page(const FinanceScreen())),
@@ -132,16 +143,22 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 /// Admin/staf: K5–K7. Teknisi: "Proyek saya" (R2).
 class _ProjectsOrTechnician extends ConsumerWidget {
-  const _ProjectsOrTechnician({this.selectedId, this.tab});
+  const _ProjectsOrTechnician({this.selectedId, this.tab, this.action});
 
   final int? selectedId;
   final String? tab;
+  final String? action;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tech = ref.watch(authControllerProvider).value?.isTechnician ?? false;
     if (tech) return TechnicianProjectsScreen(key: const ValueKey('tech-projects'), selectedId: selectedId);
-    return ProjectsScreen(key: const ValueKey('projects'), selectedId: selectedId, initialTab: tab);
+    return ProjectsScreen(
+      key: const ValueKey('projects'),
+      selectedId: selectedId,
+      initialTab: tab,
+      action: AccessAction.values.asNameMap()[action],
+    );
   }
 }
 
