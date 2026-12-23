@@ -177,7 +177,7 @@ const costShare = computed(() => (totals.value.sale ? (totals.value.cost / total
         <div><label class="label">Catatan</label><input v-model="form.notes" class="input" /></div>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="editing = false"><XMarkIcon />Batal</button>
+          <button type="button" class="btn-secondary" @click="editing = false">Batal</button>
           <button type="submit" class="btn-primary" :disabled="saving"><CheckIcon />{{ saving ? 'Menyimpan…' : 'Simpan' }}</button>
         </div>
       </form>

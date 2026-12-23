@@ -70,7 +70,7 @@ async function setOwn(own) {
       <h3 class="cp-head">Info</h3>
       <dl class="cp-list">
         <div><dt>Server</dt><dd>{{ serverName || 'Tidak diketahui' }}</dd></div>
-        <div><dt>Status di Coolify</dt><dd class="tabular-nums text-xs">{{ app.status || 'tidak terbaca' }}</dd></div>
+        <div><dt>Status di Coolify</dt><dd class="text-xs">{{ app.status || 'tidak terbaca' }}</dd></div>
         <div v-if="limits"><dt>Batas pemakaian</dt><dd>{{ limits }}</dd></div>
         <div>
           <dt>Langganan</dt>

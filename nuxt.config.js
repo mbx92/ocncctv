@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { THEME_SCRIPT } from './utils/theme.js'
 
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
@@ -51,7 +52,9 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'OCN — CCTV & Networking',
+      title: 'OCN, CCTV & Networking',
+      htmlAttrs: { lang: 'id' },
+      script: [{ innerHTML: THEME_SCRIPT, tagPriority: 'critical' }],
       meta: [
         {
           name: 'viewport',
@@ -91,14 +94,15 @@ export default defineNuxtConfig({
     // harus di-bundle lewat strategi buildSW (dulu injectManifest + srcDir).
     strategies: 'buildSW',
     filename: 'sw.js',
-    registerType: 'autoUpdate',
+    // 'prompt': pengguna menyimpan pekerjaannya dulu, baru memuat ulang (PwaPrompt.vue).
+    registerType: 'prompt',
     injectRegister: 'auto',
     buildSW: {
       swSrc: 'service-worker/sw.js',
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
     },
     manifest: {
-      name: 'OCN — CCTV & Networking',
+      name: 'OCN, CCTV & Networking',
       short_name: 'OCN',
       description: 'Pencatatan RAB, Proyek, dan penjualan CCTV & Networking',
       theme_color: '#edf0f2',

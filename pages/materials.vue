@@ -1,5 +1,5 @@
 <script setup>
-import { CheckIcon, ClipboardDocumentIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, ShoppingCartIcon, TrashIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, ClipboardDocumentIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, ShoppingCartIcon, TrashIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
 import { copyText } from '~/composables/copyText.js'
 import { shortDate } from '~/utils/dateText.js'
 import { STOCK_STATUS_OPTIONS, countByStatus, shortNames } from '~/utils/stockView.js'
@@ -309,10 +309,7 @@ async function saveUse() {
       </div>
     </div>
 
-    <div v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">
-      <p>{{ materials?.length ? 'Tidak ada perlengkapan yang cocok.' : 'Belum ada perlengkapan. Tambah dulu, lalu catat pembeliannya.' }}</p>
-      <button v-if="!materials?.length && isAdmin" type="button" class="btn-primary mt-4" @click="openAdd"><PlusIcon />Tambah perlengkapan</button>
-    </div>
+    <EmptyState v-if="!total" :icon="CubeIcon" :filtered="Boolean(materials?.length)" title="Belum ada perlengkapan" none="Tidak ada perlengkapan yang cocok" text="Tambah dulu, lalu catat pembeliannya." :action="isAdmin ? 'Tambah perlengkapan' : ''" @action="openAdd" @reset="search = ''; status = ''" />
     <div v-else class="panel overflow-hidden">
       <!-- Tabel (desktop) -->
       <div class="hidden md:block overflow-x-auto">

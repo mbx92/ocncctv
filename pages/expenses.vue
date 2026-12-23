@@ -1,5 +1,5 @@
 <script setup>
-import { AdjustmentsHorizontalIcon, CheckIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { AdjustmentsHorizontalIcon, BanknotesIcon, CheckIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { categoryNameOf } from '~/utils/expenseCategory.js'
 import { PERIOD_OPTIONS, inPeriod, periodNote, periodTitle } from '~/utils/period.js'
 import { shortDate } from '~/utils/dateText.js'
@@ -436,10 +436,7 @@ useOpenFromQuery(({ projectId, technicianId }) => {
           <div class="date-field"><label class="label">Sampai</label><DateInput v-model="dateTo" /></div>
         </div>
 
-        <div v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">
-          <p>Tidak ada pengeluaran{{ period === 'month' && !search && !category && !productId ? ' bulan ini' : ' yang cocok' }}.</p>
-          <button v-if="search || category || productId || period" type="button" class="link-action mt-2" @click="clearFilters">Lihat semua pengeluaran</button>
-        </div>
+        <EmptyState v-if="!total" :icon="BanknotesIcon" :filtered="Boolean(search || category || productId || period !== 'month')" title="Tidak ada pengeluaran bulan ini" none="Tidak ada pengeluaran yang cocok" text="Pengeluaran yang dicatat mengurangi kas hari itu juga." action="Catat pengeluaran" @action="openAdd" @reset="clearFilters" />
         <div v-else class="panel overflow-hidden">
           <!-- Tabel (desktop) -->
           <div class="hidden md:block overflow-x-auto">

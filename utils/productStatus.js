@@ -13,7 +13,7 @@ export const productStatusLabel = {
 
 export const productStatusBadge = {
   waiting: 'bg-amber-100 text-amber-800',
-  pending: 'bg-violet-100 text-violet-800',
+  pending: 'bg-violet-100 text-violet-700',
   in_progress: 'bg-sky-100 text-sky-800',
   done: 'bg-green-100 text-green-700',
   draft: 'bg-amber-100 text-amber-800',

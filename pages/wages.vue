@@ -1,4 +1,5 @@
 <script setup>
+import { BanknotesIcon } from '@heroicons/vue/24/outline'
 import { technicianPayStatus } from '~/utils/technicianPortal.js'
 import { shortDate } from '~/utils/dateText.js'
 
@@ -39,7 +40,7 @@ const cards = computed(() => [
             </NuxtLink>
           </li>
         </ul>
-        <p v-if="!projects.length" class="p-8 text-center text-sm text-ink-500">Belum ada upah tercatat.</p>
+        <EmptyState v-if="!projects.length" :icon="BanknotesIcon" :filtered="false" title="Belum ada upah tercatat" none="" text="Upah muncul setelah pekerjaan dibagi oleh admin." />
       </div>
     </template>
   </div>

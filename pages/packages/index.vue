@@ -1,11 +1,5 @@
 <script setup>
-import {
-  ArrowPathIcon,
-  ChevronRightIcon,
-  MagnifyingGlassIcon,
-  PlusIcon,
-  TrashIcon
-} from '@heroicons/vue/24/outline'
+import { ArchiveBoxIcon, ArrowPathIcon, ChevronRightIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 
 const { data: packages, refresh } = await useFetch('/api/packages')
 
@@ -138,7 +132,7 @@ async function remove(row) {
       <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Cari paket" aria-label="Cari paket" />
     </div>
 
-    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ search ? 'Tidak ada paket yang cocok.' : 'Belum ada paket.' }}</p>
+    <EmptyState v-if="!total" :icon="ArchiveBoxIcon" :filtered="Boolean(search)" title="Belum ada paket" none="Tidak ada paket yang cocok" text="Kumpulkan barang dan jasa jadi satu paket, lalu bagikan ke pelanggan." action="Buat paket" @action="openAdd" @reset="search = ''" />
     <ul v-else class="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-4">
       <li v-for="row in paged" :key="row.id" class="panel p-5 md:p-6 min-w-0">
         <div class="flex items-start gap-2">

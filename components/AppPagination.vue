@@ -42,9 +42,9 @@ function go(p) {
     class="app-pagination flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 border-t border-ink-200 min-w-0 overflow-x-hidden"
   >
     <div class="flex items-center gap-2 min-w-0 order-2 sm:order-1">
-      <p class="text-xs text-ink-500 tabular-nums whitespace-nowrap">
+      <p class="text-xs text-ink-500 whitespace-nowrap">
         Menampilkan {{ rangeStart }}–{{ rangeEnd }}
-        <span class="text-ink-400">dari</span>
+        <span class="text-ink-500">dari</span>
         {{ total }}
       </p>
       <AppSelect
@@ -56,7 +56,7 @@ function go(p) {
         aria-label="Baris per halaman"
         @change="(v) => emit('update:pageSize', Number(v))"
       />
-      <span class="hidden sm:inline text-xs text-ink-400">per halaman</span>
+      <span class="hidden sm:inline text-xs text-ink-500">per halaman</span>
     </div>
 
     <nav
@@ -77,7 +77,7 @@ function go(p) {
         v-for="n in pageNumbers"
         :key="n"
         type="button"
-        class="h-9 min-w-9 px-2 rounded-lg text-sm font-medium tabular-nums transition-colors touch-manipulation"
+        class="h-9 min-w-9 px-2 rounded-lg text-sm font-medium transition-colors touch-manipulation"
         :class="n === page ? 'bg-ink-100 text-ink-900 font-semibold' : 'text-ink-600 hover:bg-ink-100'"
         :aria-current="n === page ? 'page' : undefined"
         :aria-label="`Halaman ${n}`"

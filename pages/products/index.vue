@@ -137,7 +137,7 @@ async function remove(p) {
       </div>
     </div>
 
-    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ rows.length ? 'Tidak ada barang yang cocok.' : 'Belum ada barang. Tambah dulu, lalu catat pembeliannya.' }}</p>
+    <EmptyState v-if="!total" :icon="CubeIcon" :filtered="rows.length > 0" title="Belum ada barang" none="Tidak ada barang yang cocok" text="Tambah barang yang sering dijual supaya stok dan modalnya tercatat." action="Tambah barang" @action="openAdd" @reset="search = ''; status = ''" />
     <div v-else class="panel overflow-hidden">
       <!-- Tabel (desktop) -->
       <div class="hidden md:block overflow-x-auto">

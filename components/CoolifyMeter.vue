@@ -9,7 +9,7 @@ const props = defineProps({
 })
 const warn = computed(() => props.percent !== null && props.percent >= props.warnAt)
 const width = computed(() => `${Math.min(Math.max(props.percent || 0, 1), 100)}%`)
-const barClass = computed(() => (warn.value ? (props.dark ? 'bg-amber-400' : 'bg-amber-700') : props.dark ? 'bg-accent-400' : 'bg-accent-500'))
+const barClass = computed(() => (warn.value ? (props.dark ? 'bg-amber-400' : 'bg-amber-700') : props.dark ? 'bg-accent-400' : 'bg-accent-500 dark:bg-accent-400'))
 const textClass = computed(() => (warn.value ? (props.dark ? 'text-amber-400' : 'text-amber-700') : ''))
 </script>
 

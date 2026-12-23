@@ -8,7 +8,7 @@
     max-width: 100%;
   }
   body {
-    @apply bg-ink-100 text-ink-900 antialiased;
+    @apply bg-canvas text-ink-900 antialiased;
     width: 100%;
     max-width: 100%;
     overflow-x: hidden;
@@ -226,6 +226,25 @@
   .note-box {
     @apply rounded-panel px-4 py-3 text-sm;
   }
+  /* Kotak centang */
+  .check {
+    @apply h-[1.125rem] w-[1.125rem] shrink-0 cursor-pointer rounded accent-accent-500;
+  }
+  /* Isian yang salah; dipasang plugins/form-errors.client.js */
+  .field-invalid {
+    @apply !border-red-500;
+  }
+  .field-error {
+    @apply mt-1.5 text-xs text-red-600;
+  }
+  /* Pemberitahuan yang mengambang di bawah, di atas menu HP */
+  .app-float {
+    @apply fixed inset-x-3 bottom-[4.75rem] mb-[env(safe-area-inset-bottom,0px)] md:bottom-4 md:left-auto md:right-4 md:w-[26rem];
+  }
+  /* Bentuk abu saat memuat */
+  .skeleton {
+    @apply block rounded bg-ink-200 motion-safe:animate-pulse;
+  }
   /* Tautan aksi di kartu */
   .link-action {
     @apply text-sm font-medium text-accent-500 hover:text-accent-700 whitespace-nowrap touch-manipulation;
@@ -296,7 +315,6 @@
     height: 2.5rem;
     min-height: 2.5rem;
     line-height: 2.375rem;
-    color-scheme: light;
     -webkit-appearance: none;
     appearance: none;
     field-sizing: fixed;
@@ -440,10 +458,10 @@
   }
 
   .date-pop {
-    --dp-accent: theme('colors.accent.500');
-    --dp-accent-hover: theme('colors.accent.600');
-    --dp-soft: theme('colors.accent.50');
-    --dp-ring: theme('colors.accent.400');
+    --dp-accent: rgb(var(--b-accent-500));
+    --dp-accent-hover: rgb(var(--b-accent-600));
+    --dp-soft: rgb(var(--b-accent-50));
+    --dp-ring: rgb(var(--b-accent-400));
     @apply bg-white border border-ink-200 rounded-panel text-sm text-ink-900 shadow-xl;
   }
   .date-pop--float {
@@ -506,7 +524,7 @@
     @apply text-red-300;
   }
   .date-pop__day--today {
-    color: var(--dp-accent);
+    @apply text-accent-500;
     box-shadow: inset 0 0 0 1px var(--dp-accent);
     @apply font-semibold;
   }
@@ -539,8 +557,7 @@
     @apply flex items-center gap-1 border-t border-ink-100 px-2 py-2;
   }
   .date-pop__link {
-    @apply h-8 px-2.5 rounded-md text-xs font-semibold hover:bg-ink-100 disabled:opacity-40;
-    color: var(--dp-accent);
+    @apply h-8 px-2.5 rounded-md text-xs font-semibold hover:bg-ink-100 disabled:opacity-40 text-accent-500;
   }
   .date-pop__link--muted {
     @apply text-ink-500;

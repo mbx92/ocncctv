@@ -283,7 +283,7 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
         <tr>
           <th class="w-full">Nama</th>
           <th>Jumlah</th>
-          <th class="text-right">Modal satuan</th>
+          <th class="text-right">Modal</th>
           <th class="text-right">Harga satuan</th>
           <th class="text-right">Subtotal</th>
           <th v-if="!disabled"><span class="sr-only">Aksi</span></th>
@@ -296,13 +296,13 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
           <td v-if="!disabled" class="!py-0" />
         </tr>
         <tr v-for="{ line, index } in s.rows" :key="index">
-          <td class="min-w-[12rem]">
-            <input v-if="!disabled && line.lineType === 'service'" :value="line.name" class="input" placeholder="mis. pasang kamera outdoor" aria-label="Nama jasa" @input="patch(index, { name: $event.target.value })" />
+          <td class="min-w-[9rem]">
+            <input v-if="!disabled && line.lineType === 'service'" :value="line.name" class="input" placeholder="Pasang kamera luar ruangan" aria-label="Nama jasa" @input="patch(index, { name: $event.target.value })" />
             <span v-else class="font-semibold break-words">{{ line.name }}</span>
             <div v-if="lineNote(line)" class="text-xs text-ink-500">{{ lineNote(line) }}</div>
           </td>
           <td class="whitespace-nowrap">
-            <label v-if="!disabled" class="unit-input w-[6.5rem]">
+            <label v-if="!disabled" class="unit-input w-24">
               <input :value="qtyInt(line.quantity)" type="number" min="1" step="1" inputmode="numeric" :aria-label="`Jumlah ${line.name}`" @change="patchQty(index, $event.target.value)" />
               <span>{{ lineUnit(line) }}</span>
             </label>
@@ -310,7 +310,7 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
           </td>
           <td class="num text-ink-600">{{ line.lineType === 'service' ? '–' : formatIDR(line.costPrice) }}</td>
           <td class="num">
-            <IdrInput v-if="!disabled" class="w-32 ml-auto" :model-value="line.salePrice" @update:model-value="patch(index, { salePrice: $event })" />
+            <IdrInput v-if="!disabled" class="w-28 ml-auto" :model-value="line.salePrice" @update:model-value="patch(index, { salePrice: $event })" />
             <template v-else>{{ formatIDR(line.salePrice) }}</template>
           </td>
           <td class="num font-medium">{{ formatIDR(lineAmount(line)) }}</td>
@@ -353,7 +353,7 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
             <div v-if="isOpen(row)" class="mt-3 space-y-3 rounded-panel bg-ink-50 p-3">
               <div v-if="row.line.lineType === 'service'">
                 <label class="label">Nama jasa</label>
-                <input :value="row.line.name" class="input" placeholder="mis. pasang kamera outdoor" @focus="openIndex = row.index" @input="patch(row.index, { name: $event.target.value })" />
+                <input :value="row.line.name" class="input" placeholder="Pasang kamera luar ruangan" @focus="openIndex = row.index" @input="patch(row.index, { name: $event.target.value })" />
               </div>
               <p v-if="lineNote(row.line)" class="text-xs text-ink-500">{{ lineNote(row.line) }}</p>
               <div class="grid grid-cols-2 gap-3">

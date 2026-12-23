@@ -24,7 +24,7 @@ async function submit() {
 </script>
 
 <template>
-  <div class="app-login min-h-screen flex flex-col md:flex-row bg-white md:bg-ink-100">
+  <div class="app-login min-h-screen flex flex-col md:flex-row bg-white dark:bg-canvas md:bg-canvas">
     <div class="relative flex flex-col justify-between overflow-hidden bg-ink-900 text-white px-5 pb-8 pt-[calc(2.5rem+env(safe-area-inset-top,0px))] md:w-[55%] md:p-10">
       <OcnMark class="hidden md:block absolute -left-[12%] top-[6%] h-[110%] w-auto text-ink-800" />
       <div class="relative flex items-center gap-2.5 font-semibold"><OcnMark class="w-10 h-10 md:w-8 md:h-8" /><span class="hidden md:inline">OCN</span></div>

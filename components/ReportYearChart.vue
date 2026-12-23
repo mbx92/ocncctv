@@ -22,7 +22,7 @@ const side = (i) => (i < 3 ? 'left-0' : i > props.months.length - 4 ? 'right-0' 
 <template>
   <figure>
     <figcaption class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-600">
-      <span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-accent-500"></span>Pendapatan</span>
+      <span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-accent-500 dark:bg-accent-400"></span>Pendapatan</span>
       <span class="inline-flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full bg-emerald-700"></span>Laba bersih</span>
     </figcaption>
     <ul class="mt-3 flex pt-6" @mouseleave="active = null">
@@ -38,7 +38,7 @@ const side = (i) => (i < 3 ? 'left-0' : i > props.months.length - 4 ? 'right-0' 
         >
           <span class="relative block h-52 sm:h-72 transition-opacity" :class="active !== null && active !== i ? 'opacity-50' : ''">
             <span class="absolute inset-x-0 h-px bg-ink-200" :style="{ bottom: `${zero}%` }"></span>
-            <span class="absolute right-1/2 mr-px w-[38%] max-w-[18px] bg-accent-500" :class="m.revenue < 0 ? 'rounded-b' : 'rounded-t'" :style="bar(m.revenue)"></span>
+            <span class="absolute right-1/2 mr-px w-[38%] max-w-[18px] bg-accent-500 dark:bg-accent-400" :class="m.revenue < 0 ? 'rounded-b' : 'rounded-t'" :style="bar(m.revenue)"></span>
             <span class="absolute left-1/2 ml-px w-[38%] max-w-[18px] bg-emerald-700" :class="m.profit < 0 ? 'rounded-b' : 'rounded-t'" :style="bar(m.profit)"></span>
             <span v-if="i === best && active === null" class="absolute bottom-full mb-1 whitespace-nowrap text-xs font-medium" :class="i > months.length - 3 ? 'right-0' : 'left-1/2 -translate-x-1/2'">{{ jt(m.revenue) }} jt</span>
           </span>

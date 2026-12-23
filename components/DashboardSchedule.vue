@@ -73,10 +73,10 @@ watch(day, () => { phoneAll.value = false })
       <ul v-if="items.length" class="space-y-2">
         <li v-for="r in phoneShown" :key="r.key">
           <div v-if="!r.item" class="flex items-center gap-2" aria-label="Sekarang">
-            <span class="rounded-lg bg-red-500 px-1.5 text-xs leading-5 font-medium tabular-nums text-ink-950">{{ clock(now) }}</span><span class="h-0.5 flex-1 bg-red-500" />
+            <span class="rounded-lg bg-red-500 px-1.5 text-xs leading-5 font-medium text-ink-950">{{ clock(now) }}</span><span class="h-0.5 flex-1 bg-red-500" />
           </div>
           <NuxtLink v-else :to="r.item.to" class="flex gap-3">
-            <span class="w-10 shrink-0 pt-2.5 text-sm tabular-nums text-[#a3afb9]">{{ r.item.time ? r.item.time.replace(':', '.') : '–' }}</span>
+            <span class="w-10 shrink-0 pt-2.5 text-sm text-[#a3afb9]">{{ r.item.time ? r.item.time.replace(':', '.') : '–' }}</span>
             <span class="flex min-w-0 flex-1 items-center gap-2 rounded-panel px-3 py-2.5" :class="isNow(r.item) ? 'bg-accent-500' : 'bg-ink-800'">
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm font-semibold">{{ r.item.title }}</span>
@@ -95,7 +95,7 @@ watch(day, () => { phoneAll.value = false })
     <div class="hidden md:block">
       <div v-if="board.lanes.length" class="mt-5 grid grid-cols-[7.5rem_minmax(0,1fr)] lg:grid-cols-[9rem_minmax(0,1fr)]">
         <span />
-        <div class="relative h-7 text-xs tabular-nums text-[#a3afb9]" aria-hidden="true">
+        <div class="relative h-7 text-xs text-[#a3afb9]" aria-hidden="true">
           <span
             v-for="(h, i) in board.hours"
             :key="h"

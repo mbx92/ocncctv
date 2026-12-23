@@ -1,5 +1,5 @@
 <script setup>
-import { CheckIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, WrenchIcon } from '@heroicons/vue/24/outline'
 import { shortDate } from '~/utils/dateText.js'
 
 const { data: machines, refresh } = await useFetch('/api/machines')
@@ -123,6 +123,10 @@ function closeForm() {
   showForm.value = false
   refresh()
 }
+
+function clearFilters() {
+  search.value = origin.value = ''
+}
 </script>
 
 <template>
@@ -148,7 +152,7 @@ function closeForm() {
       </div>
     </div>
 
-    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ machines?.length ? 'Tidak ada alat yang cocok.' : 'Belum ada alat.' }}</p>
+    <EmptyState v-if="!total" :icon="WrenchIcon" :filtered="Boolean(machines?.length)" title="Belum ada alat" none="Tidak ada alat yang cocok" text="Catat alat kerja supaya nilainya masuk aset usaha." :action="isAdmin ? 'Tambah alat' : ''" @action="openAdd" @reset="clearFilters" />
     <div v-else class="panel overflow-hidden">
       <!-- Tabel (desktop) -->
       <div class="hidden md:block overflow-x-auto">

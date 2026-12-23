@@ -64,7 +64,7 @@ const display = computed(() => {
     parts.push(`${dow}, ${p.d} ${MONTHS_SHORT[p.m]} ${p.y}`)
   }
   if (timePart.value) parts.push(timePart.value)
-  return parts.join(' · ')
+  return parts.join(', ')
 })
 
 // "Sab"/"Min" pada teks field diwarnai merah
@@ -418,7 +418,7 @@ const nextDisabled = computed(() => {
               <div class="date-pop__time-head">
                 <ClockIcon class="w-3.5 h-3.5" />
                 <span>Jam</span>
-                <span class="ml-auto tabular-nums text-ink-900">{{ timePart || '--:--' }}</span>
+                <span class="ml-auto text-ink-900">{{ timePart || '--:--' }}</span>
               </div>
               <div class="flex gap-1 min-h-0">
                 <div ref="hourCol" class="date-pop__time-col" role="listbox" aria-label="Jam">

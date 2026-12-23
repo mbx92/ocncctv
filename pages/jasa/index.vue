@@ -1,5 +1,5 @@
 <script setup>
-import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
 import { SERVICE_UNITS } from '~/utils/rab.js'
 
 const { list: items, create, update, remove: removeService } = useServices()
@@ -84,7 +84,7 @@ function rowActions(s, withEdit) {
       <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Nama jasa" aria-label="Cari jasa" />
     </div>
 
-    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ search ? 'Tidak ada jasa yang cocok.' : 'Belum ada jasa.' }}</p>
+    <EmptyState v-if="!total" :icon="WrenchScrewdriverIcon" :filtered="Boolean(search)" title="Belum ada jasa" none="Tidak ada jasa yang cocok" text="Jasa dipakai saat menyusun RAB dan paket." :action="isAdmin ? 'Tambah jasa' : ''" @action="openAdd" @reset="search = ''" />
     <div v-else class="panel overflow-hidden">
       <!-- Tabel (desktop) -->
       <div class="hidden md:block overflow-x-auto">

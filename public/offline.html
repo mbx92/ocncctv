@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tidak ada koneksi, OCN</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#edf0f2;color:#171c20;font:15px/1.5 "Mona Sans",system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}
+main{width:100%;max-width:360px}
+i{display:block;width:96px;height:96px;margin:0 auto 24px;border:14px solid #dde2e6;border-radius:50%}
+h1{margin:0 0 8px;font-size:26px;line-height:1.25;letter-spacing:-.02em;font-weight:600}
+p{margin:0 0 24px;color:#5b6771}
+button{width:100%;height:44px;border:0;border-radius:12px;background:#0870bf;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+button:focus-visible{outline:3px solid #8fcbf6;outline-offset:2px}
+.dark body{background:#0e1215;color:#f2f5f7}.dark i{border-color:#2c353c}.dark p{color:#98a5b0}
+</style>
+<script>
+var m=(document.cookie.match(/(?:^|; )ocn-tema=([a-z]+)/)||[])[1]
+if(m==='gelap'||(m==='otomatis'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')
+addEventListener('online',function(){location.reload()})
+</script>
+</head>
+<body><main><i aria-hidden="true"></i><h1>Tidak ada koneksi</h1><p>OCN butuh internet untuk mengambil data terbaru. Periksa sinyal atau WiFi, lalu coba lagi.</p><button type="button" onclick="location.reload()">Coba lagi</button></main></body>
+</html>

@@ -286,6 +286,11 @@ async function confirmErpSync(projectIds) {
           <p class="text-xs text-ink-500">Dipakai di kop invoice, penawaran, dan kwitansi.</p>
         </section>
         <div class="space-y-3 md:space-y-4">
+          <section class="set-card">
+            <h2 class="panel-title">Tema</h2>
+            <ThemePicker />
+            <p class="text-xs text-ink-500">Berlaku di perangkat ini. Dokumen dan halaman pelanggan selalu terang.</p>
+          </section>
           <NotificationSettings v-if="!isTechnician" />
           <section v-if="isAdmin" class="set-card">
             <h2 class="panel-title">Cadangan database</h2>

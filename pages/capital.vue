@@ -1,5 +1,5 @@
 <script setup>
-import { CheckIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, PencilSquareIcon, PlusIcon, TrashIcon, WalletIcon } from '@heroicons/vue/24/outline'
 import { shortDate } from '~/utils/dateText.js'
 import { PERIOD_OPTIONS, inPeriod } from '~/utils/period.js'
 
@@ -136,10 +136,7 @@ function clearFilters() {
           <div class="date-field"><label class="label">Sampai</label><DateInput v-model="dateTo" /></div>
         </div>
 
-        <div v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">
-          <p>{{ type || period ? 'Tidak ada mutasi yang cocok.' : 'Belum ada mutasi modal.' }}</p>
-          <button v-if="type || period" type="button" class="link-action mt-2" @click="clearFilters">Lihat semua mutasi</button>
-        </div>
+        <EmptyState v-if="!total" :icon="WalletIcon" :filtered="Boolean(type || period)" title="Belum ada mutasi modal" none="Tidak ada mutasi yang cocok" text="Catat setoran awal supaya posisi kas bisa dihitung." :action="isAdmin ? 'Catat mutasi' : ''" @action="openAdd" @reset="clearFilters" />
         <div v-else class="panel overflow-hidden">
           <div class="hidden md:block overflow-x-auto">
             <table class="table-std table-roomy">

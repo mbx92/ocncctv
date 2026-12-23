@@ -1,5 +1,5 @@
 <script setup>
-import { AdjustmentsHorizontalIcon, ArrowUturnLeftIcon, BanknotesIcon, CheckIcon, DocumentTextIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { AdjustmentsHorizontalIcon, ArrowUturnLeftIcon, BanknotesIcon, CheckIcon, DocumentTextIcon, MagnifyingGlassIcon, PlusIcon, ShoppingCartIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { normalizeProductStatus } from '~/utils/productStatus.js'
 import { SALE_METHOD_OPTIONS, discountedTotal, saleDiscountText, saleLate, saleRemaining, saleStatus } from '~/utils/saleView.js'
 import { PERIOD_OPTIONS, inPeriod, periodNote, periodTitle } from '~/utils/period.js'
@@ -255,10 +255,7 @@ useOpenFromQuery(({ projectId }) => {
       <div class="date-field"><label class="label">Sampai</label><DateInput v-model="dateTo" /></div>
     </div>
 
-    <div v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">
-      <p>{{ rows.length ? 'Tidak ada penjualan yang cocok.' : 'Belum ada penjualan.' }}</p>
-      <button v-if="rows.length && hasFilter" type="button" class="link-action mt-2" @click="clearFilters">Lihat semua penjualan</button>
-    </div>
+    <EmptyState v-if="!total" :icon="ShoppingCartIcon" :filtered="rows.length > 0" title="Belum ada penjualan" none="Tidak ada penjualan yang cocok" text="Catat penjualan dari proyek yang sudah berjalan. Invoice dibuat otomatis." action="Catat penjualan" @action="openAdd" @reset="clearFilters" />
 
     <div v-else class="panel overflow-hidden">
       <!-- Tabel (desktop) -->

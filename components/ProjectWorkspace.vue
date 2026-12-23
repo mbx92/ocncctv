@@ -158,7 +158,7 @@ function notifyStockChanges(changes) {
     if (row.taken) parts.push(`${row.name}: ${formatNumber(row.taken)}${unit} diambil dari stok`)
   }
   if (!parts.length) return
-  useToast().info(parts.join(' · '), { title: 'Stok gudang diperbarui', duration: 8000 })
+  useToast().info(parts.join(', '), { title: 'Stok gudang diperbarui', duration: 8000 })
 }
 
 // Selesai: tanggal bisa dipilih (default hari ini) bila pekerjaan selesai di hari sebelumnya.
@@ -189,14 +189,14 @@ async function confirmComplete() {
 async function reopenProject() {
   const invoiced = !!projectSale.value
   const msg = invoiced
-    ? `Proyek kembali ke status Berjalan agar item bisa ditambah. Invoice ${projectSale.value.invoiceNumber || ''} sudah tercatat — setelah item berubah, akan muncul pilihan hitung ulang atau tetapkan nilai invoice.`
+    ? `Proyek kembali ke status Berjalan agar item bisa ditambah. Invoice ${projectSale.value.invoiceNumber || ''} sudah tercatat. Setelah item berubah, akan muncul pilihan hitung ulang atau tetapkan nilai invoice.`
     : 'Proyek kembali ke status Berjalan agar item bisa ditambah. Tanggal selesai dikosongkan dan diisi lagi saat ditandai selesai.'
   if (!(await useConfirm().confirm(msg, { title: 'Buka lagi proyek', confirmText: 'Buka lagi', variant: 'warning' }))) return
   actingStatus.value = 'reopen'
   try {
     await $fetch(`/api/products/${id}/reopen`, { method: 'POST' })
     await refresh()
-    useToast().success('Proyek dibuka lagi — status Berjalan.')
+    useToast().success('Proyek dibuka lagi dengan status Berjalan.')
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal membuka lagi proyek')
   } finally {
@@ -360,10 +360,22 @@ const rabPurchaseGrandTotal = computed(() => {
   const platform = Math.max(Math.round(Number(rabPurchaseForm.value.platformFee) || 0), 0)
   return rabPurchaseGoodsTotal.value + shipping + platform
 })
-const rabPurchaseNewCount = computed(
-  () => rabPurchaseSelectedLines.value.filter((line) => line.matchStatus === 'missing').length
-)
-const rabPurchaseSkippedCount = computed(() => (rabPurchaseDraft.value?.skippedLines || []).length)
+// "Perlu 480 meter, 1 roll 305 meter, sudah dibeli 2, stok 14"
+function rabNeedText(line, unit) {
+  return [
+    line.requiredQuantity != null && `perlu ${formatNumber(line.requiredQuantity)} ${unit || ''}`.trim(),
+    line.conversionHint,
+    line.alreadyPurchased && `sudah dibeli ${formatNumber(line.alreadyPurchased)}`,
+    line.stockAvailable && `stok ${formatNumber(line.stockAvailable)}`,
+    line.source === 'extra' && 'tambahan di luar RAB'
+  ].filter(Boolean).join(', ')
+}
+const rabPurchaseRows = computed(() => (rabPurchaseDraft.value?.lines || []).map((line, index) => {
+  const key = rabLineKey(line, index)
+  const need = rabNeedText(line, line.requiredUnit || line.stockUnit)
+  const [status, badge] = line.stockCovered ? ['Stok cukup', 'bg-green-100 text-green-700'] : line.matchStatus === 'matched' ? ['Gudang', 'bg-accent-100 text-accent-700'] : ['Produk baru', 'bg-amber-100 text-amber-700']
+  return { key, index, line, status, badge, checked: Boolean(rabPurchaseSelected.value[key]), need: need && need[0].toUpperCase() + need.slice(1), qty: `${formatNumber(line.quantity)} ${line.unit}`, amount: line.quantity * line.unitPrice }
+}))
 
 function rabLineKey(line, index) {
   return line.key || `row:${index}`
@@ -403,7 +415,7 @@ async function openRabPurchase() {
     rabPurchaseForm.value = {
       date: todayStr(),
       supplier: pickRabSupplier(draft.suggestedSupplier),
-      notes: `Kebutuhan proyek · ${draft.projectName || product.value?.name || ''}`,
+      notes: `Kebutuhan proyek, ${draft.projectName || product.value?.name || ''}`,
       shippingFee: 0,
       platformFee: 0
     }
@@ -451,16 +463,16 @@ async function submitRabPurchase() {
         ...rabPurchaseForm.value,
         shippingFee: 0,
         platformFee: 0,
-        notes: `Kebutuhan proyek · ${draft.projectName || product.value?.name || ''}`
+        notes: `Kebutuhan proyek, ${draft.projectName || product.value?.name || ''}`
       }
       const left = draft.lines?.length || 0
       useToast().success(
         left
-          ? `Pembelian tercatat · ${formatIDR(res.purchase?.totalAmount || 0)}. ${left} barang tersisa untuk pesanan berikutnya.`
-          : `Pembelian tercatat · ${formatIDR(res.purchase?.totalAmount || 0)}`
+          ? `Pembelian tercatat, ${formatIDR(res.purchase?.totalAmount || 0)}. ${left} barang tersisa untuk pesanan berikutnya.`
+          : `Pembelian tercatat, ${formatIDR(res.purchase?.totalAmount || 0)}`
       )
     } catch {
-      useToast().success(`Pembelian tercatat · ${formatIDR(res.purchase?.totalAmount || 0)}`)
+      useToast().success(`Pembelian tercatat, ${formatIDR(res.purchase?.totalAmount || 0)}`)
       closeRabPurchase()
     }
   } catch (e) {
@@ -1341,7 +1353,7 @@ watch(tab, showActiveTab, { flush: 'post' })
         <template v-if="uploading">
           <p class="truncate text-sm font-medium">{{ uploadProgress || 'Mengunggah…' }}</p>
           <div class="mx-auto mt-3 h-2 max-w-sm overflow-hidden rounded-full bg-ink-200" role="progressbar" :aria-valuenow="uploadPercent" aria-valuemin="0" aria-valuemax="100">
-            <div class="h-full rounded-full bg-accent-500 transition-[width] duration-150 ease-out" :style="{ width: Math.max(uploadPercent, 2) + '%' }" />
+            <div class="h-full rounded-full bg-accent-500 dark:bg-accent-400 transition-[width] duration-150 ease-out" :style="{ width: Math.max(uploadPercent, 2) + '%' }" />
           </div>
           <p class="mt-1.5 text-xs text-ink-500">{{ uploadPercent }}%</p>
         </template>
@@ -1631,209 +1643,75 @@ watch(tab, showActiveTab, { flush: 'post' })
       @changed="refreshTechnicians"
     />
 
-    <AppModal v-if="showRabPurchase" title="Beli kebutuhan proyek" size="lg" @close="closeRabPurchase">
-      <div v-if="rabPurchaseLoading" class="py-10 text-center text-sm text-ink-500">Memuat kebutuhan dari RAB…</div>
+    <AppModal v-if="showRabPurchase" title="Beli kebutuhan proyek" subtitle="Centang barang untuk pesanan ini, sisanya bisa dibeli ke supplier lain." size="lg" @close="closeRabPurchase">
+      <p v-if="rabPurchaseLoading" class="py-10 text-center text-sm text-ink-500" role="status">Memuat kebutuhan dari RAB…</p>
       <form v-else class="space-y-4" @submit.prevent="submitRabPurchase">
-        <div
-          v-if="rabPurchaseDraft"
-          class="rounded-panel bg-sky-50 px-3 py-2.5 text-xs text-sky-900 space-y-1"
-        >
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="badge bg-white/80 text-sky-800 border border-sky-200">
-              {{ rabPurchaseSelectedCount }}/{{ rabPurchaseDraft.lines.length }} dipilih
-            </span>
-            <span v-if="rabPurchaseSkippedCount" class="badge bg-white/80 text-emerald-800 border border-emerald-200">
-              {{ rabPurchaseSkippedCount }} sudah terpenuhi
-            </span>
-            <span v-if="rabPurchaseNewCount" class="badge bg-white/80 text-sky-800 border border-sky-200">
-              {{ rabPurchaseNewCount }} produk baru
-            </span>
-            <span class="text-sky-800/75">Centang barang untuk pesanan ini. Sisanya bisa dibeli ke supplier lain.</span>
-          </div>
-          <p class="text-sky-800/70">
-            Kabel roll dibeli utuh; sisa meter masuk stok gudang. Item bertanda "Stok cukup" tidak tercentang — centang jika tetap mau belanja baru.
-          </p>
-        </div>
-
-        <div v-if="rabPurchaseDraft?.lines?.length" class="panel overflow-hidden">
-          <div class="panel-header">
-            <span class="panel-title">Daftar barang</span>
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                class="text-xs text-accent-700 hover:underline"
-                @click="selectAllRabPurchaseLines(!rabPurchaseAllSelected)"
-              >
-                {{ rabPurchaseAllSelected ? 'Kosongkan' : 'Pilih semua' }}
-              </button>
-              <span class="text-xs tabular-nums text-ink-500">{{ formatIDR(rabPurchaseGoodsTotal) }}</span>
-            </div>
-          </div>
-          <div class="overflow-x-auto max-h-[min(52vh,22rem)] overflow-y-auto">
-            <table class="table-std text-sm">
+        <div v-if="rabPurchaseRows.length">
+          <ul class="divide-y divide-ink-200 md:hidden">
+            <li v-for="r in rabPurchaseRows" :key="r.key">
+              <label class="flex items-start gap-3 py-3">
+                <input type="checkbox" class="check mt-0.5" :checked="r.checked" @change="toggleRabPurchaseLine(r.line, r.index, $event.target.checked)" />
+                <span class="min-w-0 flex-1">
+                  <span class="block break-words text-sm font-medium">{{ r.line.name }}</span>
+                  <span class="block text-xs text-ink-500">{{ r.need }}</span>
+                  <span class="block text-xs text-ink-600">{{ r.qty }}, {{ formatIDR(r.line.unitPrice) }}</span>
+                </span>
+                <span class="shrink-0 text-right"><span class="block text-sm font-semibold">{{ formatIDR(r.amount) }}</span><span class="badge mt-1" :class="r.badge">{{ r.status }}</span></span>
+              </label>
+            </li>
+          </ul>
+          <div class="hidden max-h-[22rem] overflow-y-auto rounded-panel border border-ink-200 md:block">
+            <table class="table-std">
               <thead class="sticky top-0 z-10 bg-ink-50">
                 <tr>
-                  <th class="w-10">
-                    <span class="sr-only">Pilih</span>
-                    <input
-                      type="checkbox"
-                      class="h-4 w-4 rounded border-ink-300 accent-accent-500"
-                      :checked="rabPurchaseAllSelected"
-                      :indeterminate="rabPurchaseSelectedCount > 0 && !rabPurchaseAllSelected"
-                      @change="selectAllRabPurchaseLines($event.target.checked)"
-                    />
-                  </th>
-                  <th class="min-w-[11rem]">Item</th>
-                  <th class="text-right w-28">Beli</th>
-                  <th class="text-right w-28">Harga</th>
-                  <th class="text-right w-32">Jumlah</th>
+                  <th class="w-10"><input type="checkbox" class="check align-middle" aria-label="Pilih semua" :checked="rabPurchaseAllSelected" :indeterminate="rabPurchaseSelectedCount > 0 && !rabPurchaseAllSelected" @change="selectAllRabPurchaseLines($event.target.checked)" /></th>
+                  <th>Barang</th><th>Beli</th><th class="text-right">Harga</th><th>Status</th><th class="text-right">Jumlah</th>
                 </tr>
               </thead>
               <tbody>
-                <tr
-                  v-for="(line, i) in rabPurchaseDraft.lines"
-                  :key="rabLineKey(line, i)"
-                  class="even:bg-ink-50/50 align-top"
-                  :class="rabPurchaseSelected[rabLineKey(line, i)] ? '' : 'opacity-50'"
-                >
-                  <td class="py-3 w-10">
-                    <input
-                      type="checkbox"
-                      class="h-4 w-4 rounded border-ink-300 accent-accent-500 mt-1"
-                      :checked="Boolean(rabPurchaseSelected[rabLineKey(line, i)])"
-                      :aria-label="`Pilih ${line.name}`"
-                      @change="toggleRabPurchaseLine(line, i, $event.target.checked)"
-                    />
-                  </td>
-                  <td class="py-3">
-                    <div class="flex flex-wrap items-center gap-1.5 mb-1">
-                      <span
-                        v-if="line.matchStatus === 'matched'"
-                        class="badge bg-green-100 text-green-700"
-                      >
-                        Gudang
-                      </span>
-                      <span v-else class="badge bg-sky-100 text-sky-800">Baru</span>
-                      <span v-if="line.stockCovered" class="badge bg-emerald-100 text-emerald-800">Stok cukup</span>
-                      <span v-if="line.source === 'extra'" class="badge bg-amber-100 text-amber-800">Tambahan</span>
-                    </div>
-                    <div class="font-medium text-ink-900 leading-snug break-words">{{ line.name }}</div>
-                    <div v-if="line.code" class="text-[11px] font-mono text-ink-400 mt-0.5">{{ line.code }}</div>
-                  </td>
-                  <td class="num whitespace-nowrap py-3">
-                    <div class="tabular-nums text-ink-900">{{ formatNumber(line.quantity) }} {{ line.unit }}</div>
-                    <div v-if="line.conversionHint" class="text-[11px] text-sky-800 font-sans normal-case mt-0.5">
-                      {{ line.conversionHint }}
-                    </div>
-                    <div
-                      v-if="line.requiredQuantity != null"
-                      class="text-[11px] text-ink-400 font-sans normal-case mt-0.5"
-                    >
-                      perlu {{ formatNumber(line.requiredQuantity) }} {{ line.requiredUnit || line.stockUnit || '' }}
-                      <span v-if="line.alreadyPurchased"> · beli {{ formatNumber(line.alreadyPurchased) }}</span>
-                      <span v-if="line.stockAvailable"> · stok {{ formatNumber(line.stockAvailable) }}</span>
-                    </div>
-                  </td>
-                  <td class="num whitespace-nowrap py-3 text-ink-600">{{ formatIDR(line.unitPrice) }}</td>
-                  <td class="num whitespace-nowrap py-3 font-medium text-ink-900">
-                    {{ formatIDR(line.quantity * line.unitPrice) }}
-                  </td>
+                <tr v-for="r in rabPurchaseRows" :key="r.key">
+                  <td><input type="checkbox" class="check align-middle" :checked="r.checked" :aria-label="`Pilih ${r.line.name}`" @change="toggleRabPurchaseLine(r.line, r.index, $event.target.checked)" /></td>
+                  <td><span class="block font-medium">{{ r.line.name }}</span><span class="block text-xs text-ink-500">{{ r.need }}</span></td>
+                  <td class="whitespace-nowrap">{{ r.qty }}</td>
+                  <td class="num">{{ formatIDR(r.line.unitPrice) }}</td>
+                  <td><span class="badge whitespace-nowrap" :class="r.badge">{{ r.status }}</span></td>
+                  <td class="num font-medium">{{ formatIDR(r.amount) }}</td>
                 </tr>
               </tbody>
-              <tfoot class="sticky bottom-0 bg-ink-100 border-t border-ink-200">
-                <tr>
-                  <td colspan="4" class="py-2.5 text-right text-xs font-medium text-ink-500">
-                    Subtotal barang
-                  </td>
-                  <td class="num py-2.5 font-semibold text-ink-900">{{ formatIDR(rabPurchaseGoodsTotal) }}</td>
-                </tr>
-              </tfoot>
             </table>
           </div>
+          <p class="mt-3 text-xs text-ink-500">Kabel roll dibeli utuh. Sisa meter masuk stok gudang.</p>
         </div>
 
-        <div
-          v-if="rabPurchaseDraft?.skippedLines?.length"
-          class="rounded-panel border border-emerald-200 bg-emerald-50/60 px-3 py-2.5 text-xs text-emerald-900"
-        >
-          <div class="font-semibold mb-1">{{ rabPurchaseDraft.skippedLines.length }} barang sudah terpenuhi</div>
-          <ul class="space-y-0.5 text-emerald-800/90">
-            <li v-for="(line, i) in rabPurchaseDraft.skippedLines" :key="i">
-              {{ line.name }}
-              <span class="text-emerald-700/80">
-                · perlu {{ formatNumber(line.requiredQuantity) }}{{ line.unit ? ` ${line.unit}` : '' }}
-                <span v-if="line.alreadyPurchased"> · sudah beli {{ formatNumber(line.alreadyPurchased) }}</span>
-                <span v-if="line.stockAvailable"> · stok {{ formatNumber(line.stockAvailable) }}</span>
-              </span>
-            </li>
+        <details v-if="rabPurchaseDraft?.skippedLines?.length" class="note-box bg-green-100 text-green-700">
+          <summary class="cursor-pointer font-medium">{{ rabPurchaseDraft.skippedLines.length }} barang sudah terpenuhi</summary>
+          <ul class="mt-2 space-y-1">
+            <li v-for="(line, i) in rabPurchaseDraft.skippedLines" :key="i">{{ line.name }}: {{ rabNeedText(line, line.unit) }}</li>
           </ul>
+        </details>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="date-field col-span-2 sm:col-span-1"><span class="label">Tanggal</span><DateInput v-model="rabPurchaseForm.date" required /></div>
+          <div class="col-span-2 min-w-0 sm:col-span-1">
+            <div class="flex items-baseline justify-between"><span class="label">Supplier</span><button type="button" class="link-action" @click="openRabSuppliers">Kelola</button></div>
+            <AppSelect v-model="rabPurchaseForm.supplier" :options="(suppliers || []).map((s) => ({ value: s.name, label: s.name }))" placeholder="Pilih supplier" search-placeholder="Cari supplier…" required aria-label="Supplier" />
+          </div>
+          <div><label class="label">Ongkir</label><IdrInput v-model="rabPurchaseForm.shippingFee" input-class="w-full" /></div>
+          <div><label class="label">Biaya platform</label><IdrInput v-model="rabPurchaseForm.platformFee" input-class="w-full" /></div>
+          <div class="col-span-2"><label class="label" for="rab-buy-notes">Catatan</label><input id="rab-buy-notes" v-model="rabPurchaseForm.notes" class="input" placeholder="Opsional" /></div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="date-field">
-            <label class="label">Tanggal</label>
-            <DateInput v-model="rabPurchaseForm.date" required />
-          </div>
-          <div class="min-w-0">
-            <label class="label">Supplier</label>
-            <div class="flex gap-2 min-w-0">
-              <AppSelect class="flex-1" v-model="rabPurchaseForm.supplier" :options="(suppliers || []).map((s) => ({ value: s.name, label: s.name }))" placeholder="Pilih supplier..." search-placeholder="Cari supplier…" required />
-              <button type="button" class="btn-secondary shrink-0" title="Kelola supplier" @click="openRabSuppliers">
-                <PlusIcon class="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-          <div>
-            <label class="label">Ongkir</label>
-            <IdrInput v-model="rabPurchaseForm.shippingFee" input-class="w-full" />
-          </div>
-          <div>
-            <label class="label">Fee platform</label>
-            <IdrInput v-model="rabPurchaseForm.platformFee" input-class="w-full" />
-          </div>
-          <div class="sm:col-span-2">
-            <label class="label">Catatan</label>
-            <textarea v-model="rabPurchaseForm.notes" class="input min-h-[4rem]" rows="2" />
-          </div>
-        </div>
+        <dl class="sum-box">
+          <div><dt>Subtotal barang</dt><dd>{{ formatIDR(rabPurchaseGoodsTotal) }}</dd></div>
+          <div v-if="rabPurchaseGrandTotal !== rabPurchaseGoodsTotal"><dt>Ongkir dan biaya platform</dt><dd>{{ formatIDR(rabPurchaseGrandTotal - rabPurchaseGoodsTotal) }}</dd></div>
+          <div class="sum-box__total"><dt>Total pembelian</dt><dd>{{ formatIDR(rabPurchaseGrandTotal) }}</dd></div>
+        </dl>
 
-        <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm">
-          <dl class="space-y-1.5">
-            <div class="flex justify-between gap-4">
-              <dt class="text-ink-500">Subtotal barang</dt>
-              <dd class="tabular-nums">{{ formatIDR(rabPurchaseGoodsTotal) }}</dd>
-            </div>
-            <div v-if="rabPurchaseForm.shippingFee" class="flex justify-between gap-4">
-              <dt class="text-ink-500">Ongkir</dt>
-              <dd class="tabular-nums">{{ formatIDR(rabPurchaseForm.shippingFee) }}</dd>
-            </div>
-            <div v-if="rabPurchaseForm.platformFee" class="flex justify-between gap-4">
-              <dt class="text-ink-500">Fee platform</dt>
-              <dd class="tabular-nums">{{ formatIDR(rabPurchaseForm.platformFee) }}</dd>
-            </div>
-            <div class="flex justify-between gap-4 border-t border-ink-200 pt-2 font-semibold">
-              <dt>Total pembelian</dt>
-              <dd class="tabular-nums text-base">{{ formatIDR(rabPurchaseGrandTotal) }}</dd>
-            </div>
-          </dl>
-        </div>
-
-        <p v-if="rabPurchaseError" class="text-sm text-red-600">{{ rabPurchaseError }}</p>
-        <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="closeRabPurchase"><XMarkIcon class="w-4 h-4" />Batal</button>
-          <button
-            type="submit"
-            class="btn-primary"
-            :disabled="rabPurchaseSaving || !rabPurchaseSelectedCount"
-          >
-            <CheckIcon class="w-4 h-4" />{{
-              rabPurchaseSaving
-                ? 'Mencatat…'
-                : rabPurchaseSelectedCount
-                  ? `Catat ${rabPurchaseSelectedCount} barang`
-                  : 'Pilih barang'
-            }}
-          </button>
+        <p v-if="rabPurchaseError" class="note-box bg-red-100 text-red-600" role="alert">{{ rabPurchaseError }}</p>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <p class="w-full text-center text-sm text-ink-500 sm:mr-auto sm:w-auto">{{ rabPurchaseSelectedCount }} dari {{ rabPurchaseRows.length }} barang dipilih</p>
+          <button type="button" class="btn-secondary max-sm:flex-1" @click="closeRabPurchase">Batal</button>
+          <button type="submit" class="btn-primary max-sm:flex-1" :disabled="rabPurchaseSaving || !rabPurchaseSelectedCount"><CheckIcon />{{ rabPurchaseSaving ? 'Mencatat…' : rabPurchaseSelectedCount ? `Catat ${rabPurchaseSelectedCount} barang` : 'Pilih barang' }}</button>
         </div>
       </form>
     </AppModal>
@@ -1847,7 +1725,7 @@ watch(tab, showActiveTab, { flush: 'post' })
           </div>
           <div>
             <label class="label">Catatan</label>
-            <input v-model="rabSupplierForm.notes" class="input" placeholder="opsional" />
+            <input v-model="rabSupplierForm.notes" class="input" placeholder="Opsional" />
           </div>
           <p v-if="rabSupplierError" class="text-sm text-red-600">{{ rabSupplierError }}</p>
           <div class="flex justify-end">
@@ -1882,7 +1760,7 @@ watch(tab, showActiveTab, { flush: 'post' })
         <JobTypePicker v-model="info.jobType" />
         <div><label class="label">Catatan</label><textarea v-model="info.description" class="input" rows="4" placeholder="Lokasi, paket, atau catatan lapangan" /></div>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="showInfo = false"><XMarkIcon />Batal</button>
+          <button type="button" class="btn-secondary" @click="showInfo = false">Batal</button>
           <button type="submit" class="btn-primary" :disabled="savingInfo"><CheckIcon />{{ savingInfo ? 'Menyimpan…' : 'Simpan' }}</button>
         </div>
       </form>
@@ -1901,12 +1779,12 @@ watch(tab, showActiveTab, { flush: 'post' })
             <div><label class="label">Jumlah</label><IdrInput v-model="row.amount" /></div>
             <div><label class="label">Metode</label><AppSelect v-model="row.method" :options="DP_METHODS.map((m) => ({ value: m.id, label: m.label }))" /></div>
           </div>
-          <div><label class="label">Catatan</label><input v-model="row.notes" class="input" placeholder="opsional, mis. transfer BCA" /></div>
+          <div><label class="label">Catatan</label><input v-model="row.notes" class="input" placeholder="Opsional, misalnya transfer BCA" /></div>
         </div>
         <button type="button" class="link-add" @click="addDpRow"><PlusIcon />Tambah DP lain</button>
         <p class="text-sm text-ink-500">Total DP <span class="font-semibold text-ink-900">{{ formatIDR(liveDpTotal) }}</span>, sisa {{ formatIDR(outstanding) }}</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="closeDp"><XMarkIcon />Batal</button>
+          <button type="button" class="btn-secondary" @click="closeDp">Batal</button>
           <button type="submit" class="btn-primary" :disabled="savingDp"><CheckIcon />{{ savingDp ? 'Menyimpan…' : 'Simpan DP' }}</button>
         </div>
       </form>
@@ -1939,7 +1817,7 @@ watch(tab, showActiveTab, { flush: 'post' })
           <button type="button" class="link-add !text-ink-500" @click="openTechnicians(wageRows.findIndex((r) => !r.technicianId))">Kelola daftar teknisi</button>
         </div>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="closeWages"><XMarkIcon />Batal</button>
+          <button type="button" class="btn-secondary" @click="closeWages">Batal</button>
           <button type="submit" class="btn-primary" :disabled="savingWages"><CheckIcon />{{ savingWages ? 'Menyimpan…' : 'Simpan upah' }}</button>
         </div>
       </form>
@@ -1961,7 +1839,7 @@ watch(tab, showActiveTab, { flush: 'post' })
       <form class="space-y-3" @submit.prevent="saveCommission">
         <div>
           <label class="label">Untuk siapa</label>
-          <input v-model="commissionForm.payee" class="input" required maxlength="80" placeholder="mis. Andi (yang mereferensikan klien)" />
+          <input v-model="commissionForm.payee" class="input" required maxlength="80" placeholder="Misalnya Andi (yang mereferensikan klien)" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -1987,7 +1865,7 @@ watch(tab, showActiveTab, { flush: 'post' })
         <div><label class="label">Catatan (opsional)</label><input v-model="commissionForm.notes" class="input" maxlength="120" placeholder="mis. transfer BCA" /></div>
         <p class="text-xs text-ink-500">Disimpan ke Pengeluaran kategori <strong>Komisi</strong>, terikat ke proyek ini, dan mengurangi laba proyek.</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="commissionForm = null"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="button" class="btn-secondary" @click="commissionForm = null">Batal</button>
           <button type="submit" class="btn-primary" :disabled="savingCommission || !commissionForm.amount || !commissionForm.payee.trim()">
             <CheckIcon class="w-4 h-4" />{{ savingCommission ? 'Menyimpan…' : 'Simpan komisi' }}
           </button>
@@ -2003,7 +1881,7 @@ watch(tab, showActiveTab, { flush: 'post' })
           <p class="text-xs text-ink-500 mt-1">Pilih tanggal lampau bila pekerjaan sebenarnya selesai sebelum hari ini.</p>
         </div>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="completeDate = ''"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="button" class="btn-secondary" @click="completeDate = ''">Batal</button>
           <button type="submit" class="btn-primary"><CheckCircleIcon class="w-4 h-4" />Ya, selesai</button>
         </div>
       </form>
@@ -2021,27 +1899,27 @@ watch(tab, showActiveTab, { flush: 'post' })
             <DateInput v-model="datesForm.completedAt" required :min="datesForm.startedAt || ''" :max="todayStr()" />
           </div>
         </div>
-        <p class="text-xs text-ink-500">Hanya koreksi tanggal — status, stok, dan keuangan proyek tidak berubah.</p>
+        <p class="text-xs text-ink-500">Hanya koreksi tanggal. Status, stok, dan keuangan proyek tidak berubah.</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="datesForm = null"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="button" class="btn-secondary" @click="datesForm = null">Batal</button>
           <button type="submit" class="btn-primary" :disabled="datesSaving"><CheckIcon class="w-4 h-4" />{{ datesSaving ? 'Menyimpan…' : 'Simpan' }}</button>
         </div>
       </form>
     </AppModal>
 
-    <AppModal v-if="renameTarget" title="Ubah nama file" @close="closeRename">
+    <AppModal v-if="renameTarget" title="Ganti nama file" @close="closeRename">
       <form class="space-y-3" @submit.prevent="saveRename">
         <div>
           <label class="label">Nama</label>
           <div class="flex items-center gap-2">
             <input v-model="renameName" class="input flex-1" required maxlength="160" />
-            <span class="font-mono text-sm text-ink-500 shrink-0">.{{ fileExt(renameTarget.filename).toLowerCase() }}</span>
+            <span class="text-sm text-ink-500 shrink-0">.{{ fileExt(renameTarget.filename).toLowerCase() }}</span>
           </div>
-          <p class="text-xs text-ink-400 mt-1">Ekstensi tidak diubah agar preview tetap jalan.</p>
+          <p class="text-xs text-ink-500 mt-1.5">Jenis filenya tetap sama.</p>
         </div>
         <p v-if="renameError" class="text-sm text-red-600">{{ renameError }}</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="closeRename"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="button" class="btn-secondary" @click="closeRename">Batal</button>
           <button type="submit" class="btn-primary" :disabled="renameSaving">
             <CheckIcon class="w-4 h-4" />{{ renameSaving ? 'Menyimpan…' : 'Simpan' }}
           </button>

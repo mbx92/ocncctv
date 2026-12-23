@@ -1,5 +1,5 @@
 <script setup>
-import { ArrowPathIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, BuildingStorefrontIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { copyText } from '~/composables/copyText.js'
 import { relativeDay, shortDate } from '~/utils/dateText.js'
 import { priceChange } from '~/utils/stockView.js'
@@ -141,9 +141,7 @@ watch(
     <p v-else-if="source === 'remote' && total" class="note-box bg-amber-100 text-amber-700">Harga ini langsung dari Google Sheets dan belum tersimpan.{{ isAdmin ? ' Tekan Sync untuk menyimpannya.' : '' }}</p>
 
     <p v-if="loading && !total" class="panel px-4 py-10 text-center text-sm text-ink-500">Memuat…</p>
-    <p v-else-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">
-      {{ search ? 'Tidak ada barang yang cocok.' : `Katalog merek ini masih kosong. ${isAdmin ? 'Tekan Sync untuk mengisinya dari Google Sheets.' : 'Minta admin menyinkronkan harga.'}` }}
-    </p>
+    <EmptyState v-else-if="!total" :icon="BuildingStorefrontIcon" :filtered="Boolean(search)" title="Katalog merek ini masih kosong" none="Tidak ada barang yang cocok" :text="isAdmin ? 'Tekan Sync untuk mengisinya dari Google Sheets.' : 'Minta admin memperbarui harganya.'" @reset="search = ''" />
     <div v-else class="panel overflow-hidden" :class="loading ? 'opacity-60' : ''">
       <!-- Tabel (desktop) -->
       <div class="hidden md:block overflow-x-auto">

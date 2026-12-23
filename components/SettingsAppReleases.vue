@@ -168,7 +168,7 @@ async function remove(row) {
       </label>
       <div><label class="label" for="apk-notes">Catatan rilis</label><textarea id="apk-notes" v-model="notes" class="input" rows="3" maxlength="2000" placeholder="Tulis apa yang berubah" :disabled="uploading" /></div>
       <AppSwitch v-model="mandatory" label="Wajib diperbarui" hint="Tablet tidak bisa menunda" :disabled="uploading" />
-      <div v-if="uploading" class="h-1.5 overflow-hidden rounded-full bg-ink-200" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100"><div class="h-full rounded-full bg-accent-500 transition-all" :style="{ width: `${progress}%` }" /></div>
+      <div v-if="uploading" class="h-1.5 overflow-hidden rounded-full bg-ink-200" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100"><div class="h-full rounded-full bg-accent-500 dark:bg-accent-400 transition-all" :style="{ width: `${progress}%` }" /></div>
       <p v-if="errorMsg" class="text-sm text-red-600" role="alert">{{ errorMsg }}</p>
       <button type="submit" class="btn-primary" :disabled="!file || uploading"><component :is="uploading ? ArrowUpTrayIcon : CheckIcon" />{{ uploading ? `Mengunggah ${progress}%` : 'Rilis versi ini' }}</button>
       <p class="text-xs text-ink-500">Versi dibaca dari APK. Nomor build harus lebih besar dari rilis terakhir, diatur di tablet/pubspec.yaml. Tablet memeriksa pembaruan saat aplikasi dibuka.</p>

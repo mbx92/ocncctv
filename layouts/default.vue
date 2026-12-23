@@ -1,5 +1,5 @@
 <script setup>
-import { ArrowRightStartOnRectangleIcon, Cog6ToothIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, ArrowRightStartOnRectangleIcon, Cog6ToothIcon, MoonIcon, SunIcon } from '@heroicons/vue/24/outline'
 import { roleLabel } from '~/utils/roles.js'
 
 const authUser = useState('authUser')
@@ -7,6 +7,10 @@ const isTechnician = computed(() => authUser.value?.role === 'technician')
 
 const menuOpen = ref(false)
 const route = useRoute()
+const { isDark, set: setTheme } = useTheme()
+const { failed, shown: failedShown, retrying, retry } = useLoadFailed()
+// Halaman berikutnya belum siap setelah sepertiga detik: tampilkan bentuknya dulu.
+const { isLoading: slowPage } = useLoadingIndicator({ throttle: 350, hideDelay: 0, resetDelay: 0 })
 const navQuery = ref('')
 const desktopNav = ref(null)
 watch(() => route.fullPath, () => {
@@ -21,7 +25,7 @@ function openFirstMatch(nav) {
 // Beranda di HP dibuka dengan jadwal gelap, jadi bilah atasnya ikut gelap.
 const darkTop = computed(() => route.path === '/' && !isTechnician.value && !menuOpen.value)
 useHead({
-  meta: [{ name: 'theme-color', media: '(max-width: 767px)', content: () => (darkTop.value ? '#171c20' : '#edf0f2') }]
+  meta: [{ name: 'theme-color', media: '(max-width: 767px)', content: () => (darkTop.value ? (isDark.value ? '#232c33' : '#171c20') : isDark.value ? '#0e1215' : '#edf0f2') }]
 })
 
 async function logout() {
@@ -35,7 +39,7 @@ async function logout() {
   <div class="app-shell min-h-screen md:flex max-w-full">
     <header
       class="app-topbar print:hidden md:hidden sticky top-0 z-40 flex items-center gap-2 px-4 pt-safe min-h-topbar-safe"
-      :class="darkTop ? 'app-topbar--dark bg-ink-900 text-white' : 'bg-ink-100/95 text-ink-900 backdrop-blur-md'"
+      :class="darkTop ? 'app-topbar--dark bg-ink-900 text-white' : 'bg-canvas/95 text-ink-900 backdrop-blur-md'"
     >
       <NuxtLink to="/" class="flex items-center gap-2 font-semibold" aria-label="OCN, ke beranda">
         <OcnMark class="w-7 h-7" />OCN
@@ -61,6 +65,9 @@ async function logout() {
           <p class="text-sm font-semibold truncate leading-5">{{ authUser.username }}</p>
           <p class="text-xs text-ink-500">{{ roleLabel[authUser.role] || authUser.role }}</p>
         </div>
+        <button v-if="isTechnician" type="button" class="p-1.5 rounded-lg text-ink-600 hover:bg-ink-200 hover:text-ink-900" :title="isDark ? 'Tema terang' : 'Tema gelap'" :aria-label="isDark ? 'Pakai tema terang' : 'Pakai tema gelap'" @click="setTheme(isDark ? 'terang' : 'gelap')">
+          <component :is="isDark ? SunIcon : MoonIcon" class="w-5 h-5" />
+        </button>
         <NuxtLink v-if="!isTechnician" to="/settings" active-class="!bg-white !text-accent-500" class="p-1.5 rounded-lg text-ink-600 hover:bg-ink-200 hover:text-ink-900" title="Pengaturan" aria-label="Pengaturan">
           <Cog6ToothIcon class="w-5 h-5" />
         </NuxtLink>
@@ -71,7 +78,14 @@ async function logout() {
     </aside>
 
     <main class="app-main flex-1 w-full min-w-0 max-w-full px-3 pt-3 sm:px-4 md:p-6 md:pl-2 pb-bottom-nav">
-      <slot />
+      <PageSkeleton v-if="slowPage" />
+      <div v-show="!slowPage">
+        <p v-if="failed && !failedShown" class="note-box mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 bg-red-100 text-red-700" role="alert">
+          <span class="min-w-0 flex-1">Sebagian data gagal dimuat. Data Anda tetap aman.</span>
+          <button type="button" class="btn-secondary" :disabled="retrying" @click="retry"><ArrowPathIcon />{{ retrying ? 'Memuat…' : 'Coba lagi' }}</button>
+        </p>
+        <slot />
+      </div>
     </main>
 
     <AppMenuSheet v-if="menuOpen" @close="menuOpen = false" @logout="logout" />

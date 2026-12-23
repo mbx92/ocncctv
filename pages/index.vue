@@ -1,5 +1,5 @@
 <script setup>
-import { ArrowPathIcon, ChartBarIcon, CheckCircleIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, ChartBarIcon, CheckIcon } from '@heroicons/vue/24/outline'
 
 const isTechnician = computed(() => useState('authUser').value?.role === 'technician')
 const { data, refresh, status } = await useFetch('/api/dashboard', {
@@ -134,7 +134,7 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
         <div class="flex items-end justify-between gap-6 lg:mb-5">
           <div class="min-w-0">
             <h2 class="panel-title">Laba bersih {{ monthName }}</h2>
-            <p class="mt-1 text-[2rem] leading-10 sm:text-[2.75rem] sm:leading-[3rem] font-semibold tracking-[-0.025em] tabular-nums whitespace-nowrap" :class="(data?.pl?.netProfit || 0) < 0 ? 'text-red-600' : ''">{{ formatIDR(data?.pl?.netProfit) }}</p>
+            <p class="mt-1 text-[2rem] leading-10 sm:text-[2.75rem] sm:leading-[3rem] font-semibold tracking-[-0.025em] whitespace-nowrap" :class="(data?.pl?.netProfit || 0) < 0 ? 'text-red-600' : ''">{{ formatIDR(data?.pl?.netProfit) }}</p>
             <p class="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-500">
               <span class="badge" :class="profitChange.class">{{ profitChange.text }}</span>dari periode yang sama bulan lalu
             </p>
@@ -142,8 +142,8 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
           </div>
           <div v-if="bars.length" class="hidden xl:flex h-36 items-end gap-2.5 shrink-0" role="img" :aria-label="`Laba bersih dalam juta rupiah: ${bars.map((b) => `${b.label} ${b.short}`).join(', ')}`">
             <div v-for="b in bars" :key="b.key" class="flex h-full w-11 flex-col items-center justify-end text-xs text-ink-500">
-              <span class="mb-1 tabular-nums" :class="b.current ? 'font-semibold text-ink-900' : ''">{{ b.short }}</span>
-              <span class="block w-full min-h-0 rounded-lg" :class="b.value < 0 ? 'bg-red-200' : b.current ? 'bg-accent-500' : 'bg-accent-100'" :style="{ height: `${b.height * 0.72}%` }" />
+              <span class="mb-1" :class="b.current ? 'font-semibold text-ink-900' : ''">{{ b.short }}</span>
+              <span class="block w-full min-h-0 rounded-lg" :class="b.value < 0 ? 'bg-red-200' : b.current ? 'bg-accent-500 dark:bg-accent-400' : 'bg-accent-100'" :style="{ height: `${b.height * 0.72}%` }" />
               <span class="mt-1.5">{{ b.label }}</span>
             </div>
           </div>
@@ -151,7 +151,7 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
         <div class="mt-5 lg:mt-auto grid grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-4 rounded-panel bg-ink-50 p-4">
           <NuxtLink v-for="s in strip" :key="s.label" :to="s.to" class="group min-w-0">
             <span class="block text-xs text-ink-500">{{ s.label }}</span>
-            <span class="block mt-0.5 text-base font-semibold tracking-tight tabular-nums truncate group-hover:underline">{{ formatIDR(s.value) }}</span>
+            <span class="block mt-0.5 text-base font-semibold tracking-tight truncate group-hover:underline">{{ formatIDR(s.value) }}</span>
             <span class="block text-xs" :class="s.bad ? 'text-red-600' : 'text-ink-500'">{{ s.note }}</span>
           </NuxtLink>
         </div>
@@ -166,8 +166,8 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
             </ProgressRing>
           </div>
           <dl class="space-y-2 text-sm">
-            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-accent-500" /><dt class="text-ink-600">Sudah dibayar</dt><dd class="ml-auto font-semibold tabular-nums">{{ formatIDR(projectMoney.paid) }}</dd></div>
-            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-ink-300" /><dt class="text-ink-600">Belum dibayar</dt><dd class="ml-auto font-semibold tabular-nums">{{ formatIDR(projectMoney.remaining) }}</dd></div>
+            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-accent-500 dark:bg-accent-400" /><dt class="text-ink-600">Sudah dibayar</dt><dd class="ml-auto font-semibold">{{ formatIDR(projectMoney.paid) }}</dd></div>
+            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-ink-300" /><dt class="text-ink-600">Belum dibayar</dt><dd class="ml-auto font-semibold">{{ formatIDR(projectMoney.remaining) }}</dd></div>
           </dl>
         </template>
         <p v-else class="mt-2 text-sm text-ink-500">Belum ada proyek berjalan yang punya nilai.</p>
@@ -187,14 +187,14 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
               <span class="block min-w-0">
                 <span class="block text-sm font-semibold md:truncate">{{ a.title }}</span>
                 <span class="block text-xs text-ink-500 truncate">{{ a.body }}</span>
-                <span v-if="a.amount != null" class="block md:hidden text-xs text-ink-500 tabular-nums">{{ formatIDR(a.amount) }}</span>
+                <span v-if="a.amount != null" class="block md:hidden text-xs text-ink-500">{{ formatIDR(a.amount) }}</span>
               </span>
             </div>
-            <span v-if="a.amount != null" class="hidden md:block text-sm font-medium tabular-nums shrink-0">{{ formatIDR(a.amount) }}</span>
+            <span v-if="a.amount != null" class="hidden md:block text-sm font-medium shrink-0">{{ formatIDR(a.amount) }}</span>
             <NuxtLink :to="a.to" class="btn-secondary shrink-0 md:min-w-[6rem]">{{ a.cta }}</NuxtLink>
           </li>
         </ul>
-        <p v-else class="mt-3 flex items-center gap-2 text-sm text-ink-500"><CheckCircleIcon class="w-5 h-5 text-green-700" />Tidak ada yang perlu ditindaklanjuti.</p>
+        <div v-else class="grid justify-items-center gap-3 py-10 text-center text-sm font-medium"><span class="grid h-12 w-12 place-items-center rounded-full bg-green-100 text-green-700"><CheckIcon class="h-6 w-6" /></span>Tidak ada yang perlu ditindaklanjuti</div>
       </section>
 
       <div class="space-y-3 md:space-y-4 min-w-0">
@@ -209,7 +209,7 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
           <dl class="mt-3 grid grid-cols-4 gap-2">
             <div v-for="q in quoteParts" :key="q.key" class="flex flex-col-reverse">
               <dt class="flex items-center gap-1 text-xs text-ink-500"><span class="w-1.5 h-1.5 rounded-full" :class="q.color" />{{ q.label }}</dt>
-              <dd class="font-semibold tabular-nums">{{ q.count }}</dd>
+              <dd class="font-semibold">{{ q.count }}</dd>
             </div>
           </dl>
           <p class="mt-3 text-xs text-ink-500">Nilai RAB {{ formatIDR(data?.quotes?.rabValue) }}<template v-if="data?.quotes?.dealRate != null">, {{ data.quotes.dealRate }}% jadi deal</template></p>
@@ -224,7 +224,7 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
             <li v-for="s in lowStock.slice(0, 5)" :key="s.key">
               <NuxtLink :to="s.to" class="flex items-center justify-between gap-2 py-1.5 text-sm hover:underline">
                 <span class="truncate">{{ s.name }}</span>
-                <span class="badge shrink-0 tabular-nums" :class="s.empty ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'">{{ s.label }}</span>
+                <span class="badge shrink-0" :class="s.empty ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'">{{ s.label }}</span>
               </NuxtLink>
             </li>
           </ul>
@@ -245,7 +245,7 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
           <span class="min-w-0">
             <span class="block text-sm font-semibold truncate">{{ p.name }}</span>
             <span class="block text-xs text-ink-500 truncate">{{ p.customer || p.type }}<template v-if="p.progress != null">, modul {{ p.progress }}%</template></span>
-            <span class="block text-xs font-medium tabular-nums" :class="p.value && p.remaining === p.value ? 'text-red-600' : 'text-ink-700'">{{ !p.value ? 'Nilai belum diisi' : p.remaining === p.value ? `Belum dibayar, ${formatIDR(p.value)}` : p.remaining ? `Sisa ${formatIDR(p.remaining)}` : 'Lunas' }}</span>
+            <span class="block text-xs font-medium" :class="p.value && p.remaining === p.value ? 'text-red-600' : 'text-ink-700'">{{ !p.value ? 'Nilai belum diisi' : p.remaining === p.value ? `Belum dibayar, ${formatIDR(p.value)}` : p.remaining ? `Sisa ${formatIDR(p.remaining)}` : 'Lunas' }}</span>
           </span>
         </NuxtLink>
       </div>
@@ -260,7 +260,7 @@ const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
       <dl class="mt-3 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
         <div v-for="d in details" :key="d.label" class="min-w-0">
           <dt class="text-xs text-ink-500">{{ d.label }}</dt>
-          <dd class="mt-0.5 font-semibold tracking-tight tabular-nums truncate" :class="(d.value || 0) < 0 ? 'text-red-600' : ''">{{ formatIDR(d.value) }}</dd>
+          <dd class="mt-0.5 font-semibold tracking-tight truncate" :class="(d.value || 0) < 0 ? 'text-red-600' : ''">{{ formatIDR(d.value) }}</dd>
           <dd v-if="d.note" class="text-xs text-ink-500 truncate">{{ d.note }}</dd>
         </div>
       </dl>

@@ -62,7 +62,7 @@ export function metersFromRolls(rolls, metersPerRoll) {
 
 export function formatRollHint(metersPerRoll) {
   const n = Math.max(Math.round(Number(metersPerRoll) || 0), 0)
-  return n > 1 ? `1 roll = ${n} meter` : ''
+  return n > 1 ? `1 roll berisi ${n} meter` : ''
 }
 
 export function cableRollInfo(item = {}) {

@@ -11,7 +11,7 @@ const counts = computed(() => {
   if (row.created) parts.push(`${row.created} baru`)
   if (row.updated) parts.push(`${row.updated} diperbarui`)
   if (row.removed) parts.push(`${row.removed} dihapus`)
-  return parts.join(' · ')
+  return parts.join(', ')
 })
 
 function onToggle() {
@@ -32,7 +32,7 @@ function onToggle() {
       <BuildingStorefrontIcon class="w-4 h-4" />
       <span
         v-if="unread"
-        class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-teal-500 ring-2 ring-white"
+        class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-red-500 ring-2 ring-white"
       />
     </button>
 
@@ -50,17 +50,15 @@ function onToggle() {
         </div>
         <div v-if="notice?.lastSyncedAt" class="px-4 py-3 space-y-1.5">
           <p class="text-sm font-medium text-ink-900">Katalog sudah diperbarui</p>
-          <p class="text-xs text-ink-600">{{ notice.message || 'Data harga dari supplier sudah di-sync.' }}</p>
+          <p class="text-xs text-ink-600">{{ notice.message || 'Harga terbaru dari supplier sudah masuk.' }}</p>
           <p class="text-xs text-ink-500">
-            {{ formatCatalogSyncTime(notice.lastSyncedAt) }}
-            <span v-if="notice.source === 'schedule'"> · otomatis</span>
-            <span v-if="counts"> · {{ counts }}</span>
+            {{ formatCatalogSyncTime(notice.lastSyncedAt) }}<template v-if="notice.source === 'schedule'">, otomatis</template><template v-if="counts">, {{ counts }}</template>
           </p>
-          <NuxtLink to="/catalog" class="inline-flex text-xs font-medium text-teal-800 hover:underline pt-1" @click="close">
+          <NuxtLink to="/catalog" class="link-action inline-block pt-1" @click="close">
             Buka katalog
           </NuxtLink>
         </div>
-        <p v-else class="px-4 py-6 text-sm text-ink-400 text-center">Belum ada sync katalog.</p>
+        <p v-else class="px-4 py-6 text-sm text-ink-500 text-center">Katalog belum pernah diperbarui.</p>
       </div>
     </Teleport>
   </div>

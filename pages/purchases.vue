@@ -1,5 +1,5 @@
 <script setup>
-import { AdjustmentsHorizontalIcon, CheckIcon, ClipboardDocumentIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { AdjustmentsHorizontalIcon, CheckIcon, ClipboardDocumentIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, TruckIcon } from '@heroicons/vue/24/outline'
 import { PERIOD_OPTIONS, inPeriod } from '~/utils/period.js'
 import { shortDate } from '~/utils/dateText.js'
 import { sanitizeText } from '~/utils/sanitizeText.js'
@@ -158,7 +158,7 @@ function purchaseItemsText(p) {
       if (!name) return ''
       const qty = formatNumber(l.quantity)
       const unit = String(l.unit || '').trim()
-      return `${name} — ${qty}${unit ? ` ${unit}` : ''}`
+      return `${name}, ${qty}${unit ? ` ${unit}` : ''}`
     })
     .filter(Boolean)
     .join('\n')
@@ -287,6 +287,10 @@ async function remove(p) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
+
+function clearFilters() {
+  search.value = supplierFilter.value = period.value = ''
+}
 </script>
 
 <template>
@@ -316,7 +320,7 @@ async function remove(p) {
       <div class="date-field"><label class="label">Sampai</label><DateInput v-model="dateTo" /></div>
     </div>
 
-    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ cleanPurchases.length ? 'Tidak ada pembelian yang cocok.' : 'Belum ada pembelian.' }}</p>
+    <EmptyState v-if="!total" :icon="TruckIcon" :filtered="cleanPurchases.length > 0" title="Belum ada pembelian" none="Tidak ada pembelian yang cocok" text="Pembelian menambah stok dan tercatat di pengeluaran." action="Catat pembelian" @action="openAdd" @reset="clearFilters" />
 
     <div v-else class="panel overflow-hidden">
       <!-- Tabel (desktop) -->

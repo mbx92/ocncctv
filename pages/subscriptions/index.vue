@@ -1,5 +1,5 @@
 <script setup>
-import { PlusIcon, CheckIcon, ReceiptPercentIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, CheckIcon, MagnifyingGlassIcon, PlusIcon, ReceiptPercentIcon } from '@heroicons/vue/24/outline'
 import { daysBetween, relativeDay, shortDate } from '~/utils/dateText.js'
 import { SUBSCRIPTION_STATUSES, CYCLE_OPTIONS, addDays, cycleLabel, monthlyEquivalent } from '~/utils/subscriptions.js'
 
@@ -197,7 +197,7 @@ async function save() {
         </div>
       </div>
 
-      <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ rows.length ? 'Tidak ada langganan yang cocok.' : 'Belum ada langganan. Langganan dibuat saat serah terima proyek sistem, atau tambah sendiri.' }}</p>
+      <EmptyState v-if="!total" :icon="ArrowPathIcon" :filtered="rows.length > 0" title="Belum ada langganan" none="Tidak ada langganan yang cocok" text="Langganan dibuat saat serah terima proyek sistem, atau tambah manual." action="Tambah langganan" @action="openAdd" @reset="search = ''; statusFilter = 'all'" />
 
       <div v-else class="panel overflow-hidden">
         <div class="hidden md:block overflow-x-auto">

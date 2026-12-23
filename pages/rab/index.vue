@@ -1,5 +1,5 @@
 <script setup>
-import { AdjustmentsHorizontalIcon, CheckIcon, DocumentTextIcon, FolderIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { AdjustmentsHorizontalIcon, CheckIcon, ClipboardDocumentListIcon, DocumentTextIcon, FolderIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { RAB_STATUSES, rabStatusLabel, rabStatusBadge } from '~/utils/rab.js'
 import { JOB_TYPES, jobTypeLabel } from '~/utils/jobType.js'
 import { RAB_FOLLOW_UP_DAYS, rabAge, rabSummary } from '~/utils/rabView.js'
@@ -38,7 +38,6 @@ const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } 
 watch([search, status, jobType, period, dateFrom, dateTo], reset)
 
 const hasFilter = computed(() => !!(search.value || status.value || jobType.value || period.value))
-const emptyText = computed(() => (hasFilter.value ? 'Tidak ada RAB yang cocok.' : 'Belum ada RAB.'))
 
 const cards = computed(() => {
   const s = rabSummary(orders.value, today)
@@ -102,6 +101,10 @@ async function remove(row) {
 }
 
 useOpenFromQuery(() => openAdd())
+
+function clearFilters() {
+  search.value = status.value = jobType.value = period.value = ''
+}
 </script>
 
 <template>
@@ -137,7 +140,7 @@ useOpenFromQuery(() => openAdd())
       <div class="date-field"><label class="label">Sampai</label><DateInput v-model="dateTo" /></div>
     </div>
 
-    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ emptyText }}</p>
+    <EmptyState v-if="!total" :icon="ClipboardDocumentListIcon" :filtered="hasFilter" title="Belum ada RAB" none="Tidak ada RAB yang cocok" text="Buat RAB pertama, lalu kirim penawarannya ke pelanggan lewat tautan." action="Buat RAB" @action="openAdd" @reset="clearFilters" />
 
     <template v-else>
       <div class="md:hidden space-y-2">
@@ -209,23 +212,23 @@ useOpenFromQuery(() => openAdd())
         </div>
         <div>
           <label class="label">Nama pelanggan</label>
-          <input v-model="form.customerName" class="input" required placeholder="nama / toko" />
+          <input v-model="form.customerName" class="input" required placeholder="Nama atau toko" />
         </div>
         <div>
           <label class="label">Judul pekerjaan</label>
-          <input v-model="form.title" class="input" required placeholder="mis. pasang CCTV 8 channel gudang" />
+          <input v-model="form.title" class="input" required placeholder="Pasang CCTV 8 titik" />
         </div>
         <JobTypePicker v-model="form.jobType" />
         <div>
           <label class="label">Catatan</label>
-          <input v-model="form.notes" class="input" placeholder="opsional" />
+          <input v-model="form.notes" class="input" placeholder="Opsional" />
         </div>
-        <p class="text-xs text-ink-500">Setelah simpan, isi barang katalog dan jasa di halaman detail.</p>
-        <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
+        <p class="text-xs text-ink-500">Barang dan jasa diisi di halaman berikutnya.</p>
+        <p v-if="errorMsg" class="note-box bg-red-100 text-red-600" role="alert">{{ errorMsg }}</p>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="showForm = false"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="button" class="btn-secondary" @click="showForm = false">Batal</button>
           <button type="submit" class="btn-primary" :disabled="saving">
-            <CheckIcon class="w-4 h-4" />{{ saving ? 'Menyimpan…' : 'Simpan & isi item' }}
+            <CheckIcon class="w-4 h-4" />{{ saving ? 'Menyimpan…' : 'Simpan' }}
           </button>
         </div>
       </form>

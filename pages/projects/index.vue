@@ -1,5 +1,5 @@
 <script setup>
-import { AdjustmentsHorizontalIcon, CheckIcon, ListBulletIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { AdjustmentsHorizontalIcon, CheckIcon, FolderIcon, ListBulletIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { productStatusLabel, productStatusClass, normalizeProductStatus } from '~/utils/productStatus.js'
 import { JOB_TYPES, jobTypeLabel } from '~/utils/jobType.js'
 import { PROJECT_PAYMENT_STATUSES } from '~/utils/projectPayment.js'
@@ -67,7 +67,6 @@ watch([search, statusFilter, jobTypeFilter, paymentFilter], reset)
 const groups = computed(() => groupProjects(paged.value, filtered.value))
 
 const hasFilter = computed(() => !!(search.value || statusFilter.value || jobTypeFilter.value || paymentFilter.value))
-const emptyText = computed(() => (hasFilter.value ? 'Tidak ada proyek yang cocok.' : 'Belum ada proyek.'))
 const subtitle = computed(() => {
   const running = rows.value.filter((p) => p.group === 'in_progress').length
   return `${rows.value.length} proyek CCTV dan jaringan, ${running} sedang dikerjakan`
@@ -108,6 +107,10 @@ async function remove(p) {
 }
 
 useOpenFromQuery(() => openAdd())
+
+function clearFilters() {
+  search.value = statusFilter.value = jobTypeFilter.value = paymentFilter.value = ''
+}
 </script>
 
 <template>
@@ -140,7 +143,7 @@ useOpenFromQuery(() => openAdd())
       </div>
     </div>
 
-    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ emptyText }}</p>
+    <EmptyState v-if="!total" :icon="FolderIcon" :filtered="hasFilter" title="Belum ada proyek" none="Tidak ada proyek yang cocok" text="Proyek dibuat otomatis saat RAB deal. Untuk pekerjaan tanpa RAB, tambah sendiri." action="Tambah proyek" @action="openAdd" @reset="clearFilters" />
 
     <template v-else>
       <!-- Tabel (desktop) -->
@@ -231,21 +234,21 @@ useOpenFromQuery(() => openAdd())
       <form class="space-y-3" @submit.prevent="save">
         <div>
           <label class="label">Nama</label>
-          <input v-model="form.name" class="input" required placeholder="Pemasangan 4 kamera rumah…" />
+          <input v-model="form.name" class="input" required placeholder="Pasang 4 kamera rumah" />
         </div>
         <div>
           <label class="label">Pelanggan</label>
-          <input v-model="form.customerName" class="input" placeholder="nama klien / toko" />
+          <input v-model="form.customerName" class="input" placeholder="Nama atau toko" />
         </div>
         <JobTypePicker v-model="form.jobType" />
         <div>
           <label class="label">Deskripsi</label>
-          <input v-model="form.description" class="input" placeholder="opsional" />
+          <input v-model="form.description" class="input" placeholder="Opsional" />
         </div>
-        <p class="text-xs text-ink-500">Proyek baru berstatus Menunggu sampai diklik Mulai.</p>
-        <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
+        <p class="text-xs text-ink-500">Status awalnya Menunggu, sampai Anda menekan Mulai.</p>
+        <p v-if="errorMsg" class="note-box bg-red-100 text-red-600" role="alert">{{ errorMsg }}</p>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="showForm = false"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="button" class="btn-secondary" @click="showForm = false">Batal</button>
           <button type="submit" class="btn-primary"><CheckIcon class="w-4 h-4" />Simpan</button>
         </div>
       </form>

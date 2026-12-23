@@ -1,5 +1,5 @@
 <script setup>
-import { PlusIcon, TrashIcon, XMarkIcon, CheckIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, MagnifyingGlassIcon, PlusIcon, Squares2X2Icon, TrashIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 
 useHead({ title: 'Template modul' })
 
@@ -124,7 +124,7 @@ async function remove(t) {
       </div>
     </div>
 
-    <p v-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">{{ templates.length ? 'Tidak ada modul yang cocok.' : 'Belum ada template modul.' }}</p>
+    <EmptyState v-if="!total" :icon="Squares2X2Icon" :filtered="templates.length > 0" title="Belum ada template modul" none="Tidak ada modul yang cocok" text="Template mempercepat penyusunan penawaran." @reset="search = ''; category = ''" />
     <div v-else class="panel overflow-hidden">
       <div class="hidden md:block overflow-x-auto">
         <table class="table-std table-roomy">

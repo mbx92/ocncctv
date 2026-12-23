@@ -1,5 +1,5 @@
 <script setup>
-import { PlusIcon, CheckIcon, Squares2X2Icon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, CodeBracketSquareIcon, MagnifyingGlassIcon, PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import { SYSTEM_PROJECT_STAGES, SYSTEM_PROJECT_CLOSED_STAGES, systemStageLabel, systemStageBadge } from '~/utils/systemQuote.js'
 import { monthlyEquivalent } from '~/utils/subscriptions.js'
 import { BUSINESS_MODELS, INVESTMENT_STAGES } from '~/utils/systemInvestment.js'
@@ -169,6 +169,11 @@ async function save() {
     saving.value = false
   }
 }
+
+function clearFilters() {
+  search.value = clientFilter.value = ''
+  stageFilter.value = 'all'
+}
 </script>
 
 <template>
@@ -203,11 +208,11 @@ async function save() {
       </div>
     </div>
 
-    <p v-if="!projects.length" class="panel px-4 py-10 text-center text-sm text-ink-500">Belum ada proyek sistem.</p>
+    <EmptyState v-if="!projects.length" :icon="CodeBracketSquareIcon" :filtered="false" title="Belum ada proyek sistem" none="" text="Catat prospek pertama untuk mulai membuat penawaran." action="Buat proyek" @action="openAdd()" />
 
     <!-- Papan per tahap; di HP kolom yang kosong disembunyikan -->
     <template v-else-if="view === 'papan'">
-      <p v-if="!boardItems.length && !investments.length" class="panel px-4 py-10 text-center text-sm text-ink-500">Tidak ada proyek yang cocok.</p>
+      <EmptyState v-if="!boardItems.length && !investments.length" :icon="CodeBracketSquareIcon" :filtered="true" title="" none="Tidak ada proyek yang cocok" @reset="clearFilters" />
       <div v-if="boardItems.length" class="md:-mx-1 md:overflow-x-auto md:px-1 md:pb-1">
         <div class="space-y-4 md:grid md:grid-flow-col md:auto-cols-[minmax(11rem,1fr)] md:gap-3 md:space-y-0">
           <section v-for="col in board" :key="col.stage" :class="col.items.length ? '' : 'hidden md:block'">
@@ -253,7 +258,7 @@ async function save() {
       </section>
     </template>
 
-    <p v-else-if="!total" class="panel px-4 py-10 text-center text-sm text-ink-500">Tidak ada proyek yang cocok.</p>
+    <EmptyState v-else-if="!total" :icon="CodeBracketSquareIcon" :filtered="true" title="" none="Tidak ada proyek yang cocok" @reset="clearFilters" />
 
     <template v-else>
       <div class="panel overflow-hidden">

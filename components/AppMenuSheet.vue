@@ -30,7 +30,7 @@ const rowClass = 'flex w-full items-center gap-3 py-3 text-left text-sm font-med
 </script>
 
 <template>
-  <div class="md:hidden fixed inset-0 z-[45] overflow-y-auto overscroll-contain bg-ink-100 pt-safe pb-bottom-nav" role="dialog" aria-label="Menu">
+  <div class="md:hidden fixed inset-0 z-[45] overflow-y-auto overscroll-contain bg-canvas pt-safe pb-bottom-nav" role="dialog" aria-label="Menu">
     <div class="px-4 pt-5">
       <h1 class="page-title">Menu</h1>
       <p v-if="authUser" class="text-sm text-ink-500">{{ authUser.username }}, {{ roleLabel[authUser.role] || authUser.role }}</p>
@@ -51,6 +51,10 @@ const rowClass = 'flex w-full items-center gap-3 py-3 text-left text-sm font-med
         </ul>
       </section>
       <p v-if="!groups.length" class="px-2 py-4 text-sm text-ink-500" role="status">Menu tidak ditemukan.</p>
+      <section v-if="!query.trim()" class="panel p-4 space-y-3">
+        <h2 class="panel-title">Tema</h2>
+        <ThemePicker />
+      </section>
       <section v-if="!query.trim()" class="panel px-4 py-1">
         <button type="button" :class="rowClass" @click="emit('logout')">
           <ArrowRightStartOnRectangleIcon class="w-5 h-5 shrink-0 text-accent-500" />Keluar
