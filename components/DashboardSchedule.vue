@@ -7,7 +7,9 @@ const props = defineProps({
   today: { type: String, required: true },
   tomorrow: { type: String, required: true },
   title: { type: String, required: true },
-  pending: { type: Boolean, default: false }
+  pending: { type: Boolean, default: false },
+  // Teknisi tidak punya halaman kalender.
+  calendar: { type: Boolean, default: true }
 })
 defineEmits(['refresh'])
 
@@ -63,7 +65,7 @@ watch(day, () => { phoneAll.value = false })
       </div>
       <button type="button" class="btn-night md:!hidden !px-2.5" aria-label="Muat ulang" :disabled="pending" @click="$emit('refresh')"><ArrowPathIcon :class="pending ? 'animate-spin' : ''" /></button>
       <button type="button" class="btn-night" @click="day = day === 'today' ? 'tomorrow' : 'today'">{{ day === 'today' ? 'Besok' : 'Hari ini' }}</button>
-      <NuxtLink to="/calendar" class="btn-night !hidden md:!inline-flex"><CalendarDaysIcon />Buka kalender</NuxtLink>
+      <NuxtLink v-if="calendar" to="/calendar" class="btn-night !hidden md:!inline-flex"><CalendarDaysIcon />Buka kalender</NuxtLink>
     </div>
 
     <!-- HP: daftar menurut jam -->
@@ -86,7 +88,7 @@ watch(day, () => { phoneAll.value = false })
         </li>
       </ul>
       <button v-if="!phoneAll && phoneHidden" type="button" class="btn-night mt-3 w-full" @click="phoneAll = true">Lihat {{ phoneHidden }} jadwal lagi</button>
-      <NuxtLink v-else to="/calendar" class="btn-night mt-3 w-full"><CalendarDaysIcon />Buka kalender</NuxtLink>
+      <NuxtLink v-else-if="calendar" to="/calendar" class="btn-night mt-3 w-full"><CalendarDaysIcon />Buka kalender</NuxtLink>
     </div>
 
     <!-- Layar lebar: garis jam per teknisi -->
@@ -127,7 +129,7 @@ watch(day, () => { phoneAll.value = false })
           </div>
         </template>
       </div>
-      <p v-else-if="!board.untimed.length" class="mt-4 rounded-panel bg-ink-800 px-4 py-5 text-sm text-[#c3ccd3]">Tidak ada jadwal {{ day === 'today' ? 'hari ini' : 'besok' }}. Tambahkan lewat kalender.</p>
+      <p v-else-if="!board.untimed.length" class="mt-4 rounded-panel bg-ink-800 px-4 py-5 text-sm text-[#c3ccd3]">Tidak ada jadwal {{ day === 'today' ? 'hari ini' : 'besok' }}.{{ calendar ? ' Tambahkan lewat kalender.' : '' }}</p>
       <div v-if="board.untimed.length" class="mt-3 flex flex-wrap items-center gap-2 text-sm">
         <span class="text-[#a3afb9]">Tanpa jam</span>
         <NuxtLink v-for="i in board.untimed" :key="i.key" :to="i.to" class="max-w-xs truncate rounded-lg bg-ink-700 px-2.5 py-1 hover:brightness-125">{{ i.title }}<span v-if="i.customer" class="text-[#c3ccd3]">, {{ i.customer }}</span></NuxtLink>

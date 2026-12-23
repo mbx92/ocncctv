@@ -31,25 +31,23 @@ async function save() {
 </script>
 
 <template>
-  <form class="panel" @submit.prevent="save">
-    <div class="panel-header"><span class="panel-title">Halaman pemberitahuan</span></div>
-    <div class="p-4 space-y-3">
-      <p class="text-xs text-ink-500">Dilihat semua pengunjung domain yang ditangguhkan, bukan hanya klien. Jangan tulis nominal atau nomor invoice. Judul dan pesan hanya dipakai saat dijeda; halaman masa tenggang mengisi tanggalnya sendiri.</p>
-      <div><label class="label" for="notice-title">Judul</label><input id="notice-title" v-model="form.title" class="input" :maxlength="NOTICE_FIELDS.title.max" /></div>
-      <div><label class="label" for="notice-message">Pesan</label><textarea id="notice-message" v-model="form.message" class="input" rows="2" :maxlength="NOTICE_FIELDS.message.max" /></div>
-      <div class="grid sm:grid-cols-3 gap-3">
-        <div><label class="label" for="notice-provider">Nama penyedia</label><input id="notice-provider" v-model="form.provider" class="input" :maxlength="NOTICE_FIELDS.provider.max" /></div>
-        <div><label class="label" for="notice-wa">Nomor WhatsApp</label><input id="notice-wa" v-model="form.wa" class="input" :maxlength="NOTICE_FIELDS.wa.max" placeholder="0812-xxxx-xxxx" /></div>
-        <div><label class="label" for="notice-button">Teks tombol</label><input id="notice-button" v-model="form.button" class="input" :maxlength="NOTICE_FIELDS.button.max" /></div>
-      </div>
-      <div>
-        <div class="flex flex-wrap items-center gap-2 mb-2">
-          <span class="label !mb-0 mr-1">Pratinjau</span>
-          <button v-for="(label, key) in VIEWS" :key="key" type="button" class="badge" :class="view === key ? 'bg-accent-600 text-white' : 'bg-ink-200 text-ink-600'" :aria-pressed="view === key" @click="view = key">{{ label }}</button>
+  <form class="set-card" @submit.prevent="save">
+    <div><h2 class="panel-title">Halaman pemberitahuan</h2><p class="text-xs text-ink-500">Dilihat semua pengunjung situs, jadi jangan tulis nominal atau nomor invoice. Judul dan pesan hanya dipakai saat dijeda.</p></div>
+    <div class="grid items-start gap-4 lg:grid-cols-2">
+      <div class="space-y-4">
+        <div><label class="label" for="notice-title">Judul</label><input id="notice-title" v-model="form.title" class="input" :maxlength="NOTICE_FIELDS.title.max" /></div>
+        <div><label class="label" for="notice-message">Pesan</label><textarea id="notice-message" v-model="form.message" class="input" rows="3" :maxlength="NOTICE_FIELDS.message.max" /></div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div><label class="label" for="notice-provider">Nama penyedia</label><input id="notice-provider" v-model="form.provider" class="input" :maxlength="NOTICE_FIELDS.provider.max" /></div>
+          <div><label class="label" for="notice-wa">Nomor WhatsApp</label><input id="notice-wa" v-model="form.wa" class="input" inputmode="tel" :maxlength="NOTICE_FIELDS.wa.max" placeholder="0812 0000 0000" /></div>
         </div>
-        <iframe :srcdoc="preview" sandbox="" title="Pratinjau halaman pemberitahuan" class="w-full h-[42rem] rounded-lg border border-ink-200" />
+        <div><label class="label" for="notice-button">Teks tombol</label><input id="notice-button" v-model="form.button" class="input" :maxlength="NOTICE_FIELDS.button.max" /></div>
+        <button type="submit" class="btn-primary" :disabled="saving"><CheckIcon />{{ saving ? 'Menyimpan…' : 'Simpan' }}</button>
       </div>
-      <button type="submit" class="btn-primary" :disabled="saving"><CheckIcon class="w-4 h-4" />{{ saving ? 'Menyimpan…' : 'Simpan' }}</button>
+      <div class="space-y-3">
+        <div class="tab-bar" role="group" aria-label="Pratinjau"><button v-for="(label, key) in VIEWS" :key="key" type="button" class="tab" :class="view === key ? 'tab--active' : ''" :aria-pressed="view === key" @click="view = key">{{ label }}</button></div>
+        <iframe :srcdoc="preview" sandbox="" title="Pratinjau halaman pemberitahuan" class="h-[36rem] w-full rounded-panel border border-ink-200" />
+      </div>
     </div>
   </form>
 </template>

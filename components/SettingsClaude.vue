@@ -1,8 +1,7 @@
 <script setup>
-import { ClipboardDocumentIcon, LinkSlashIcon } from '@heroicons/vue/24/outline'
 import { copyText } from '~/composables/copyText.js'
 
-// Pengaturan → Integrasi: alamat MCP dan daftar sambungan Claude.
+// Pengaturan, Integrasi: alamat MCP dan daftar sambungan Claude.
 const { data, refresh } = await useFetch('/api/mcp/connections', { default: () => ({ url: '', connections: [] }) })
 
 async function revoke(c) {
@@ -23,44 +22,22 @@ async function revoke(c) {
 </script>
 
 <template>
-  <div class="panel">
-    <div class="panel-header">
-      <span class="panel-title">Claude (MCP)</span>
+  <section class="set-card">
+    <div class="flex items-baseline justify-between gap-3"><h2 class="panel-title">Claude</h2><button type="button" class="link-action" @click="copyText(data.url, 'Alamat disalin')">Salin alamat</button></div>
+    <div>
+      <label class="label" for="mcp-url">Alamat server</label>
+      <input id="mcp-url" :value="data.url" class="input" readonly @focus="$event.target.select()" />
+      <p class="mt-1 text-xs text-ink-500">Di Claude, buka Settings, Connectors, Add custom connector, lalu tempel alamat ini. Masuk dengan akun OCN dan pilih hak aksesnya.</p>
     </div>
-    <div class="p-4 space-y-4">
-      <div>
-        <label class="label" for="mcp-url">Alamat server</label>
-        <div class="flex gap-2">
-          <input id="mcp-url" :value="data.url" class="input font-mono text-sm" readonly @focus="$event.target.select()" />
-          <button type="button" class="btn-secondary shrink-0" @click="copyText(data.url, 'Alamat disalin')">
-            <ClipboardDocumentIcon class="w-4 h-4" />Salin
-          </button>
+    <p v-if="!data.connections.length" class="text-sm text-ink-500">Belum ada Claude yang tersambung.</p>
+    <ul v-else class="divide-y divide-ink-200">
+      <li v-for="c in data.connections" :key="c.id" class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+        <div class="min-w-0">
+          <p class="text-sm font-semibold break-words">{{ c.clientName }}</p>
+          <p class="text-xs text-ink-500 break-words">{{ c.canWrite ? 'Baca dan catat' : 'Baca saja' }}, akun {{ c.username }}, {{ c.lastUsedAt ? `dipakai ${formatDate(c.lastUsedAt)}` : `disambungkan ${formatDate(c.createdAt)}` }}</p>
         </div>
-        <p class="text-xs text-ink-500 mt-1">
-          Di Claude, buka Settings → Connectors → Add custom connector, lalu tempel alamat ini. Anda akan diminta masuk dengan akun OCN dan memilih hak akses.
-        </p>
-      </div>
-
-      <div>
-        <div class="label">Sambungan aktif</div>
-        <p v-if="!data.connections.length" class="text-sm text-ink-500">Belum ada.</p>
-        <ul v-else class="divide-y divide-ink-100">
-          <li v-for="c in data.connections" :key="c.id" class="flex items-center justify-between gap-3 py-2">
-            <div class="min-w-0">
-              <div class="text-sm font-medium break-words">
-                {{ c.clientName }}
-                <span class="badge bg-ink-200 text-ink-600">{{ c.canWrite ? 'Baca dan catat' : 'Baca saja' }}</span>
-              </div>
-              <div class="text-xs text-ink-500">
-                {{ c.username }} · disambungkan {{ formatDate(c.createdAt) }}{{ c.lastUsedAt ? ` · terakhir dipakai ${formatDate(c.lastUsedAt)}` : '' }}
-              </div>
-            </div>
-            <button type="button" class="btn-action-danger shrink-0" @click="revoke(c)">
-              <LinkSlashIcon class="w-3.5 h-3.5" />Putuskan
-            </button>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </div>
+        <button type="button" class="btn-secondary shrink-0" :aria-label="`Putuskan ${c.clientName}`" @click="revoke(c)">Putuskan</button>
+      </li>
+    </ul>
+  </section>
 </template>

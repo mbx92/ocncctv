@@ -1,5 +1,5 @@
 <script setup>
-import { MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 
 const props = defineProps({
   projects: { type: Array, default: () => [] },
@@ -43,9 +43,6 @@ const selectedCount = computed(() => selected.value.size)
 const allFilteredSelected = computed(
   () => filtered.value.length > 0 && filtered.value.every((p) => selected.value.has(p.erpProjectId))
 )
-const pageAllSelected = computed(
-  () => paged.value.length > 0 && paged.value.every((p) => selected.value.has(p.erpProjectId))
-)
 const newCount = computed(() => props.projects.filter((p) => p.syncAction === 'new').length)
 const updateCount = computed(() => props.projects.filter((p) => p.syncAction === 'update').length)
 
@@ -65,16 +62,6 @@ function toggle(project) {
   const next = new Set(selected.value)
   if (next.has(project.erpProjectId)) next.delete(project.erpProjectId)
   else next.add(project.erpProjectId)
-  selected.value = next
-}
-
-function togglePage() {
-  const next = new Set(selected.value)
-  if (pageAllSelected.value) {
-    for (const project of paged.value) next.delete(project.erpProjectId)
-  } else {
-    for (const project of paged.value) next.add(project.erpProjectId)
-  }
   selected.value = next
 }
 
@@ -101,168 +88,37 @@ function requestClose() {
   if (props.syncing) return
   emit('close')
 }
+const STATUS = { new: { label: 'Baru', badge: 'bg-green-100 text-green-700' }, update: { label: 'Pembaruan', badge: 'bg-accent-100 text-accent-700' } }
+const subtitle = computed(() => {
+  const n = [newCount.value && `${newCount.value} baru`, updateCount.value && `${updateCount.value} pembaruan`].filter(Boolean).join(' dan ')
+  return [props.companyName, `${props.projects.length} proyek selesai`, n].filter(Boolean).join(', ')
+})
+const statusOf = (p) => STATUS[p.syncAction === 'new' ? 'new' : 'update']
 </script>
 
 <template>
-  <AppModal title="Pilih proyek untuk sync ERP" size="xl" @close="requestClose">
-    <div class="-m-4 flex flex-col max-h-[min(78dvh,40rem)]">
-      <div class="p-4 pb-3 space-y-2 shrink-0 border-b border-ink-100">
-        <p class="text-xs text-ink-500">
-          <span v-if="companyName">{{ companyName }} · </span>
-          {{ projects.length }} proyek dari ERP
-          <span v-if="newCount || updateCount">
-            ({{ newCount }} baru<span v-if="updateCount">, {{ updateCount }} update</span>)
-          </span>
-          . Centang proyek yang ingin di-sync.
-        </p>
-        <div>
-          <label class="label">Cari</label>
-          <div class="relative">
-            <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
-            <input
-              ref="searchEl"
-              v-model="search"
-              class="input pl-9 w-full"
-              type="search"
-              autocomplete="off"
-              placeholder="Nama proyek, pelanggan, atau ID…"
-            />
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-ink-600">
-          <label class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              class="h-4 w-4 accent-accent-600"
-              :checked="allFilteredSelected"
-              :disabled="!filtered.length"
-              @change="toggleAllFiltered"
-            />
-            Pilih semua{{ search ? ' hasil filter' : '' }} ({{ filtered.length }})
-          </label>
-        </div>
-      </div>
-
-      <div class="flex-1 overflow-y-auto min-h-0">
-        <p v-if="!filtered.length" class="px-4 py-10 text-center text-sm text-ink-500">
-          {{ projects.length ? 'Tidak ada proyek yang cocok.' : 'Tidak ada proyek selesai di ERP.' }}
-        </p>
-        <template v-else>
-          <div class="md:hidden divide-y divide-ink-100">
-            <label
-              v-for="project in paged"
-              :key="project.erpProjectId"
-              class="flex items-start gap-3 px-4 py-3 active:bg-ink-50"
-            >
-              <input
-                type="checkbox"
-                class="mt-1 h-4 w-4 accent-accent-600"
-                :checked="isSelected(project.erpProjectId)"
-                @change="toggle(project)"
-              />
-              <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium leading-snug break-words">{{ project.name }}</div>
-                <div class="text-[11px] text-ink-400 mt-0.5">
-                  <span v-if="project.customerName">{{ project.customerName }} · </span>
-                  <span v-if="project.completedAt">Selesai {{ formatDate(project.completedAt) }} · </span>
-                  {{ project.itemCount }} item · {{ project.wageCount }} upah
-                </div>
-              </div>
-              <span
-                class="badge shrink-0 text-[10px]"
-                :class="project.syncAction === 'new' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'"
-              >
-                {{ project.syncAction === 'new' ? 'Baru' : 'Update' }}
-              </span>
+  <AppModal title="Pilih proyek dari ERP" :subtitle="subtitle" size="lg" @close="requestClose">
+    <div class="flex max-h-[min(68dvh,38rem)] flex-col gap-3">
+      <div class="relative shrink-0"><MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" /><input ref="searchEl" v-model="search" class="input pl-9" type="search" autocomplete="off" placeholder="Nama proyek, pelanggan, atau ID" aria-label="Cari proyek" /></div>
+      <label class="flex shrink-0 items-center gap-3 py-1 text-sm font-medium"><input type="checkbox" class="h-5 w-5 accent-accent-500" :checked="allFilteredSelected" :disabled="!filtered.length" @change="toggleAllFiltered" />Pilih semua{{ search ? ' yang cocok' : '' }} ({{ filtered.length }})</label>
+      <div class="min-h-0 flex-1 overflow-y-auto rounded-panel border border-ink-200">
+        <p v-if="!filtered.length" class="px-4 py-10 text-center text-sm text-ink-500">{{ projects.length ? 'Tidak ada proyek yang cocok.' : 'Tidak ada proyek selesai di ERP.' }}</p>
+        <ul v-else class="divide-y divide-ink-200">
+          <li v-for="project in paged" :key="project.erpProjectId">
+            <label class="grid cursor-pointer grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3 text-sm hover:bg-ink-50 md:grid-cols-[1.25rem_minmax(0,1.4fr)_minmax(0,1fr)_5.5rem_7rem] md:items-center">
+              <input type="checkbox" class="mt-0.5 h-5 w-5 accent-accent-500 md:mt-0" :checked="isSelected(project.erpProjectId)" @change="toggle(project)" />
+              <span class="min-w-0"><span class="block font-medium break-words">{{ project.name }}</span><span class="block text-xs text-ink-500 break-words">{{ project.erpProjectId }}, {{ project.itemCount }} item, {{ project.wageCount }} upah</span><span class="block text-xs text-ink-500 md:hidden">{{ [project.customerName, project.completedAt && `selesai ${formatDate(project.completedAt)}`].filter(Boolean).join(', ') }}</span></span>
+              <span class="hidden min-w-0 md:block"><span class="block break-words">{{ project.customerName || 'Tanpa pelanggan' }}</span><span v-if="project.completedAt" class="block text-xs text-ink-500">selesai {{ formatDate(project.completedAt) }}</span></span>
+              <span class="hidden md:block"><span class="badge" :class="statusOf(project).badge">{{ statusOf(project).label }}</span></span>
+              <span class="text-right"><span class="block font-medium whitespace-nowrap">{{ project.erpTotalValue ? formatIDR(project.erpTotalValue) : '–' }}</span><span class="badge mt-1 md:hidden" :class="statusOf(project).badge">{{ statusOf(project).label }}</span></span>
             </label>
-          </div>
-          <div class="hidden md:block overflow-x-auto">
-            <table class="table-std">
-              <thead>
-                <tr>
-                  <th class="w-10">
-                    <input
-                      type="checkbox"
-                      class="h-4 w-4 accent-accent-600"
-                      :checked="pageAllSelected"
-                      @change="togglePage"
-                    />
-                  </th>
-                  <th>Proyek</th>
-                  <th>Pelanggan</th>
-                  <th>Selesai</th>
-                  <th class="text-right">Nilai</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="project in paged"
-                  :key="project.erpProjectId"
-                  class="cursor-pointer hover:bg-ink-50"
-                  :class="isSelected(project.erpProjectId) ? 'bg-accent-50' : ''"
-                  @click="toggle(project)"
-                >
-                  <td @click.stop>
-                    <input
-                      type="checkbox"
-                      class="h-4 w-4 accent-accent-600"
-                      :checked="isSelected(project.erpProjectId)"
-                      @change="toggle(project)"
-                    />
-                  </td>
-                  <td class="min-w-0">
-                    <div class="font-medium">{{ project.name }}</div>
-                    <div class="text-[11px] text-ink-400 tabular-nums">{{ project.erpProjectId }}</div>
-                  </td>
-                  <td class="text-xs text-ink-600">{{ project.customerName || '—' }}</td>
-                  <td class="whitespace-nowrap tabular-nums text-xs">{{ project.completedAt ? formatDate(project.completedAt) : '—' }}</td>
-                  <td class="num font-medium">{{ project.erpTotalValue ? formatIDR(project.erpTotalValue) : '—' }}</td>
-                  <td>
-                    <span
-                      class="badge text-[10px]"
-                      :class="project.syncAction === 'new' ? 'bg-emerald-100 text-emerald-800' : 'bg-sky-100 text-sky-800'"
-                    >
-                      {{ project.syncAction === 'new' ? 'Baru' : 'Update' }}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </template>
+          </li>
+        </ul>
+        <AppPagination v-if="total > 30" v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" :page-size-options="[30, 50, 100]" />
       </div>
-
-      <div class="shrink-0 border-t border-ink-200 bg-white p-3 sm:p-4 space-y-2">
-        <AppPagination
-          v-if="total"
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-          :page-size-options="[30, 50, 100]"
-        />
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-xs text-ink-500">
-            {{ selectedCount ? selectedCount + ' proyek dipilih' : 'Belum ada yang dipilih' }}
-            <button
-              v-if="selectedCount && !syncing"
-              type="button"
-              class="text-accent-600 hover:underline ml-1"
-              @click="clearSelected"
-            >
-              hapus pilihan
-            </button>
-          </p>
-          <div class="flex gap-2 ml-auto">
-            <button type="button" class="btn-secondary" :disabled="syncing" @click="requestClose">Batal</button>
-            <button type="button" class="btn-primary" :disabled="!selectedCount || syncing" @click="confirmSync">
-              {{ syncing ? 'Sync…' : `Sync ${selectedCount || ''} proyek`.trim() }}
-            </button>
-          </div>
-        </div>
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <p class="text-sm text-ink-500">{{ selectedCount ? `${selectedCount} proyek dipilih` : 'Belum ada yang dipilih' }} <button v-if="selectedCount && !syncing" type="button" class="link-action ml-1" @click="clearSelected">Kosongkan</button></p>
+        <div class="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1"><button type="button" class="btn-secondary" :disabled="syncing" @click="requestClose">Batal</button><button type="button" class="btn-primary" :disabled="!selectedCount || syncing" @click="confirmSync"><CheckIcon />{{ syncing ? 'Menyinkronkan…' : `Sinkronkan ${selectedCount} proyek` }}</button></div>
       </div>
     </div>
   </AppModal>

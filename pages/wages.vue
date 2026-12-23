@@ -1,76 +1,46 @@
 <script setup>
 import { technicianPayStatus } from '~/utils/technicianPortal.js'
+import { shortDate } from '~/utils/dateText.js'
 
-const { data } = await useFetch('/api/me/work')
-const summary = computed(() => data.value?.summary || { projectCount: 0, wageTotal: 0, paidTotal: 0, unpaidTotal: 0 })
-const projects = computed(() => data.value?.projects || [])
+const { data, error } = await useFetch('/api/me/work')
+const today = todayStr()
+const s = computed(() => data.value?.summary || {})
+const projects = computed(() => (data.value?.projects || []).filter((p) => p.wageAmount || p.paidAmount))
+const cards = computed(() => [
+  { label: 'Belum dibayar', value: formatIDR(s.value.unpaidTotal), note: s.value.unpaidCount ? `${s.value.unpaidCount} proyek` : 'Semua sudah dibayar', tone: s.value.unpaidCount ? 'text-amber-700' : 'text-green-700' },
+  { label: 'Dibayar bulan ini', value: formatIDR(s.value.monthPaid), note: `${s.value.monthCount || 0} proyek`, tone: s.value.monthPaid ? 'text-green-700' : '' },
+  { label: 'Total tahun ini', value: formatIDR(s.value.yearPaid), note: `${s.value.yearCount || 0} proyek` }
+])
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div>
-      <h1 class="page-title">Upah</h1>
-      <p class="text-xs text-ink-500">Nominal dari pembagian upah proyek, plus status pembayaran dari kas.</p>
-    </div>
-
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
-      <div class="panel p-4">
-        <div class="text-xs font-medium text-ink-500">Total upah</div>
-        <div class="mt-1 text-xl tabular-nums font-semibold">{{ formatIDR(summary.wageTotal) }}</div>
-      </div>
-      <div class="panel p-4">
-        <div class="text-xs font-medium text-ink-500">Sudah dibayar</div>
-        <div class="mt-1 text-xl tabular-nums font-semibold text-green-700">{{ formatIDR(summary.paidTotal) }}</div>
-      </div>
-      <div class="panel p-4">
-        <div class="text-xs font-medium text-ink-500">Belum dibayar</div>
-        <div class="mt-1 text-xl tabular-nums font-semibold text-amber-800">{{ formatIDR(summary.unpaidTotal) }}</div>
-      </div>
-    </div>
-
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
-          <thead>
-            <tr>
-              <th>Proyek</th>
-              <th class="text-right">Upah</th>
-              <th class="text-right">Dibayar</th>
-              <th class="text-right">Sisa</th>
-              <th>Status</th>
-            </tr>
-          </thead>
+  <div class="space-y-3 md:space-y-4">
+    <div><h1 class="page-title">Upah</h1><p class="mt-0.5 text-sm text-ink-500">Dibayar dari kas OCN</p></div>
+    <p v-if="error" class="panel p-5 text-sm text-red-600">{{ error.data?.statusMessage || 'Upah belum bisa dimuat. Coba lagi.' }}</p>
+    <template v-else>
+      <StatStrip :cards="cards" />
+      <div class="panel overflow-hidden">
+        <table v-if="projects.length" class="table-std table-roomy hidden md:table">
+          <thead><tr><th>Proyek</th><th>Dibayar</th><th>Status</th><th class="text-right">Upah</th></tr></thead>
           <tbody>
-            <tr v-for="p in projects" :key="p.id">
-              <td>
-                <NuxtLink :to="`/projects/${p.id}`" class="font-medium hover:text-accent-600">{{ p.name }}</NuxtLink>
-                <div v-if="p.customerName" class="text-xs text-ink-500">{{ p.customerName }}</div>
-              </td>
-              <td class="num">{{ formatIDR(p.wageAmount) }}</td>
-              <td class="num">{{ formatIDR(p.paidAmount) }}</td>
-              <td class="num">{{ formatIDR(p.unpaidAmount) }}</td>
-              <td>
-                <span class="badge" :class="technicianPayStatus(p).class">{{ technicianPayStatus(p).label }}</span>
-              </td>
-            </tr>
-            <tr v-if="!projects.length">
-              <td colspan="5" class="text-center text-ink-500 py-6">Belum ada upah tercatat.</td>
+            <tr v-for="p in projects" :key="p.id" class="relative">
+              <td><NuxtLink :to="`/projects/${p.id}`" class="font-semibold after:absolute after:inset-0">{{ p.name }}</NuxtLink><div class="text-xs text-ink-500">{{ p.customerName }}</div></td>
+              <td>{{ shortDate(p.lastPaidAt, today) || '–' }}</td>
+              <td><span class="badge" :class="technicianPayStatus(p).class">{{ technicianPayStatus(p).label }}</span></td>
+              <td class="text-right font-medium">{{ formatIDR(p.wageAmount) }}<div v-if="p.paidAmount && p.unpaidAmount" class="text-xs font-normal text-ink-500">sisa {{ formatIDR(p.unpaidAmount) }}</div></td>
             </tr>
           </tbody>
         </table>
+        <ul v-if="projects.length" class="divide-y divide-ink-200 px-4 md:hidden">
+          <li v-for="p in projects" :key="p.id">
+            <NuxtLink :to="`/projects/${p.id}`" class="flex items-start justify-between gap-3 py-3.5">
+              <span class="min-w-0"><span class="block text-sm font-semibold">{{ p.name }}</span><span class="block text-xs text-ink-500">{{ p.customerName }}</span><span v-if="p.lastPaidAt" class="mt-1.5 block text-xs text-ink-600">Dibayar {{ shortDate(p.lastPaidAt, today) }}</span></span>
+              <span class="shrink-0 text-right"><span class="block text-sm font-semibold">{{ formatIDR(p.wageAmount) }}</span><span class="badge mt-1" :class="technicianPayStatus(p).class">{{ technicianPayStatus(p).label }}</span><span v-if="p.paidAmount && p.unpaidAmount" class="mt-1 block text-xs text-ink-500">sisa {{ formatIDR(p.unpaidAmount) }}</span></span>
+            </NuxtLink>
+          </li>
+        </ul>
+        <p v-if="!projects.length" class="p-8 text-center text-sm text-ink-500">Belum ada upah tercatat.</p>
       </div>
-    </div>
-
-    <div class="md:hidden space-y-2">
-      <div v-for="p in projects" :key="p.id" class="panel p-4 space-y-1">
-        <NuxtLink :to="`/projects/${p.id}`" class="font-medium hover:text-accent-600">{{ p.name }}</NuxtLink>
-        <div class="text-sm tabular-nums">{{ formatIDR(p.wageAmount) }}</div>
-        <div class="text-xs text-ink-500">
-          Dibayar {{ formatIDR(p.paidAmount) }} · sisa {{ formatIDR(p.unpaidAmount) }}
-        </div>
-        <span class="badge" :class="technicianPayStatus(p).class">{{ technicianPayStatus(p).label }}</span>
-      </div>
-      <p v-if="!projects.length" class="panel p-6 text-center text-sm text-ink-500">Belum ada upah tercatat.</p>
-    </div>
+    </template>
   </div>
 </template>

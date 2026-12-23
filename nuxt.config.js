@@ -41,9 +41,9 @@ export default defineNuxtConfig({
       apiKey: process.env.ERP_SYNC_API_KEY || ''
     },
     public: {
-      // Global toast UI — posisi default 'top' (aman untuk PWA / keyboard).
+      // Global toast UI: posisi default bawah tengah.
       toast: {
-        position: 'top',
+        position: 'bottom',
         duration: 3000,
         errorDuration: 5000
       }

@@ -1,5 +1,6 @@
 <script setup>
-import { CheckIcon, ArrowDownTrayIcon, ArrowPathIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, CheckIcon, PlusIcon } from '@heroicons/vue/24/outline'
+import { formatBytes } from '~/utils/coolifyMonitor.js'
 import { suggestedSalePrice } from '~/utils/rab.js'
 import { QUOTE_OFFICIAL_DEFAULTS } from '~/utils/quoteOfficial.js'
 import { SUBTOTAL_ROUNDING_OPTIONS } from '~/utils/systemQuote.js'
@@ -35,16 +36,17 @@ const form = ref({
   ...settings.value,
   ...officialFormFields(settings.value)
 })
-const savedMsg = ref('')
+const saving = ref(false)
+const usersRef = ref(null)
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const isTechnician = computed(() => useState('authUser').value?.role === 'technician')
 
 const tabs = computed(() => {
   const list = [
     { id: 'umum', label: 'Umum' },
-    { id: 'integrasi', label: 'Integrasi' },
     { id: 'invoice', label: 'Dokumen' },
     { id: 'hpp', label: 'Harga' },
+    { id: 'integrasi', label: 'Integrasi' },
     { id: 'aplikasi', label: 'Aplikasi tablet' }
   ]
   if (isAdmin.value) {
@@ -65,22 +67,39 @@ const tab = computed({
   }
 })
 
+// Di HP tab aktif bisa berada di luar layar.
+const tabBar = ref(null)
+function showActiveTab() {
+  const el = tabBar.value?.querySelector('.tab--active')
+  if (el) tabBar.value.scrollLeft = el.offsetLeft - (tabBar.value.clientWidth - el.offsetWidth) / 2
+}
+onMounted(showActiveTab)
+watch(tab, () => nextTick(showActiveTab))
+
 async function save() {
-  await $fetch('/api/settings', { method: 'PUT', body: form.value })
-  await refresh()
-  Object.assign(form.value, settings.value, officialFormFields(settings.value))
-  savedMsg.value = 'Pengaturan tersimpan.'
-  setTimeout(() => (savedMsg.value = ''), 3000)
+  if (saving.value) return
+  saving.value = true
+  try {
+    await $fetch('/api/settings', { method: 'PUT', body: form.value })
+    await refresh()
+    Object.assign(form.value, settings.value, officialFormFields(settings.value))
+    useToast().success('Pengaturan tersimpan.')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal menyimpan pengaturan')
+  } finally {
+    saving.value = false
+  }
 }
 
 const PRICE_ROUNDING_OPTIONS = [
   { value: 0, label: 'Tidak dibulatkan' },
-  { value: 100, label: 'Rp 100' },
-  { value: 500, label: 'Rp 500' },
-  { value: 1000, label: 'Rp 1.000' },
-  { value: 5000, label: 'Rp 5.000' }
+  { value: 100, label: 'Ke atas Rp 100' },
+  { value: 500, label: 'Ke atas Rp 500' },
+  { value: 1000, label: 'Ke atas Rp 1.000' },
+  { value: 5000, label: 'Ke atas Rp 5.000' }
 ]
 const previewCost = 100000
+const marginSale = computed(() => suggestedSalePrice(previewCost, form.value.defaultMarginPercent, 0))
 const previewSale = computed(() =>
   suggestedSalePrice(previewCost, form.value.defaultMarginPercent, form.value.salePriceRounding)
 )
@@ -89,18 +108,13 @@ const { data: minioStatus, refresh: refreshMinio, status: minioFetchStatus } = a
   '/api/system/minio-status',
   { immediate: !isTechnician.value }
 )
-const minioStatusLabel = computed(() => {
-  if (!minioStatus.value) return 'Memeriksa…'
-  if (!minioStatus.value.reachable) return 'Tidak terhubung'
-  if (!minioStatus.value.bucketExists) return 'Terhubung — bucket belum dibuat (otomatis saat upload pertama)'
-  return 'Terhubung & siap'
+const minio = computed(() => {
+  const m = minioStatus.value
+  if (!m) return { label: 'Memeriksa…', badge: 'bg-ink-100 text-ink-600', status: 'Memeriksa' }
+  if (!m.reachable) return { label: 'MinIO tidak terhubung', badge: 'bg-red-100 text-red-700', status: 'Terputus' }
+  if (!m.bucketExists) return { label: 'MinIO tersambung', note: 'Bucket dibuat otomatis saat unggahan pertama', badge: 'bg-amber-100 text-amber-700', status: 'Bucket belum ada' }
+  return { label: 'MinIO tersambung', note: `${formatNumber(m.fileCount || 0)} file, ${m.totalBytes ? formatBytes(m.totalBytes) : '0 MB'}`, badge: 'bg-green-100 text-green-700', status: 'Aktif' }
 })
-function formatBytes(bytes) {
-  const n = Number(bytes) || 0
-  if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB'
-  if (n >= 1024) return (n / 1024).toFixed(0) + ' KB'
-  return n + ' B'
-}
 
 const erpForm = ref({
   erpSyncBaseUrl: settings.value?.erpSyncBaseUrl || '',
@@ -110,14 +124,11 @@ const erpSaving = ref(false)
 const erpSyncing = ref(false)
 const erpPreviewLoading = ref(false)
 const erpTesting = ref(false)
-const erpMsg = ref('')
 const erpTest = ref(null)
 const showErpSyncModal = ref(false)
 const erpPreviewProjects = ref([])
 const erpPreviewCompany = ref('')
 const backingUp = ref(false)
-const backupMsg = ref('')
-const backupError = ref('')
 
 watch(
   () => settings.value?.erpSyncBaseUrl,
@@ -129,7 +140,6 @@ watch(
 async function saveErp() {
   if (!isAdmin.value) return
   erpSaving.value = true
-  erpMsg.value = ''
   try {
     const saved = await $fetch('/api/settings', {
       method: 'PUT',
@@ -142,8 +152,7 @@ async function saveErp() {
     await refresh()
     Object.assign(form.value, settings.value, officialFormFields(settings.value))
     erpForm.value.erpSyncApiKey = ''
-    erpMsg.value = saved.erpSyncApiKeySet ? 'Integrasi ERP tersimpan.' : 'URL tersimpan. Isi API key untuk sync.'
-    setTimeout(() => (erpMsg.value = ''), 3000)
+    useToast().success(saved.erpSyncApiKeySet ? 'Integrasi ERP tersimpan.' : 'Alamat tersimpan. Isi API key untuk menyinkronkan.')
     return true
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menyimpan integrasi ERP')
@@ -192,7 +201,7 @@ async function syncErpProjects() {
       timeout: 120000
     })
     if (!preview.projects?.length) {
-      useToast().info('Tidak ada proyek selesai di ERP untuk di-sync.')
+      useToast().info('Tidak ada proyek selesai di ERP untuk disinkronkan.')
       return
     }
     erpPreviewProjects.value = preview.projects
@@ -208,13 +217,11 @@ async function syncErpProjects() {
 async function downloadDbBackup() {
   if (backingUp.value) return
   backingUp.value = true
-  backupMsg.value = ''
-  backupError.value = ''
   try {
     const res = await fetch('/api/system/db-backup', { credentials: 'include' })
     if (!res.ok) {
       const data = await res.json().catch(() => null)
-      throw new Error(data?.statusMessage || data?.message || 'Gagal membuat backup')
+      throw new Error(data?.statusMessage || data?.message || 'Gagal membuat cadangan')
     }
     const blob = await res.blob()
     const match = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') || '')
@@ -227,11 +234,9 @@ async function downloadDbBackup() {
     a.click()
     a.remove()
     URL.revokeObjectURL(url)
-    backupMsg.value = `Diunduh ${name}`
-    useToast().success('Backup database diunduh.')
+    useToast().success(`${name} diunduh.`)
   } catch (e) {
-    backupError.value = e.message || 'Gagal membuat backup'
-    useToast().error(backupError.value)
+    useToast().error(e.message || 'Gagal membuat cadangan')
   } finally {
     backingUp.value = false
   }
@@ -248,9 +253,9 @@ async function confirmErpSync(projectIds) {
     })
     showErpSyncModal.value = false
     await refresh()
-    useToast().success(data.message || 'Sync ERP selesai.')
+    useToast().success(data.message || 'Sinkronisasi ERP selesai.')
   } catch (e) {
-    useToast().error(e.data?.statusMessage || 'Gagal sync proyek dari ERP')
+    useToast().error(e.data?.statusMessage || 'Gagal menyinkronkan proyek dari ERP')
   } finally {
     erpSyncing.value = false
   }
@@ -258,369 +263,145 @@ async function confirmErpSync(projectIds) {
 </script>
 
 <template>
-  <div class="space-y-4" :class="tab === 'user' || tab === 'audit' ? 'max-w-5xl' : 'max-w-3xl'">
-    <h1 class="page-title">Pengaturan</h1>
-    <p v-if="!isAdmin" class="text-xs text-ink-500">Read-only — hanya admin yang bisa mengubah pengaturan usaha.</p>
-
-    <div class="tab-bar">
-      <button
-        v-for="t in tabs"
-        :key="t.id"
-        type="button"
-        class="tab"
-        :class="tab === t.id ? 'tab--active' : ''"
-        :aria-pressed="tab === t.id"
-        @click="tab = t.id"
-      >
-        {{ t.label }}
-      </button>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-center justify-between gap-3">
+      <h1 class="page-title">Pengaturan</h1>
+      <button v-if="isAdmin && formTabs.has(tab)" type="submit" form="settings-form" class="btn-primary" :disabled="saving"><CheckIcon />{{ saving ? 'Menyimpan…' : 'Simpan' }}</button>
+      <button v-else-if="tab === 'user'" type="button" class="btn-primary" @click="usersRef?.openAdd()"><PlusIcon />Tambah<span class="max-sm:hidden -ml-1">user</span></button>
     </div>
+    <div ref="tabBar" class="tab-bar relative" role="group" aria-label="Bagian pengaturan">
+      <button v-for="t in tabs" :key="t.id" type="button" class="tab" :class="tab === t.id ? 'tab--active' : ''" :aria-pressed="tab === t.id" @click="tab = t.id">{{ t.label }}</button>
+    </div>
+    <p v-if="!isAdmin && formTabs.has(tab)" class="note-box bg-accent-100 text-accent-700">Hanya admin yang bisa mengubah pengaturan usaha.</p>
 
-    <NotificationSettings v-if="tab === 'umum' && !isTechnician" />
-
-    <form v-if="formTabs.has(tab)" class="panel p-4 space-y-4" @submit.prevent="save">
+    <form v-if="formTabs.has(tab)" id="settings-form" class="set-form" :class="tab === 'hpp' ? 'set-form--even' : ''" @submit.prevent="save">
       <template v-if="tab === 'umum'">
-        <p class="text-xs text-ink-500">Identitas usaha dipakai di invoice dan tampilan internal.</p>
-        <div>
-          <label class="label">Nama usaha</label>
-          <input v-model="form.invoiceBusinessName" class="input" :disabled="!isAdmin" placeholder="OCN" />
-        </div>
-        <div>
-          <label class="label">Alamat</label>
-          <textarea v-model="form.invoiceAddress" class="input min-h-[4.5rem]" :disabled="!isAdmin" placeholder="opsional" />
-        </div>
-        <div>
-          <label class="label">Telepon / WhatsApp</label>
-          <input v-model="form.invoicePhone" class="input" :disabled="!isAdmin" placeholder="opsional" />
+        <section class="set-card">
+          <h2 class="panel-title">Data usaha</h2>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="label" for="set-name">Nama usaha</label><input id="set-name" v-model="form.invoiceBusinessName" class="input" :disabled="!isAdmin" placeholder="OCN" /></div>
+            <div><label class="label" for="set-phone">Telepon atau WhatsApp</label><input id="set-phone" v-model="form.invoicePhone" class="input" :disabled="!isAdmin" inputmode="tel" placeholder="Opsional" /></div>
+          </div>
+          <div><label class="label" for="set-address">Alamat</label><textarea id="set-address" v-model="form.invoiceAddress" class="input" rows="2" :disabled="!isAdmin" placeholder="Opsional" /></div>
+          <p class="text-xs text-ink-500">Dipakai di kop invoice, penawaran, dan kwitansi.</p>
+        </section>
+        <div class="space-y-3 md:space-y-4">
+          <NotificationSettings v-if="!isTechnician" />
+          <section v-if="isAdmin" class="set-card">
+            <h2 class="panel-title">Cadangan database</h2>
+            <p class="text-sm text-ink-500">Unduh salinan seluruh data dalam satu file SQL. Simpan di tempat lain untuk berjaga-jaga.</p>
+            <button type="button" class="btn-secondary" :disabled="backingUp" @click="downloadDbBackup"><ArrowDownTrayIcon />{{ backingUp ? 'Menyiapkan…' : 'Unduh cadangan' }}</button>
+          </section>
         </div>
       </template>
 
       <template v-else-if="tab === 'invoice'">
-        <p class="text-xs text-ink-500">
-          Kop memakai nama, alamat, dan telepon dari tab Umum. Catatan kaki bisa berbeda untuk invoice dan penawaran RAB.
-        </p>
-        <div>
-          <label class="label">Catatan kaki invoice</label>
-          <textarea
-            v-model="form.invoiceFooter"
-            class="input min-h-[7rem]"
-            rows="5"
-            :disabled="!isAdmin"
-            placeholder="Terima kasih telah berbelanja.&#10;BCA 1234567890 a.n. OCN"
-          ></textarea>
-          <p class="text-xs text-ink-500 mt-1">Tampil di bawah total invoice. Bisa beberapa baris — rekening, QRIS, atau syarat pembayaran.</p>
-        </div>
-        <div>
-          <label class="label">Catatan kaki penawaran RAB</label>
-          <textarea
-            v-model="form.rabFooter"
-            class="input min-h-[7rem]"
-            rows="5"
-            :disabled="!isAdmin"
-            placeholder="Terima kasih atas kepercayaannya.&#10;Penawaran berlaku 14 hari."
-          ></textarea>
-          <p class="text-xs text-ink-500 mt-1">Opsional. Tampil di tampilan Ringkas. Kosong = tidak ditampilkan.</p>
-        </div>
-        <div>
-          <label class="label">Kota pada kwitansi</label>
-          <input v-model="form.receiptCity" class="input" :disabled="!isAdmin" maxlength="80" placeholder="Denpasar" />
-          <p class="text-xs text-ink-500 mt-1">Tampil di atas tanda tangan kwitansi DP &amp; pelunasan. Kosong = Denpasar.</p>
-        </div>
-
-        <div class="border-t border-ink-100 pt-4 space-y-3">
-          <div>
-            <div class="text-sm font-semibold text-ink-800">Penawaran resmi</div>
-            <p class="text-xs text-ink-500 mt-0.5">
-              Teks surat pada tampilan Resmi. Placeholder:
-              <span v-for="(token, i) in quotePlaceholders" :key="token">
-                <span class="font-mono">{{ token }}</span><span v-if="i < quotePlaceholders.length - 1">, </span>
-              </span>.
-            </p>
-          </div>
-          <div>
-            <label class="label">Judul dokumen</label>
-            <input v-model="form.quoteOfficialTitle" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.title" />
-          </div>
-          <div>
-            <label class="label">Sapaan</label>
-            <input v-model="form.quoteOfficialGreeting" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.greeting" />
-          </div>
-          <div>
-            <label class="label">Kalimat pembuka</label>
-            <textarea
-              v-model="form.quoteOfficialIntro"
-              class="input min-h-[4.5rem]"
-              rows="3"
-              :disabled="!isAdmin"
-              :placeholder="QUOTE_OFFICIAL_DEFAULTS.intro"
-            />
-          </div>
-          <div>
-            <label class="label">Keterangan / syarat</label>
-            <textarea
-              v-model="form.quoteOfficialTerms"
-              class="input min-h-[5.5rem]"
-              rows="4"
-              :disabled="!isAdmin"
-              :placeholder="QUOTE_OFFICIAL_DEFAULTS.terms"
-            />
-            <p class="text-xs text-ink-500 mt-1">Satu baris = satu poin. Catatan RAB tetap ditambahkan otomatis di bawahnya.</p>
-          </div>
-          <div>
-            <label class="label">Kalimat penutup</label>
-            <textarea
-              v-model="form.quoteOfficialClosing"
-              class="input min-h-[4.5rem]"
-              rows="3"
-              :disabled="!isAdmin"
-              :placeholder="QUOTE_OFFICIAL_DEFAULTS.closing"
-            />
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="label">Salam penutup</label>
-              <input v-model="form.quoteOfficialSignOff" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.signOff" />
+        <div class="space-y-3 md:space-y-4">
+          <section class="set-card">
+            <h2 class="panel-title">Isi dokumen</h2>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div><label class="label" for="set-signer">Penanda tangan</label><input id="set-signer" v-model="form.quoteOfficialSigner" class="input" :disabled="!isAdmin" placeholder="Kosong berarti nama usaha" /></div>
+              <div><label class="label" for="set-city">Kota di kwitansi</label><input id="set-city" v-model="form.receiptCity" class="input" :disabled="!isAdmin" maxlength="80" placeholder="Denpasar" /></div>
             </div>
-            <div>
-              <label class="label">Nama penandatangan</label>
-              <input v-model="form.quoteOfficialSigner" class="input" :disabled="!isAdmin" placeholder="kosong = nama usaha" />
+            <div><label class="label" for="set-inv-foot">Catatan kaki invoice</label><textarea id="set-inv-foot" v-model="form.invoiceFooter" class="input" rows="4" :disabled="!isAdmin" placeholder="Terima kasih telah berbelanja.&#10;Bank Contoh 000 000 0000 a.n. OCN" /><p class="hint">Tampil di bawah total. Bisa beberapa baris, misalnya rekening atau syarat pembayaran.</p></div>
+            <div><label class="label" for="set-rab-foot">Catatan kaki penawaran</label><textarea id="set-rab-foot" v-model="form.rabFooter" class="input" rows="4" :disabled="!isAdmin" placeholder="Terima kasih atas kepercayaannya.&#10;Penawaran berlaku 14 hari." /><p class="hint">Hanya di tampilan Ringkas. Boleh kosong.</p></div>
+          </section>
+          <section class="set-card">
+            <div><h2 class="panel-title">Surat penawaran resmi</h2><p class="mt-0.5 text-sm text-ink-500">Isian otomatis yang bisa dipakai: {{ quotePlaceholders.join(', ') }}</p></div>
+            <div><label class="label" for="set-q-title">Judul dokumen</label><input id="set-q-title" v-model="form.quoteOfficialTitle" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.title" /></div>
+            <div><label class="label" for="set-q-greet">Sapaan</label><input id="set-q-greet" v-model="form.quoteOfficialGreeting" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.greeting" /></div>
+            <div><label class="label" for="set-q-intro">Kalimat pembuka</label><textarea id="set-q-intro" v-model="form.quoteOfficialIntro" class="input" rows="3" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.intro" /></div>
+            <div><label class="label" for="set-q-terms">Syarat</label><textarea id="set-q-terms" v-model="form.quoteOfficialTerms" class="input" rows="4" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.terms" /><p class="hint">Satu baris jadi satu poin. Catatan RAB ditambahkan otomatis di bawahnya.</p></div>
+            <div><label class="label" for="set-q-close">Kalimat penutup</label><textarea id="set-q-close" v-model="form.quoteOfficialClosing" class="input" rows="3" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.closing" /></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div><label class="label" for="set-q-off">Salam penutup</label><input id="set-q-off" v-model="form.quoteOfficialSignOff" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.signOff" /></div>
+              <div><label class="label" for="set-q-hint">Teks di bawah tanda tangan</label><input id="set-q-hint" v-model="form.quoteOfficialSignHint" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.signHint" /></div>
             </div>
-          </div>
-          <div>
-            <label class="label">Teks di bawah tanda tangan</label>
-            <input v-model="form.quoteOfficialSignHint" class="input" :disabled="!isAdmin" :placeholder="QUOTE_OFFICIAL_DEFAULTS.signHint" />
-          </div>
+          </section>
         </div>
-
-        <div>
-          <label class="label">Umur tautan bagikan (hari)</label>
-          <input
-            v-model.number="form.invoiceShareTtlDays"
-            type="number"
-            min="1"
-            max="365"
-            class="input-num"
-            :disabled="!isAdmin"
-          />
-          <p class="text-xs text-ink-500 mt-1">
-            Tautan publik invoice dan penawaran RAB dari tombol Bagikan berlaku selama ini (1–365 hari). Tautan yang sudah dibuat tidak berubah umurnya.
-          </p>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm space-y-1">
-            <div class="text-xs font-medium text-ink-500">Pratinjau invoice</div>
-            <div class="font-semibold">{{ form.invoiceBusinessName || 'OCN' }}</div>
-            <div v-if="form.invoiceAddress" class="text-ink-600 whitespace-pre-line text-xs">{{ form.invoiceAddress }}</div>
-            <div v-if="form.invoicePhone" class="text-ink-600 text-xs">{{ form.invoicePhone }}</div>
-            <div class="text-ink-500 text-xs pt-2 whitespace-pre-line">{{ form.invoiceFooter || 'Terima kasih telah berbelanja.' }}</div>
-          </div>
-          <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm space-y-1">
-            <div class="text-xs font-medium text-ink-500">Pratinjau penawaran RAB</div>
-            <div class="font-semibold">{{ form.invoiceBusinessName || 'OCN' }}</div>
-            <div v-if="form.invoiceAddress" class="text-ink-600 whitespace-pre-line text-xs">{{ form.invoiceAddress }}</div>
-            <div v-if="form.invoicePhone" class="text-ink-600 text-xs">{{ form.invoicePhone }}</div>
-            <div class="text-ink-500 text-xs pt-2 whitespace-pre-line">{{ form.rabFooter || '—' }}</div>
-          </div>
+        <div class="space-y-3 md:space-y-4">
+          <section class="set-card">
+            <h2 class="panel-title">Tautan publik</h2>
+            <div>
+              <label class="label" for="set-ttl">Masa berlaku</label>
+              <label class="unit-input"><input id="set-ttl" v-model.number="form.invoiceShareTtlDays" type="number" min="1" max="365" required :disabled="!isAdmin" /><span>hari</span></label>
+              <p class="hint">Untuk tautan invoice dan penawaran yang dibuat setelah ini. Tautan lama tidak berubah.</p>
+            </div>
+          </section>
+          <section class="set-card">
+            <h2 class="panel-title">Pratinjau kaki dokumen</h2>
+            <div v-for="d in [['Invoice', form.invoiceFooter || 'Terima kasih telah berbelanja.'], ['Penawaran', form.rabFooter]]" :key="d[0]" class="rounded-panel bg-ink-50 p-4 text-sm">
+              <p class="text-xs text-ink-500">{{ d[0] }}</p>
+              <p class="mt-1 whitespace-pre-line break-words">{{ d[1] || 'Tanpa catatan kaki' }}</p>
+              <p class="mt-2 text-xs text-ink-500 whitespace-pre-line break-words">{{ [form.invoiceBusinessName || 'OCN', form.invoiceAddress, form.invoicePhone].filter(Boolean).join('\n') }}</p>
+            </div>
+          </section>
         </div>
       </template>
 
-      <template v-else-if="tab === 'hpp'">
-        <p class="text-xs text-ink-500">
-          Dipakai saat menambah barang katalog ke RAB: harga jual diisi dari modal + margin, lalu dibulatkan.
-        </p>
-        <div>
-          <label class="label">Target margin default (%)</label>
-          <input
-            v-model.number="form.defaultMarginPercent"
-            type="number"
-            min="0"
-            max="95"
-            class="input-num"
-            required
-            :disabled="!isAdmin"
-          />
-          <p class="text-xs text-ink-500 mt-1">Harga jual = modal ÷ (1 − margin). Contoh 40% dari modal Rp 100.000 → Rp 166.667 sebelum pembulatan.</p>
-        </div>
-        <div>
-          <label class="label">Pembulatan harga jual</label>
-          <AppSelect v-model="form.salePriceRounding" :options="PRICE_ROUNDING_OPTIONS" :disabled="!isAdmin" />
-          <p class="text-xs text-ink-500 mt-1">Dibulatkan ke atas agar margin tidak turun di bawah target.</p>
-        </div>
-        <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm space-y-1">
-          <div class="text-xs font-medium text-ink-500">Contoh</div>
-          <div class="flex justify-between gap-2">
-            <span class="text-ink-500">Modal</span>
-            <span class="tabular-nums">{{ formatIDR(previewCost) }}</span>
+      <template v-else>
+        <section class="set-card">
+          <h2 class="panel-title">Harga jual otomatis</h2>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="label" for="set-margin">Target margin</label><label class="unit-input"><input id="set-margin" v-model.number="form.defaultMarginPercent" type="number" min="0" max="95" required :disabled="!isAdmin" /><span>%</span></label></div>
+            <div><label class="label">Pembulatan</label><AppSelect v-model="form.salePriceRounding" :options="PRICE_ROUNDING_OPTIONS" :disabled="!isAdmin" /></div>
           </div>
-          <div class="flex justify-between gap-2">
-            <span class="text-ink-500">Harga jual saran</span>
-            <span class="tabular-nums font-semibold">{{ formatIDR(previewSale) }}</span>
+          <p class="text-xs text-ink-500">Dipakai saat barang katalog masuk ke RAB. Dibulatkan ke atas supaya margin tidak turun.</p>
+          <dl class="sum-box">
+            <div><dt>Contoh modal</dt><dd>{{ formatIDR(previewCost) }}</dd></div>
+            <div><dt>Dengan margin {{ form.defaultMarginPercent || 0 }}%</dt><dd>{{ formatIDR(marginSale) }}</dd></div>
+            <div><dt>Harga jual</dt><dd>{{ formatIDR(previewSale) }}</dd></div>
+          </dl>
+        </section>
+        <section class="set-card">
+          <h2 class="panel-title">Proyek sistem</h2>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div><label class="label">Pembulatan harga modul</label><AppSelect v-model="form.systemSubtotalRounding" :options="SUBTOTAL_ROUNDING_OPTIONS.map((opt) => ({ value: opt, label: opt ? `Ke atas ${formatIDR(opt)}` : 'Tidak dibulatkan' }))" :disabled="!isAdmin" /></div>
+            <div><label class="label" for="set-hours">Jam kerja per hari</label><label class="unit-input"><input id="set-hours" v-model.number="form.systemHoursPerDay" type="number" min="1" max="24" :disabled="!isAdmin" /><span>jam</span></label></div>
           </div>
-        </div>
-        <div class="border-t border-ink-100 pt-4 space-y-3">
-          <div class="text-sm font-semibold text-ink-800">Proyek Sistem</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="label">Pembulatan harga modul</label>
-              <AppSelect v-model="form.systemSubtotalRounding" :options="SUBTOTAL_ROUNDING_OPTIONS.map((opt) => ({ value: opt, label: opt ? `Ke atas ${formatIDR(opt)}` : 'Tidak dibulatkan' }))" :disabled="!isAdmin" />
-            </div>
-            <div>
-              <label class="label">Jam kerja per hari</label>
-              <input v-model.number="form.systemHoursPerDay" type="number" min="1" max="24" class="input-num" :disabled="!isAdmin" />
-              <p class="text-xs text-ink-500 mt-1">Hanya informasi estimasi; harga dihitung per hari.</p>
-            </div>
-          </div>
-        </div>
+          <p class="text-xs text-ink-500">Harga modul dihitung per hari kerja. Jam kerja hanya dipakai untuk perkiraan waktu.</p>
+        </section>
       </template>
-
-      <div v-if="isAdmin" class="flex items-center gap-3 pt-1">
-        <button type="submit" class="btn-primary"><CheckIcon class="w-4 h-4" />Simpan</button>
-        <span v-if="savedMsg" class="text-sm text-green-600">{{ savedMsg }}</span>
-      </div>
     </form>
 
     <SystemRoleRates v-if="tab === 'hpp'" :editable="isAdmin" />
+    <SettingsUsers v-else-if="tab === 'user'" ref="usersRef" />
+    <SettingsAuditLog v-else-if="tab === 'audit'" />
+    <SettingsAppReleases v-else-if="tab === 'aplikasi' && !isTechnician" />
+    <template v-else-if="tab === 'integrasi' && !isTechnician">
+      <div class="grid grid-cols-1 items-start gap-3 md:gap-4 lg:grid-cols-2">
+        <SettingsClaude />
+        <div class="space-y-3 md:space-y-4 min-w-0">
+          <section class="set-card">
+            <div class="flex items-baseline justify-between gap-3"><h2 class="panel-title">Penyimpanan file</h2><button type="button" class="link-action" :disabled="minioFetchStatus === 'pending'" @click="refreshMinio()">{{ minioFetchStatus === 'pending' ? 'Mengecek…' : 'Cek ulang' }}</button></div>
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0"><p class="text-sm font-semibold">{{ minio.label }}</p><p v-if="minio.note" class="text-xs text-ink-500">{{ minio.note }}</p></div>
+              <span class="badge shrink-0" :class="minio.badge">{{ minio.status }}</span>
+            </div>
+            <p v-if="minioStatus?.error" class="text-sm text-red-600 break-words">{{ minioStatus.error }}</p>
+            <p v-if="minioStatus" class="text-xs text-ink-500 break-words">Bucket {{ minioStatus.bucket }} di {{ minioStatus.endpoint }}{{ minioStatus.latencyMs != null ? `, jawaban ${minioStatus.latencyMs} ms` : '' }}. Kredensial diatur di server.</p>
+          </section>
 
-    <div v-if="tab === 'umum' && isAdmin" class="panel">
-      <div class="panel-header">
-        <span class="panel-title">Backup database</span>
-      </div>
-      <div class="p-4 space-y-3">
-        <p class="text-sm text-ink-500">
-          Unduh salinan SQL dari database yang sedang dipakai. File ini untuk cadangan atau restore manual.
-        </p>
-        <div class="flex flex-wrap items-center gap-3">
-          <button type="button" class="btn-primary" :disabled="backingUp" @click="downloadDbBackup">
-            <ArrowDownTrayIcon class="w-4 h-4" :class="backingUp ? 'animate-pulse' : ''" />
-            {{ backingUp ? 'Membuat dump…' : 'Unduh SQL dump' }}
-          </button>
-          <span v-if="backupMsg" class="text-sm text-green-600">{{ backupMsg }}</span>
+          <form class="set-card" @submit.prevent="saveErp">
+            <div class="flex items-center justify-between gap-3"><h2 class="panel-title">ERP</h2><span class="badge" :class="settings?.erpSyncApiKeySet ? 'bg-green-100 text-green-700' : 'bg-ink-100 text-ink-600'">{{ settings?.erpSyncApiKeySet ? 'Tersimpan' : 'Belum diatur' }}</span></div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div><label class="label" for="erp-url">Alamat ERP</label><input id="erp-url" v-model="erpForm.erpSyncBaseUrl" class="input" :disabled="!isAdmin" placeholder="https://erp.contoh.id" autocomplete="off" /></div>
+              <div><label class="label" for="erp-key">API key</label><input id="erp-key" v-model="erpForm.erpSyncApiKey" class="input" type="password" :disabled="!isAdmin" :placeholder="settings?.erpSyncApiKeyHint || 'OCN_CCTV_API_KEY di ERP'" autocomplete="new-password" /></div>
+            </div>
+            <p class="text-xs text-ink-500">Mengambil proyek selesai tahun 2026 beserta item, upah, dan nilainya. Proyek masuk dengan status Pending.{{ settings?.erpSyncLastAt ? ` Terakhir disinkronkan ${formatDate(settings.erpSyncLastAt)}.` : '' }}</p>
+            <p v-if="erpTest" class="note-box" :class="erpTest.ok ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'" role="status">{{ erpTest.ok ? ['ERP terhubung', erpTest.companyName, `${erpTest.totalProjects ?? erpTest.pageProjects} proyek`, `jawaban ${erpTest.latencyMs} ms`].filter(Boolean).join(', ') : erpTest.error }}</p>
+            <div v-if="isAdmin" class="flex flex-wrap gap-2">
+              <button type="button" class="btn-primary" :disabled="erpSyncing || erpPreviewLoading || erpSaving || erpTesting" @click="syncErpProjects"><ArrowPathIcon :class="erpSyncing || erpPreviewLoading ? 'animate-spin' : ''" />{{ erpPreviewLoading ? 'Memuat…' : erpSyncing ? 'Menyinkronkan…' : 'Sinkronkan' }}</button>
+              <button type="button" class="btn-secondary" :disabled="erpTesting || erpSaving" @click="testErp">{{ erpTesting ? 'Mengecek…' : 'Tes koneksi' }}</button>
+              <button type="submit" class="btn-secondary" :disabled="erpSaving">{{ erpSaving ? 'Menyimpan…' : 'Simpan' }}</button>
+            </div>
+            <p v-else class="text-sm text-ink-500">Hanya admin yang bisa mengubah integrasi ERP.</p>
+          </form>
         </div>
-        <p v-if="backupError" class="text-sm text-red-600">{{ backupError }}</p>
       </div>
-    </div>
-
-    <div v-else-if="tab === 'user'">
-      <SettingsUsers />
-    </div>
-    <div v-else-if="tab === 'audit'">
-      <SettingsAuditLog />
-    </div>
-    <div v-else-if="tab === 'aplikasi' && !isTechnician">
-      <SettingsAppReleases />
-    </div>
-    <div v-else-if="tab === 'integrasi' && !isTechnician" class="space-y-4">
-      <SettingsClaude />
       <SettingsCoolify v-if="isAdmin" :settings="settings" />
-      <div class="panel">
-        <div class="panel-header">
-          <span class="panel-title">MinIO (file 3D)</span>
-          <button class="btn-secondary" :disabled="minioFetchStatus === 'pending'" @click="refreshMinio">
-            <ArrowPathIcon class="w-3.5 h-3.5" />Cek ulang
-          </button>
-        </div>
-        <div class="p-4 space-y-3">
-          <div class="flex items-center gap-2">
-            <span
-              class="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-              :class="minioStatus?.reachable && minioStatus?.bucketExists ? 'bg-green-500' : minioStatus?.reachable ? 'bg-amber-500' : 'bg-red-500'"
-            ></span>
-            <span class="text-sm font-medium">{{ minioStatusLabel }}</span>
-          </div>
-          <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-            <div>
-              <dt class="text-xs text-ink-500">Endpoint</dt>
-              <dd class="font-mono break-all">{{ minioStatus?.endpoint }}{{ minioStatus?.useSSL ? ' (SSL)' : '' }}</dd>
-            </div>
-            <div>
-              <dt class="text-xs text-ink-500">Bucket</dt>
-              <dd class="font-mono">{{ minioStatus?.bucket }}</dd>
-            </div>
-            <div>
-              <dt class="text-xs text-ink-500">Latency</dt>
-              <dd class="tabular-nums">{{ minioStatus?.latencyMs ?? '-' }} ms</dd>
-            </div>
-            <div>
-              <dt class="text-xs text-ink-500">File tersimpan</dt>
-              <dd class="tabular-nums">{{ minioStatus?.fileCount ?? 0 }} file · {{ formatBytes(minioStatus?.totalBytes) }}</dd>
-            </div>
-          </dl>
-          <p v-if="minioStatus?.error" class="text-sm text-red-600">{{ minioStatus.error }}</p>
-          <p class="text-xs text-ink-400">Kredensial diatur lewat environment (`MINIO_*`).</p>
-        </div>
-      </div>
+    </template>
 
-      <div class="panel">
-        <div class="panel-header">
-          <span class="panel-title">ERP OCN (proyek selesai)</span>
-        </div>
-        <div class="p-4 space-y-3">
-          <p class="text-xs text-ink-500">
-            Ambil proyek selesai tahun 2026 dari OC Networks (item, upah, nilai). Status di sini: <strong>Pending</strong> — diproses manual.
-          </p>
-          <div>
-            <label class="label">URL ERP</label>
-            <input
-              v-model="erpForm.erpSyncBaseUrl"
-              class="input"
-              :disabled="!isAdmin"
-              placeholder="http://localhost:8000"
-              autocomplete="off"
-            />
-          </div>
-          <div>
-            <label class="label">API key</label>
-            <input
-              v-model="erpForm.erpSyncApiKey"
-              class="input"
-              type="password"
-              :disabled="!isAdmin"
-              :placeholder="settings?.erpSyncApiKeyHint || 'sama dengan OCN_CCTV_API_KEY di ERP'"
-              autocomplete="new-password"
-            />
-            <p class="text-xs text-ink-400 mt-1">
-              Key di ERP: `OCN_CCTV_API_KEY`. Usaha: `OCN_CCTV_COMPANY_NAME` (default OC Networks).
-            </p>
-          </div>
-          <p v-if="settings?.erpSyncLastAt" class="text-xs text-ink-400">
-            Terakhir sync {{ formatDate(settings.erpSyncLastAt) }}
-          </p>
-          <div v-if="erpTest" class="rounded-panel border p-3 text-sm space-y-1" :class="erpTest.ok ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'">
-            <div class="flex items-center gap-2">
-              <span
-                class="inline-block w-2.5 h-2.5 rounded-full shrink-0"
-                :class="erpTest.ok ? 'bg-green-500' : 'bg-red-500'"
-              ></span>
-              <span class="font-medium">{{ erpTest.ok ? 'ERP terhubung' : 'ERP tidak terhubung' }}</span>
-            </div>
-            <template v-if="erpTest.ok">
-              <p v-if="erpTest.companyName" class="text-ink-600">Usaha: {{ erpTest.companyName }}</p>
-              <p class="text-xs text-ink-500 tabular-nums">
-                Halaman 1: {{ erpTest.pageProjects }} proyek
-                <span v-if="erpTest.totalProjects != null"> · total {{ erpTest.totalProjects }}</span>
-                · {{ erpTest.latencyMs }} ms
-              </p>
-            </template>
-            <p v-else class="text-red-600 text-xs">{{ erpTest.error }}</p>
-          </div>
-          <div v-if="isAdmin" class="flex flex-wrap items-center gap-2 pt-1">
-            <button type="button" class="btn-secondary" :disabled="erpSaving" @click="saveErp">
-              <CheckIcon class="w-4 h-4" />{{ erpSaving ? 'Menyimpan…' : 'Simpan' }}
-            </button>
-            <button type="button" class="btn-secondary" :disabled="erpTesting || erpSaving" @click="testErp">
-              <ArrowPathIcon class="w-4 h-4" :class="erpTesting ? 'animate-spin' : ''" />
-              {{ erpTesting ? 'Mengecek…' : 'Test koneksi' }}
-            </button>
-            <button type="button" class="btn-primary" :disabled="erpSyncing || erpPreviewLoading || erpSaving || erpTesting" @click="syncErpProjects">
-              <ArrowPathIcon class="w-4 h-4" :class="erpSyncing || erpPreviewLoading ? 'animate-spin' : ''" />
-              {{ erpPreviewLoading ? 'Memuat…' : erpSyncing ? 'Sync…' : 'Sync sekarang' }}
-            </button>
-            <span v-if="erpMsg" class="text-sm text-green-600">{{ erpMsg }}</span>
-          </div>
-          <p v-else class="text-sm text-ink-500">Integrasi ERP hanya diubah oleh admin.</p>
-        </div>
-      </div>
-    </div>
     <ErpSyncProjectPickerModal
       v-if="showErpSyncModal"
       :projects="erpPreviewProjects"
@@ -631,3 +412,9 @@ async function confirmErpSync(projectIds) {
     />
   </div>
 </template>
+
+<style scoped>
+.set-form { @apply grid grid-cols-1 items-start gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]; }
+.set-form--even { @apply lg:grid-cols-2; }
+.hint { @apply mt-1 text-xs text-ink-500; }
+</style>

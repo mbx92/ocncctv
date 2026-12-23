@@ -95,6 +95,10 @@
   .panel {
     @apply bg-white border border-transparent rounded-card;
   }
+  /* Kartu isian di Pengaturan */
+  .set-card {
+    @apply panel p-5 md:p-6 space-y-4 min-w-0;
+  }
   /* Panel gelap: satu per halaman, untuk hal terpenting */
   .panel-dark {
     @apply bg-ink-900 text-white rounded-card;

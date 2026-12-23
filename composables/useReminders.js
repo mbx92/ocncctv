@@ -53,6 +53,7 @@ export function useReminders() {
   const items = useState('reminderItems', () => [])
   const today = useState('reminderToday', () => '')
   const wanted = useState('reminderWanted', () => false)
+  const authUser = useState('authUser')
 
   const granted = computed(() => permission.value === 'granted')
   const blocked = computed(() => permission.value === 'denied')
@@ -64,6 +65,8 @@ export function useReminders() {
   }
 
   async function refreshItems() {
+    // Pengingat berisi data kantor, jadi tidak dibuka untuk teknisi.
+    if (authUser.value?.role === 'technician') return []
     const res = await $fetch('/api/reminders')
     items.value = res.items || []
     today.value = res.today || todayStr()
