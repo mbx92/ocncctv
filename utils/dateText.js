@@ -32,3 +32,8 @@ export function relativeDay(value, today) {
   if (n === -1) return 'besok'
   return n > 0 ? `${n} hari lalu` : `${-n} hari lagi`
 }
+
+/** Catatan lama memakai "·" dan "→"; di layar ditulis dengan koma. */
+export function plainText(value) {
+  return String(value || '').replace(/ [·→] /g, ', ')
+}

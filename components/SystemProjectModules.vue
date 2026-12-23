@@ -1,5 +1,6 @@
 <script setup>
-import { PlusIcon, TrashIcon, CheckIcon } from '@heroicons/vue/24/outline'
+import { PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { plainText } from '~/utils/dateText.js'
 
 // Progres pengerjaan per modul. Total progres = rata-rata tertimbang harga modul.
 const props = defineProps({ project: { type: Object, required: true } })
@@ -33,8 +34,12 @@ async function setDone(m) {
 
 async function remove(m) {
   if (!(await useConfirm().confirm(`Hapus modul "${m.name}" dari daftar pengerjaan?`))) return
-  await $fetch(`/api/system-project-modules/${m.id}`, { method: 'DELETE' })
-  emit('changed')
+  try {
+    await $fetch(`/api/system-project-modules/${m.id}`, { method: 'DELETE' })
+    emit('changed')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal menghapus')
+  }
 }
 
 const adding = ref(null)
@@ -48,67 +53,74 @@ async function add() {
   }
 }
 
-function barColor(p) {
-  if (p >= 100) return 'bg-emerald-500'
-  if (p >= 50) return 'bg-teal-500'
-  if (p > 0) return 'bg-amber-500'
-  return 'bg-ink-300'
+function stateOf(p) {
+  if (p >= 100) return { label: 'Selesai', badge: 'bg-emerald-100 text-emerald-700' }
+  if (p > 0) return { label: `${p}%`, badge: 'bg-accent-100 text-accent-700' }
+  return { label: 'Belum', badge: 'bg-ink-100 text-ink-600' }
 }
+const doneCount = computed(() => exec.value.modules.filter((m) => m.progress >= 100).length)
+const meta = (m) => [m.price && formatIDR(m.price), m.days && `${formatNumber(m.days, m.days % 1 ? 1 : 0)} hari`].filter(Boolean).join(', ')
 </script>
 
 <template>
-  <div class="panel">
-    <div class="panel-header">
-      <div>
-        <span class="panel-title">Modul & progres</span>
-        <p class="text-xs text-ink-500">Progres total {{ exec.summary.progress }}% (tertimbang nilai modul)</p>
-      </div>
-      <button type="button" class="btn-secondary" @click="adding = { name: '', description: '', price: 0, days: 0 }"><PlusIcon class="w-4 h-4" />Modul</button>
-    </div>
-    <div class="px-4 pt-3">
-      <div class="h-2 rounded-full bg-ink-100 overflow-hidden">
-        <div class="h-full transition-all" :class="barColor(exec.summary.progress)" :style="{ width: `${exec.summary.progress}%` }" />
-      </div>
-    </div>
-    <div class="divide-y divide-ink-100">
-      <div v-for="m in exec.modules" :key="m.id" class="p-3 grid grid-cols-1 md:grid-cols-[1fr_220px_160px_auto] gap-3 md:items-center">
-        <div class="min-w-0">
-          <div class="font-medium">{{ m.name }}</div>
-          <div class="text-xs text-ink-500">
-            <span v-if="m.price" class="num">{{ formatIDR(m.price) }}</span>
-            <span v-if="m.days"> · {{ m.days }} hari</span>
-            <span v-if="m.description"> · {{ m.description }}</span>
-          </div>
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-4 items-start">
+    <div class="lg:col-span-2 space-y-3 md:space-y-4 min-w-0">
+      <section class="panel p-4 md:p-6">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="panel-title">Modul dan progres</h2>
+          <button type="button" class="link-action" @click="adding = { name: '', description: '', price: 0, days: 0 }">Tambah</button>
         </div>
-        <div v-if="drafts[m.id]" class="flex items-center gap-2">
-          <input v-model.number="drafts[m.id].progress" type="range" min="0" max="100" step="5" class="flex-1 accent-teal-600" />
-          <span class="num text-sm w-10 text-right">{{ drafts[m.id].progress }}%</span>
-        </div>
-        <input v-if="drafts[m.id]" v-model="drafts[m.id].assignee" class="input py-1 text-sm" placeholder="Dikerjakan oleh" />
-        <div class="btn-actions md:justify-end">
-          <button v-if="changed(m)" type="button" class="btn-action" @click="save(m)"><CheckIcon class="w-3.5 h-3.5" />Simpan</button>
-          <button v-else-if="m.progress < 100" type="button" class="btn-action" @click="setDone(m)">Selesai</button>
-          <span v-else class="badge bg-emerald-100 text-emerald-700">Selesai</span>
-          <button type="button" class="btn-action-danger" @click="remove(m)"><TrashIcon class="w-3.5 h-3.5" /></button>
-        </div>
-      </div>
-      <p v-if="!exec.modules.length" class="p-6 text-center text-sm text-ink-500">
-        Modul diisi otomatis dari penawaran yang disetujui saat kontrak dibuat.
-      </p>
+        <ul v-if="exec.modules.length" class="mt-1 divide-y divide-ink-200">
+          <li v-for="m in exec.modules" :key="m.id" class="py-4">
+            <div class="flex items-start gap-2">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-semibold break-words">{{ plainText(m.name) }}</p>
+                <p v-if="m.description" class="text-xs text-ink-500">{{ m.description }}</p>
+                <p v-if="meta(m)" class="text-xs text-ink-500">{{ meta(m) }}</p>
+              </div>
+              <span class="badge mt-1 shrink-0" :class="stateOf(m.progress).badge">{{ stateOf(m.progress).label }}</span>
+              <RowMenu class="-mr-2 -mt-1" :items="[m.progress < 100 && { label: 'Tandai selesai', onClick: () => setDone(m) }, { label: 'Hapus modul', icon: TrashIcon, danger: true, onClick: () => remove(m) }]" :label="`Aksi modul ${m.name}`" />
+            </div>
+            <div v-if="drafts[m.id]" class="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_12rem_5.5rem] items-center gap-3">
+              <div class="flex items-center gap-3">
+                <input v-model.number="drafts[m.id].progress" type="range" min="0" max="100" step="5" class="h-6 min-w-0 flex-1 accent-accent-500" :aria-label="`Progres ${m.name}`" />
+                <span class="w-11 text-right text-sm font-medium">{{ drafts[m.id].progress }}%</span>
+              </div>
+              <div class="flex gap-2 sm:contents">
+                <input v-model="drafts[m.id].assignee" :class="changed(m) ? '' : 'sm:col-span-2'" class="input" placeholder="Dikerjakan oleh" :aria-label="`Yang mengerjakan ${m.name}`" />
+                <button v-if="changed(m)" type="button" class="btn-secondary justify-center" @click="save(m)">Simpan</button>
+              </div>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="mt-2 text-sm text-ink-500">Modul diisi otomatis dari penawaran yang disetujui saat kontrak dibuat.</p>
+      </section>
+      <slot />
     </div>
 
-    <AppModal v-if="adding" title="Tambah modul pengerjaan" @close="adding = null">
-      <form class="space-y-3" @submit.prevent="add">
-        <div><label class="label">Nama modul</label><input v-model="adding.name" class="input" required /></div>
-        <div><label class="label">Keterangan</label><input v-model="adding.description" class="input" /></div>
-        <div class="grid grid-cols-2 gap-3">
-          <div><label class="label">Nilai (bobot progres)</label><IdrInput v-model="adding.price" /></div>
-          <div><label class="label">Estimasi hari</label><input v-model.number="adding.days" type="number" min="0" step="0.5" class="input-num" /></div>
+    <div class="space-y-3 md:space-y-4 min-w-0">
+      <section v-if="exec.modules.length" class="panel p-4 md:p-6">
+        <h2 class="panel-title">Progres total</h2>
+        <div class="mt-4 flex items-center gap-4">
+          <ProgressRing :percent="exec.summary.progress" :size="96" :stroke="11" :label="`Progres ${exec.summary.progress}%`"><span class="text-base font-semibold">{{ exec.summary.progress }}%</span></ProgressRing>
+          <div class="min-w-0"><p class="text-sm font-medium">{{ doneCount }} dari {{ exec.modules.length }} modul selesai</p><p class="mt-1 text-xs text-ink-500">Modul yang nilainya lebih besar dihitung lebih berat.</p></div>
         </div>
-        <p class="text-xs text-ink-500">Modul tambahan di sini tidak menambah tagihan. Untuk tambahan lingkup berbayar, pakai Change request.</p>
+      </section>
+      <p v-if="$slots.default" class="note-box bg-accent-100 text-accent-700">Permintaan di luar daftar ini dicatat sebagai change request supaya nilainya jelas.</p>
+    </div>
+
+    <AppModal v-if="adding" title="Tambah modul pengerjaan" :subtitle="`${project.name}, ${project.customerName}`" @close="adding = null">
+      <form class="space-y-4" @submit.prevent="add">
+        <label class="block"><span class="label">Nama modul</span><input v-model="adding.name" class="input" required placeholder="Cetak label harga" /></label>
+        <label class="block"><span class="label">Keterangan</span><input v-model="adding.description" class="input" placeholder="Opsional" /></label>
+        <div class="grid grid-cols-2 gap-4">
+          <label class="block min-w-0"><span class="label">Nilai, bobot progres</span><IdrInput v-model="adding.price" /></label>
+          <label class="block min-w-0"><span class="label">Perkiraan hari</span><span class="unit-input"><input v-model.number="adding.days" type="number" min="0" step="0.5" /><span>hari</span></span></label>
+        </div>
+        <p class="note-box bg-accent-100 text-accent-700">Modul di sini tidak menambah tagihan. Untuk tambahan berbayar, pakai Change request.</p>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="adding = null">Batal</button>
-          <button type="submit" class="btn-primary">Tambah</button>
+          <button type="submit" class="btn-primary"><PlusIcon />Tambah</button>
         </div>
       </form>
     </AppModal>

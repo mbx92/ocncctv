@@ -1,9 +1,10 @@
 <script setup>
-import { PlusIcon, PencilSquareIcon, TrashIcon, HandThumbUpIcon, HandThumbDownIcon, CheckIcon } from '@heroicons/vue/24/outline'
+import { PencilSquareIcon, TrashIcon, XMarkIcon, CheckIcon } from '@heroicons/vue/24/outline'
 import { CHANGE_REQUEST_STATUSES } from '~/utils/systemExecution.js'
+import { shortDate } from '~/utils/dateText.js'
 
 // Perubahan lingkup setelah kontrak. Disetujui → tambah modul pengerjaan + termin tagihan.
-const props = defineProps({ project: { type: Object, required: true } })
+const props = defineProps({ project: { type: Object, required: true }, today: { type: String, required: true } })
 const emit = defineEmits(['changed'])
 
 const exec = computed(() => props.project.execution)
@@ -45,7 +46,7 @@ async function save() {
 
 const deciding = ref(null)
 function openApprove(cr) {
-  deciding.value = { cr, addModule: true, addPayment: cr.amount > 0, paymentTrigger: 'Saat CR disetujui' }
+  deciding.value = { cr, addModule: true, addPayment: cr.amount > 0, paymentTrigger: 'Saat change request disetujui' }
 }
 
 async function decide(cr, status, extra = {}) {
@@ -59,7 +60,7 @@ async function decide(cr, status, extra = {}) {
 }
 
 async function reject(cr) {
-  if (!(await useConfirm().confirm(`Tandai ${code(cr.seq)} ditolak klien?`, { title: 'CR ditolak', confirmText: 'Ya, ditolak', variant: 'warning' }))) return
+  if (!(await useConfirm().confirm(`Tandai ${code(cr.seq)} ditolak klien?`, { title: 'Change request ditolak', confirmText: 'Ya, ditolak', variant: 'warning' }))) return
   decide(cr, 'rejected')
 }
 
@@ -72,91 +73,96 @@ async function remove(cr) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
+
+const estRate = computed(() => activeRoles.value.find((r) => r.id === editing.value?.estRoleId)?.dayRate || 0)
+const meta = (cr) => [
+  code(cr.seq),
+  cr.requestedBy && `diminta ${cr.requestedBy}`,
+  shortDate(cr.createdAt, props.today),
+  cr.days && `${formatNumber(cr.days, cr.days % 1 ? 1 : 0)} hari`,
+  cr.decidedAt && `diputuskan ${shortDate(cr.decidedAt, props.today)}`
+].filter(Boolean).join(', ')
+function actions(cr) {
+  const del = { label: 'Hapus', icon: TrashIcon, danger: true, onClick: () => remove(cr) }
+  if (cr.status === 'proposed') return [{ label: 'Tandai ditolak', icon: XMarkIcon, onClick: () => reject(cr) }, { label: 'Ubah', icon: PencilSquareIcon, onClick: () => openEdit(cr) }, del]
+  if (cr.status === 'rejected') return [del]
+  return []
+}
+
+// Dari Ringkasan: ?aksi=cr-baru langsung membuka formulir.
+const route = useRoute()
+const router = useRouter()
+onMounted(() => {
+  if (route.query.aksi !== 'cr-baru') return
+  router.replace({ query: { ...route.query, aksi: undefined } })
+  openNew()
+})
 </script>
 
-<template>
-  <div class="panel">
-    <div class="panel-header">
-      <div>
-        <span class="panel-title">Change request</span>
-        <p class="text-xs text-ink-500">Tambahan lingkup di luar kontrak. Disetujui: {{ formatIDR(exec.summary.approvedCrTotal) }}</p>
-      </div>
-      <button type="button" class="btn-secondary" @click="openNew"><PlusIcon class="w-4 h-4" />Change request</button>
-    </div>
-    <div class="divide-y divide-ink-100">
-      <div v-for="cr in exec.changeRequests" :key="cr.id" class="p-3 flex flex-col md:flex-row md:items-center gap-2">
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="tabular-nums text-xs text-ink-500">{{ code(cr.seq) }}</span>
-            <span class="font-medium">{{ cr.title }}</span>
-            <span class="badge" :class="CHANGE_REQUEST_STATUSES[cr.status]?.badge">{{ CHANGE_REQUEST_STATUSES[cr.status]?.label }}</span>
-          </div>
-          <div class="text-xs text-ink-500 mt-0.5">
-            <span v-if="cr.requestedBy">Diminta {{ cr.requestedBy }} · </span>
-            <span>{{ formatDate(cr.createdAt) }}</span>
-            <span v-if="cr.days"> · {{ cr.days }} hari</span>
-            <span v-if="cr.decidedAt"> · diputuskan {{ formatDate(cr.decidedAt) }}</span>
-          </div>
-          <p v-if="cr.description" class="text-sm text-ink-600 mt-1 whitespace-pre-line">{{ cr.description }}</p>
-        </div>
-        <div class="num font-semibold md:w-36 md:text-right">{{ formatIDR(cr.amount) }}</div>
-        <div class="btn-actions md:justify-end">
-          <template v-if="cr.status === 'proposed'">
-            <button type="button" class="btn-action" @click="openApprove(cr)"><HandThumbUpIcon class="w-3.5 h-3.5" />Setujui</button>
-            <button type="button" class="btn-action" @click="reject(cr)"><HandThumbDownIcon class="w-3.5 h-3.5" />Tolak</button>
-            <button type="button" class="btn-action" @click="openEdit(cr)"><PencilSquareIcon class="w-3.5 h-3.5" /></button>
-            <button type="button" class="btn-action-danger" @click="remove(cr)"><TrashIcon class="w-3.5 h-3.5" /></button>
-          </template>
-          <button v-else-if="cr.status === 'approved'" type="button" class="btn-action" @click="decide(cr, 'done')"><CheckIcon class="w-3.5 h-3.5" />Selesai</button>
-          <template v-else-if="cr.status === 'rejected'">
-            <button type="button" class="btn-action" @click="decide(cr, 'proposed')">Ajukan lagi</button>
-            <button type="button" class="btn-action-danger" @click="remove(cr)"><TrashIcon class="w-3.5 h-3.5" /></button>
-          </template>
-        </div>
-      </div>
-      <p v-if="!exec.changeRequests.length" class="p-6 text-center text-sm text-ink-500">Belum ada change request.</p>
-    </div>
 
-    <AppModal v-if="editing" :title="editing.id ? `Ubah ${code(editing.seq)}` : 'Change request baru'" @close="editing = null">
-      <form class="space-y-3" @submit.prevent="save">
-        <div><label class="label">Judul perubahan</label><input v-model="editing.title" class="input" required placeholder="Tambah laporan per cabang" /></div>
-        <div><label class="label">Rincian</label><textarea v-model="editing.description" class="input" rows="3" /></div>
-        <div><label class="label">Diminta oleh</label><input v-model="editing.requestedBy" class="input" placeholder="Nama di pihak klien" /></div>
-        <div class="grid grid-cols-[90px_1fr_auto] gap-2 items-end">
-          <div><label class="label">Hari</label><input v-model.number="editing.days" type="number" min="0" step="0.5" class="input-num" /></div>
-          <div>
-            <label class="label">× tarif peran</label>
-            <AppSelect v-model="editing.estRoleId" :options="activeRoles.map((r) => ({ value: r.id, label: r.name, hint: `${formatIDR(r.dayRate)} / hari` }))" placeholder="Pilih peran" searchable search-placeholder="Cari peran…" />
+<template>
+  <section class="panel p-4 md:p-6">
+    <div class="flex items-center justify-between gap-3">
+      <div>
+        <h2 class="panel-title">Change request</h2>
+        <p v-if="exec.summary.approvedCrTotal" class="text-xs text-ink-500">Disetujui {{ formatIDR(exec.summary.approvedCrTotal) }}</p>
+      </div>
+      <button type="button" class="link-action" @click="openNew">Ajukan</button>
+    </div>
+    <ul v-if="exec.changeRequests.length" class="mt-1 divide-y divide-ink-200">
+      <li v-for="cr in exec.changeRequests" :key="cr.id" class="py-3">
+        <div class="flex items-start gap-2">
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-semibold break-words">{{ cr.title }}</p>
+            <p class="text-xs text-ink-500">{{ meta(cr) }}</p>
+            <p v-if="cr.description" class="mt-1 whitespace-pre-line break-words text-sm text-ink-600">{{ cr.description }}</p>
           </div>
-          <button type="button" class="btn-secondary" :disabled="!editing.days" @click="estimate">Hitung</button>
+          <div class="shrink-0 text-right">
+            <p class="text-sm font-medium">{{ formatIDR(cr.amount) }}</p>
+            <span class="badge mt-1" :class="CHANGE_REQUEST_STATUSES[cr.status]?.badge">{{ CHANGE_REQUEST_STATUSES[cr.status]?.label }}</span>
+          </div>
+          <RowMenu class="-mr-2 -mt-1.5" :items="actions(cr)" :label="`Aksi ${code(cr.seq)}`" />
         </div>
-        <div><label class="label">Nilai ke klien</label><IdrInput v-model="editing.amount" /></div>
+        <button v-if="cr.status === 'proposed'" type="button" class="btn-secondary mt-3" @click="openApprove(cr)"><CheckIcon />Setujui</button>
+        <button v-else-if="cr.status === 'approved'" type="button" class="btn-secondary mt-3" @click="decide(cr, 'done')"><CheckIcon />Tandai selesai</button>
+        <button v-else-if="cr.status === 'rejected'" type="button" class="btn-secondary mt-3" @click="decide(cr, 'proposed')">Ajukan lagi</button>
+      </li>
+    </ul>
+    <p v-else class="mt-2 text-sm text-ink-500">Belum ada change request.</p>
+
+    <AppModal v-if="editing" :title="editing.id ? `Ubah ${code(editing.seq)}` : 'Change request baru'" :subtitle="`${project.name}, ${project.customerName}`" @close="editing = null">
+      <form class="space-y-4" @submit.prevent="save">
+        <label class="block"><span class="label">Judul perubahan</span><input v-model="editing.title" class="input" required placeholder="Laporan per cabang" /></label>
+        <label class="block"><span class="label">Rincian</span><textarea v-model="editing.description" class="input" rows="3" /></label>
+        <label class="block"><span class="label">Diminta oleh</span><input v-model="editing.requestedBy" class="input" placeholder="Nama di pihak klien" /></label>
+        <div class="rounded-panel bg-ink-50 p-4 space-y-3">
+          <div class="grid grid-cols-2 gap-4">
+            <label class="block min-w-0"><span class="label">Hari</span><span class="unit-input"><input v-model.number="editing.days" type="number" min="0" step="0.5" /><span>hari</span></span></label>
+            <div class="min-w-0"><span class="label">Tarif peran</span><AppSelect v-model="editing.estRoleId" :options="activeRoles.map((r) => ({ value: r.id, label: r.name, hint: `${formatIDR(r.dayRate)} per hari` }))" placeholder="Pilih peran" searchable search-placeholder="Cari peran" aria-label="Tarif peran" /></div>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm text-ink-500">{{ estRate ? `${formatIDR(estRate)} per hari` : '' }}</span>
+            <button type="button" class="btn-secondary" :disabled="!editing.days || !estRate" @click="estimate">Hitung</button>
+          </div>
+        </div>
+        <label class="block"><span class="label">Nilai ke klien</span><IdrInput v-model="editing.amount" /></label>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="editing = null">Batal</button>
-          <button type="submit" class="btn-primary" :disabled="saving">Simpan</button>
+          <button type="submit" class="btn-primary" :disabled="saving"><CheckIcon />Simpan</button>
         </div>
       </form>
     </AppModal>
 
-    <AppModal v-if="deciding" :title="`Setujui ${code(deciding.cr.seq)}`" @close="deciding = null">
-      <div class="space-y-3 text-sm">
-        <p>{{ deciding.cr.title }} · <span class="num font-semibold">{{ formatIDR(deciding.cr.amount) }}</span></p>
-        <label class="flex items-center gap-2"><input v-model="deciding.addModule" type="checkbox" />Tambah ke daftar modul & progres</label>
-        <label class="flex items-center gap-2" :class="deciding.cr.amount ? '' : 'opacity-50'">
-          <input v-model="deciding.addPayment" type="checkbox" :disabled="!deciding.cr.amount" />Buat termin tagihan sebesar nilai CR
-        </label>
-        <div v-if="deciding.addPayment"><label class="label">Pemicu termin</label><input v-model="deciding.paymentTrigger" class="input" /></div>
+    <AppModal v-if="deciding" :title="`Setujui ${code(deciding.cr.seq)}`" :subtitle="`${deciding.cr.title}, ${formatIDR(deciding.cr.amount)}`" @close="deciding = null">
+      <form class="space-y-4" @submit.prevent="decide(deciding.cr, 'approved', { addModule: deciding.addModule, addPayment: deciding.addPayment, paymentTrigger: deciding.paymentTrigger })">
+        <label class="flex cursor-pointer items-center gap-3 text-sm font-medium"><input v-model="deciding.addModule" type="checkbox" class="h-5 w-5 accent-accent-500" />Tambah ke daftar modul dan progres</label>
+        <label class="flex cursor-pointer items-center gap-3 text-sm font-medium" :class="deciding.cr.amount ? '' : 'opacity-50'"><input v-model="deciding.addPayment" type="checkbox" class="h-5 w-5 accent-accent-500" :disabled="!deciding.cr.amount" />Buat termin tagihan {{ formatIDR(deciding.cr.amount) }}</label>
+        <label v-if="deciding.addPayment" class="block"><span class="label">Pemicu termin</span><input v-model="deciding.paymentTrigger" class="input" /></label>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="deciding = null">Batal</button>
-          <button
-            type="button"
-            class="btn-primary"
-            @click="decide(deciding.cr, 'approved', { addModule: deciding.addModule, addPayment: deciding.addPayment, paymentTrigger: deciding.paymentTrigger })"
-          >
-            Setujui
-          </button>
+          <button type="submit" class="btn-primary"><CheckIcon />Setujui</button>
         </div>
-      </div>
+      </form>
     </AppModal>
-  </div>
+  </section>
 </template>

@@ -1,20 +1,20 @@
 <script setup>
-import { PlusIcon, DocumentTextIcon, BanknotesIcon, ShareIcon, ArrowTopRightOnSquareIcon, PencilSquareIcon, TrashIcon, ArrowUturnLeftIcon } from '@heroicons/vue/24/outline'
+import { PlusIcon, DocumentTextIcon, BanknotesIcon, CheckIcon, ShareIcon, PencilSquareIcon, TrashIcon, ArrowUturnLeftIcon } from '@heroicons/vue/24/outline'
 import { PAYMENT_STATUSES } from '~/utils/systemExecution.js'
 import { PAY_METHODS } from '~/utils/subscriptions.js'
+import { daysBetween, plainText, shortDate } from '~/utils/dateText.js'
 
 // Termin & tagihan proyek: rencana → invoice → lunas (kwitansi).
-const props = defineProps({ project: { type: Object, required: true } })
+const props = defineProps({ project: { type: Object, required: true }, today: { type: String, required: true } })
 const emit = defineEmits(['changed'])
 
 const exec = computed(() => props.project.execution)
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const { busy: shareBusy, share } = useSystemShare()
-const today = () => new Date().toISOString().slice(0, 10)
 
 function addDays(ymd, days) {
-  const d = new Date(`${ymd}T00:00:00`)
-  d.setDate(d.getDate() + days)
+  const d = new Date(`${ymd}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
 }
 
@@ -22,10 +22,10 @@ const action = ref(null) // { type: 'invoice'|'pay'|'edit'|'add', payment, form 
 const saving = ref(false)
 
 function openInvoice(p) {
-  action.value = { type: 'invoice', payment: p, form: { date: today(), dueDate: p.dueDate || addDays(today(), 14) } }
+  action.value = { type: 'invoice', payment: p, form: { date: props.today, dueDate: p.dueDate || addDays(props.today, 14) } }
 }
 function openPay(p) {
-  action.value = { type: 'pay', payment: p, form: { date: today(), method: 'transfer' } }
+  action.value = { type: 'pay', payment: p, form: { date: props.today, method: 'transfer' } }
 }
 function openEdit(p) {
   action.value = { type: 'edit', payment: p, form: { label: p.label, trigger: p.trigger || '', amount: p.amount, dueDate: p.dueDate || '', notes: p.notes || '' } }
@@ -88,165 +88,114 @@ async function unpay(p) {
 }
 
 function isOverdue(p) {
-  return p.status === 'invoiced' && p.dueDate && p.dueDate < today()
+  return p.status === 'invoiced' && p.dueDate && p.dueDate < props.today
 }
 
 function shareDoc(p, kind, mode = 'share') {
   const title = kind === 'receipt' ? `Kwitansi ${p.receiptNumber}` : `Invoice ${p.invoiceNumber}`
   return share(`/api/system-payments/${p.id}/share`, { title, body: { kind }, mode })
 }
+
+// Persen ditulis di nama termin, kecuali namanya sudah memuatnya.
+const nameOf = (p) => plainText(p.percent && !p.label.includes('%') ? `${p.label} ${formatNumber(p.percent, p.percent % 1 ? 1 : 0)}%` : p.label)
+const badgeOf = (p) => (isOverdue(p) ? 'bg-red-100 text-red-700' : PAYMENT_STATUSES[p.status]?.badge)
+const dueOf = (p) => shortDate(p.dueDate || (p.status === 'paid' ? p.paidAt : ''), props.today)
+function dueNote(p) {
+  if (p.status === 'paid') return p.paidAt ? `dibayar ${shortDate(p.paidAt, props.today)}` : ''
+  if (!p.dueDate) return ''
+  const late = daysBetween(p.dueDate, props.today)
+  if (isOverdue(p)) return `telat ${late} hari`
+  return late === 0 ? 'hari ini' : ''
+}
+const metaOf = (p) => [dueOf(p) && `Tempo ${dueOf(p)}`, dueNote(p), p.invoiceNumber].filter(Boolean).join('  /  ')
+function mainAction(p) {
+  if (p.status === 'planned') return { label: 'Tagihkan', run: () => openInvoice(p) }
+  if (p.status === 'invoiced') return { label: 'Catat bayar', run: () => openPay(p) }
+  return { label: 'Kwitansi', run: () => shareDoc(p, 'receipt', 'open') }
+}
+function actions(p) {
+  const paid = p.status === 'paid'
+  return [
+    p.status === 'planned' && { label: 'Catat bayar', icon: BanknotesIcon, hint: 'Invoice ikut dibuat', onClick: () => openPay(p) },
+    p.invoiceNumber && { label: 'Buka invoice', icon: DocumentTextIcon, onClick: () => shareDoc(p, 'invoice', 'open') },
+    p.invoiceNumber && { label: 'Bagikan invoice', icon: ShareIcon, onClick: () => shareDoc(p, 'invoice') },
+    paid && p.receiptNumber && { label: 'Bagikan kwitansi', icon: ShareIcon, onClick: () => shareDoc(p, 'receipt') },
+    !paid && { label: 'Ubah termin', icon: PencilSquareIcon, onClick: () => openEdit(p) },
+    paid && isAdmin.value && { label: 'Batalkan pembayaran', icon: ArrowUturnLeftIcon, danger: true, onClick: () => unpay(p) },
+    p.status === 'planned' && { label: 'Hapus termin', icon: TrashIcon, danger: true, onClick: () => remove(p) }
+  ]
+}
+const SUBMIT = { invoice: 'Terbitkan', pay: 'Lunas', edit: 'Simpan', add: 'Tambah' }
+const SUBMIT_ICON = { invoice: DocumentTextIcon, pay: CheckIcon, edit: CheckIcon, add: PlusIcon }
 </script>
 
+
 <template>
-  <div class="space-y-4">
-    <div class="panel">
-      <div class="panel-header">
-        <span class="panel-title">Termin pembayaran</span>
-        <button type="button" class="btn-secondary" @click="openAdd"><PlusIcon class="w-4 h-4" />Termin</button>
-      </div>
-
-      <!-- HP: kartu -->
-      <div class="md:hidden divide-y divide-ink-100">
-        <div v-for="(p, i) in exec.payments" :key="p.id" class="p-3 space-y-2" :class="p.status === 'invoiced' ? 'bg-accent-50/40' : ''">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <div class="font-medium">{{ i + 1 }} · {{ p.label }}<span v-if="p.percent" class="ml-1 text-xs text-ink-400">{{ p.percent }}%</span></div>
-              <div v-if="p.trigger" class="text-xs text-ink-500">{{ p.trigger }}</div>
-            </div>
-            <span class="tabular-nums text-sm tabular-nums font-semibold shrink-0">{{ formatIDR(p.amount) }}</span>
-          </div>
-          <div class="flex items-center gap-2 flex-wrap text-xs">
-            <span class="badge" :class="isOverdue(p) ? 'bg-red-100 text-red-700' : PAYMENT_STATUSES[p.status]?.badge">{{ isOverdue(p) ? 'Lewat jatuh tempo' : PAYMENT_STATUSES[p.status]?.label }}</span>
-            <span v-if="p.invoiceNumber" class="tabular-nums text-ink-500">{{ p.invoiceNumber }}</span>
-            <span v-if="p.status === 'paid'" class="text-ink-500">dibayar {{ formatDate(p.paidAt) }}</span>
-            <span v-else-if="p.dueDate" :class="isOverdue(p) ? 'text-red-600' : 'text-ink-500'">jatuh tempo {{ formatDate(p.dueDate) }}</span>
-          </div>
-          <div class="btn-actions">
-            <template v-if="p.status === 'planned'">
-              <button type="button" class="btn-action" @click="openInvoice(p)"><DocumentTextIcon class="w-3.5 h-3.5" />Tagihkan</button>
-              <button type="button" class="btn-action" @click="openPay(p)"><BanknotesIcon class="w-3.5 h-3.5" />Bayar</button>
-              <button type="button" class="btn-action" title="Ubah" @click="openEdit(p)"><PencilSquareIcon class="w-3.5 h-3.5" /></button>
-              <button type="button" class="btn-action-danger" title="Hapus" @click="remove(p)"><TrashIcon class="w-3.5 h-3.5" /></button>
-            </template>
-            <template v-else-if="p.status === 'invoiced'">
-              <button type="button" class="btn-action" :disabled="shareBusy" @click="shareDoc(p, 'invoice', 'open')"><ArrowTopRightOnSquareIcon class="w-3.5 h-3.5" />Invoice</button>
-              <button type="button" class="btn-action" :disabled="shareBusy" title="Bagikan invoice" @click="shareDoc(p, 'invoice')"><ShareIcon class="w-3.5 h-3.5" /></button>
-              <button type="button" class="btn-action" @click="openPay(p)"><BanknotesIcon class="w-3.5 h-3.5" />Bayar</button>
-            </template>
-            <template v-else>
-              <button type="button" class="btn-action" :disabled="shareBusy" @click="shareDoc(p, 'receipt', 'open')"><ArrowTopRightOnSquareIcon class="w-3.5 h-3.5" />Kwitansi</button>
-              <button type="button" class="btn-action" :disabled="shareBusy" title="Bagikan kwitansi" @click="shareDoc(p, 'receipt')"><ShareIcon class="w-3.5 h-3.5" /></button>
-            </template>
-          </div>
-        </div>
-      </div>
-
-      <!-- Desktop: tabel -->
+  <div class="space-y-3 md:space-y-4">
+    <p v-if="!exec.payments.length" class="panel px-4 py-10 text-center text-sm text-ink-500">Belum ada termin. Termin dibuat otomatis saat kontrak dibuat dari penawaran yang disetujui.</p>
+    <div v-else class="panel overflow-hidden">
       <div class="hidden md:block overflow-x-auto">
-        <table class="table-std">
-          <thead>
-            <tr>
-              <th>Termin / pemicu</th>
-              <th class="text-right">Nominal</th>
-              <th>Jatuh tempo</th>
-              <th>Status</th>
-              <th>Dokumen &amp; aksi</th>
-            </tr>
-          </thead>
+        <table class="table-std table-roomy">
+          <thead><tr><th>Termin</th><th>Jatuh tempo</th><th>Invoice</th><th>Status</th><th class="text-right">Nilai</th><th><span class="sr-only">Aksi</span></th></tr></thead>
           <tbody>
-            <tr v-for="(p, i) in exec.payments" :key="p.id" :class="p.status === 'invoiced' ? 'bg-accent-50/40' : ''">
-              <td>
-                <div class="font-medium">{{ i + 1 }} · {{ p.label }}<span v-if="p.percent" class="ml-1 text-ink-400 font-normal">{{ p.percent }}%</span></div>
-                <div v-if="p.trigger" class="text-xs text-ink-500">{{ p.trigger }}</div>
-              </td>
-              <td class="num">{{ formatIDR(p.amount) }}</td>
-              <td class="text-sm whitespace-nowrap">
-                <span v-if="p.status === 'paid'" class="text-ink-500">dibayar {{ formatDate(p.paidAt) }}</span>
-                <span v-else-if="p.dueDate" :class="isOverdue(p) ? 'text-red-600 font-medium' : ''">{{ formatDate(p.dueDate) }}</span>
-                <span v-else class="text-ink-400">—</span>
-              </td>
-              <td>
-                <span class="badge" :class="isOverdue(p) ? 'bg-red-100 text-red-700' : PAYMENT_STATUSES[p.status]?.badge">
-                  {{ isOverdue(p) ? 'Lewat jatuh tempo' : PAYMENT_STATUSES[p.status]?.label }}
-                </span>
-              </td>
-              <td class="text-xs whitespace-nowrap">
-                <div v-if="p.invoiceNumber" class="flex items-center gap-1.5">
-                  <span class="tabular-nums">{{ p.invoiceNumber }}</span>
-                  <button type="button" class="text-accent-700 hover:underline" :disabled="shareBusy" @click="shareDoc(p, 'invoice', 'open')">Lihat</button>
-                  <button type="button" class="text-ink-400 hover:text-ink-700" :disabled="shareBusy" title="Bagikan invoice" @click="shareDoc(p, 'invoice')"><ShareIcon class="w-3.5 h-3.5" /></button>
-                </div>
-                <div v-if="p.receiptNumber && p.status === 'paid'" class="flex items-center gap-1.5 mt-0.5">
-                  <span class="tabular-nums text-ink-500">{{ p.receiptNumber }}</span>
-                  <button type="button" class="text-accent-700 hover:underline" :disabled="shareBusy" @click="shareDoc(p, 'receipt', 'open')">Kwitansi</button>
-                  <button type="button" class="text-ink-400 hover:text-ink-700" :disabled="shareBusy" title="Bagikan kwitansi" @click="shareDoc(p, 'receipt')"><ShareIcon class="w-3.5 h-3.5" /></button>
-                  <button v-if="isAdmin" type="button" class="text-ink-400 hover:text-red-600" title="Batalkan pembayaran" @click="unpay(p)"><ArrowUturnLeftIcon class="w-3.5 h-3.5" /></button>
-                </div>
-                <div v-if="p.status !== 'paid'" class="flex items-center gap-2" :class="p.invoiceNumber ? 'mt-0.5' : ''">
-                  <button v-if="p.status === 'planned'" type="button" class="text-accent-700 hover:underline font-medium" @click="openInvoice(p)">Tagihkan</button>
-                  <button type="button" class="text-accent-700 hover:underline" :class="p.status === 'invoiced' ? 'font-medium' : ''" @click="openPay(p)">Catat bayar</button>
-                  <button type="button" class="text-ink-400 hover:text-ink-700" title="Ubah termin" @click="openEdit(p)"><PencilSquareIcon class="w-3.5 h-3.5" /></button>
-                  <button v-if="p.status === 'planned'" type="button" class="text-ink-400 hover:text-red-600" title="Hapus termin" @click="remove(p)"><TrashIcon class="w-3.5 h-3.5" /></button>
-                </div>
-              </td>
+            <tr v-for="p in exec.payments" :key="p.id">
+              <td><span class="font-medium">{{ nameOf(p) }}</span><p v-if="p.trigger" class="text-xs text-ink-500">{{ p.trigger }}</p></td>
+              <td class="whitespace-nowrap">{{ dueOf(p) || '–' }}<p v-if="dueNote(p)" class="text-xs" :class="isOverdue(p) ? 'text-red-600' : 'text-ink-500'">{{ dueNote(p) }}</p></td>
+              <td class="whitespace-nowrap">{{ p.invoiceNumber || '–' }}<p v-if="p.receiptNumber && p.status === 'paid'" class="text-xs text-ink-500">{{ p.receiptNumber }}</p></td>
+              <td><span class="badge" :class="badgeOf(p)">{{ PAYMENT_STATUSES[p.status]?.label }}</span></td>
+              <td class="num font-medium">{{ formatIDR(p.amount) }}</td>
+              <td class="whitespace-nowrap"><div class="flex items-center justify-end gap-1"><button type="button" class="btn-secondary" :disabled="shareBusy" @click="mainAction(p).run()">{{ mainAction(p).label }}</button><RowMenu :items="actions(p)" :label="`Aksi ${p.label}`" /></div></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p v-if="!exec.payments.length" class="p-6 text-center text-sm text-ink-500">
-        Belum ada termin. Termin dibuat otomatis saat kontrak dibuat dari penawaran yang disetujui.
+      <ul class="md:hidden divide-y divide-ink-200 px-4">
+        <li v-for="p in exec.payments" :key="p.id" class="py-3.5">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0"><p class="text-sm font-semibold break-words">{{ nameOf(p) }}</p><p v-if="p.trigger" class="text-xs text-ink-500">{{ p.trigger }}</p></div>
+            <div class="shrink-0 text-right"><p class="text-sm font-medium">{{ formatIDR(p.amount) }}</p><span class="badge mt-1" :class="badgeOf(p)">{{ PAYMENT_STATUSES[p.status]?.label }}</span></div>
+          </div>
+          <p v-if="metaOf(p)" class="mt-1.5 text-xs" :class="isOverdue(p) ? 'text-red-600' : 'text-ink-600'">{{ metaOf(p) }}</p>
+          <div class="mt-2.5 flex items-center justify-between gap-2"><button type="button" class="btn-secondary" :disabled="shareBusy" @click="mainAction(p).run()">{{ mainAction(p).label }}</button><RowMenu class="-mr-2" :items="actions(p)" :label="`Aksi ${p.label}`" /></div>
+        </li>
+      </ul>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <p class="text-sm text-ink-500">
+        <template v-if="exec.payments.length">Terbayar {{ formatIDR(exec.summary.paid) }} dari {{ formatIDR(exec.summary.contractValue) }}, sisa {{ formatIDR(exec.summary.remaining) }}.</template>
+        <span v-if="exec.summary.unscheduled" class="text-amber-700">{{ ' ' }}{{ formatIDR(exec.summary.unscheduled) }} belum masuk termin.</span>
       </p>
-
-      <div v-if="exec.payments.length" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ink-100 bg-ink-50/70 px-4 py-2.5 text-sm">
-        <span>
-          Total <span class="tabular-nums">{{ formatIDR(exec.summary.contractValue) }}</span>
-          · terbayar <span class="tabular-nums text-emerald-700">{{ formatIDR(exec.summary.paid) }}</span>
-          · sisa <span class="tabular-nums">{{ formatIDR(exec.summary.remaining) }}</span>
-        </span>
-        <span v-if="exec.summary.overdue" class="text-red-600 text-xs">{{ formatIDR(exec.summary.overdue) }} lewat jatuh tempo</span>
-        <span v-if="exec.summary.unscheduled" class="text-amber-700 text-xs">{{ formatIDR(exec.summary.unscheduled) }} belum masuk termin</span>
-        <div class="ml-auto w-40 h-1.5 rounded-full bg-ink-200 overflow-hidden">
-          <div class="h-full bg-teal-600" :style="{ width: `${Math.min(exec.summary.paidPercent, 100)}%` }" />
-        </div>
-      </div>
+      <button type="button" class="btn-secondary" @click="openAdd"><PlusIcon />Tambah termin</button>
     </div>
 
-    <AppModal v-if="action" :title="TITLES[action.type]" @close="action = null">
-      <form class="space-y-3" @submit.prevent="submit">
-        <p v-if="action.payment" class="text-sm text-ink-600">
-          {{ action.payment.label }} · <span class="num font-semibold">{{ formatIDR(action.payment.amount) }}</span>
-        </p>
+    <AppModal v-if="action" :title="TITLES[action.type]" :subtitle="action.payment ? `${plainText(action.payment.label)}, ${formatIDR(action.payment.amount)}` : `${project.name}, ${project.customerName}`" @close="action = null">
+      <form class="space-y-4" @submit.prevent="submit">
         <template v-if="action.type === 'invoice'">
-          <div class="grid grid-cols-2 gap-3">
-            <div><label class="label">Tanggal invoice</label><DateInput v-model="action.form.date" required /></div>
-            <div><label class="label">Jatuh tempo</label><DateInput v-model="action.form.dueDate" /></div>
+          <div class="grid grid-cols-2 gap-4">
+            <div class="date-field min-w-0"><span class="label">Tanggal invoice</span><DateInput v-model="action.form.date" required /></div>
+            <div class="date-field min-w-0"><span class="label">Jatuh tempo</span><DateInput v-model="action.form.dueDate" /></div>
           </div>
-          <p class="text-xs text-ink-500">Nomor invoice INVS-… dibuat otomatis dan tidak berubah lagi.</p>
+          <p class="text-xs text-ink-500">Nomor invoice dibuat otomatis dan tidak berubah lagi.</p>
         </template>
         <template v-else-if="action.type === 'pay'">
-          <div class="grid grid-cols-2 gap-3">
-            <div><label class="label">Tanggal bayar</label><DateInput v-model="action.form.date" required /></div>
-            <div>
-              <label class="label">Cara bayar</label>
-              <AppSelect v-model="action.form.method" :options="PAY_METHODS" />
-            </div>
+          <div class="grid grid-cols-2 gap-4">
+            <div class="date-field min-w-0"><span class="label">Tanggal bayar</span><DateInput v-model="action.form.date" required /></div>
+            <div class="min-w-0"><span class="label">Metode</span><AppSelect v-model="action.form.method" :options="PAY_METHODS" required aria-label="Metode" /></div>
           </div>
-          <p class="text-xs text-ink-500">Kwitansi (nomor KWT/…) diterbitkan otomatis. Jika belum ditagihkan, invoice juga dibuat.</p>
+          <p class="text-xs text-ink-500">Kwitansi diterbitkan otomatis.<template v-if="action.payment.status === 'planned'"> Invoice juga dibuat karena termin ini belum ditagihkan.</template></p>
         </template>
         <template v-else>
-          <div><label class="label">Nama termin</label><input v-model="action.form.label" class="input" required /></div>
-          <div><label class="label">Pemicu</label><input v-model="action.form.trigger" class="input" placeholder="Selesai UAT" /></div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="label">Nominal</label>
-              <IdrInput v-model="action.form.amount" :disabled="action.type === 'edit' && action.payment.status !== 'planned'" required />
-            </div>
-            <div><label class="label">Jatuh tempo</label><DateInput v-model="action.form.dueDate" /></div>
+          <label class="block"><span class="label">Nama termin</span><input v-model="action.form.label" class="input" required placeholder="Pelunasan" /></label>
+          <label class="block"><span class="label">Pemicu</span><input v-model="action.form.trigger" class="input" placeholder="Selesai UAT" /></label>
+          <div class="grid grid-cols-2 gap-4">
+            <label class="block min-w-0"><span class="label">Nominal</span><IdrInput v-model="action.form.amount" :disabled="action.type === 'edit' && action.payment.status !== 'planned'" required /></label>
+            <div class="date-field min-w-0"><span class="label">Jatuh tempo</span><DateInput v-model="action.form.dueDate" /></div>
           </div>
+          <p v-if="action.type === 'edit' && action.payment.status !== 'planned'" class="text-xs text-ink-500">Nominal terkunci karena invoicenya sudah terbit.</p>
         </template>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="action = null">Batal</button>
-          <button type="submit" class="btn-primary" :disabled="saving">Simpan</button>
+          <button type="submit" class="btn-primary" :disabled="saving"><component :is="SUBMIT_ICON[action.type]" />{{ SUBMIT[action.type] }}</button>
         </div>
       </form>
     </AppModal>

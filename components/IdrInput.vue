@@ -1,4 +1,6 @@
 <script setup>
+// class dan style untuk kotaknya; atribut lain (aria-label, id) untuk kolom isiannya.
+defineOptions({ inheritAttrs: false })
 const props = defineProps({
   modelValue: { type: [Number, String], default: 0 },
   required: Boolean,
@@ -8,6 +10,12 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['update:modelValue'])
+
+const attrs = useAttrs()
+const inputAttrs = computed(() => {
+  const { class: _class, style: _style, ...rest } = attrs
+  return rest
+})
 
 const display = ref('')
 const focused = ref(false)
@@ -67,9 +75,10 @@ function onBlur() {
 </script>
 
 <template>
-  <div class="money-input">
+  <div class="money-input" :class="$attrs.class" :style="$attrs.style">
     <span class="money-input__prefix">Rp</span>
     <input
+      v-bind="inputAttrs"
       :value="display"
       type="text"
       inputmode="numeric"

@@ -23,7 +23,7 @@ export function useSystemShare() {
         }
       }
       await navigator.clipboard.writeText(url)
-      useToast().success(`Tautan disalin · berlaku ${res.ttlDays} hari.`)
+      useToast().success(`Tautan disalin, berlaku ${res.ttlDays} hari.`)
       return url
     } catch (e) {
       tab?.close()

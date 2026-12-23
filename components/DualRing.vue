@@ -2,6 +2,7 @@
 // Dua lingkaran di panel gelap: luar biru, dalam hijau. 100% berarti penuh.
 const props = defineProps({
   outer: { type: Number, default: 0 },
+  // null = satu lingkaran saja
   inner: { type: Number, default: 0 },
   size: { type: Number, default: 168 },
   label: { type: String, default: '' }
@@ -10,7 +11,7 @@ const clamp = (v) => Math.min(Math.max(Number(v) || 0, 0), 100)
 const rings = computed(() => [
   { r: 75.5, value: clamp(props.outer), class: 'stroke-accent-400' },
   { r: 50.5, value: clamp(props.inner), class: 'stroke-emerald-400' }
-].map((ring) => ({ ...ring, length: 2 * Math.PI * ring.r })))
+].filter((ring, i) => i === 0 || props.inner !== null).map((ring) => ({ ...ring, length: 2 * Math.PI * ring.r })))
 </script>
 
 <template>
