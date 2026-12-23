@@ -89,7 +89,7 @@ export function categoryBadgeClass(key, color) {
     rnd: 'bg-purple-100 text-purple-700',
     technician: 'bg-emerald-100 text-emerald-800',
     pribadi: 'bg-rose-100 text-rose-700',
-    other: 'bg-ink-100 text-ink-500'
+    other: 'bg-ink-200 text-ink-500'
   }
   if (known[key]) return known[key]
   const palette = [

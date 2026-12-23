@@ -28,10 +28,10 @@ export function materialTypeLabel(type) {
 
 export function materialTypeBadge(type) {
   if (type === 'consumable') return 'bg-teal-500/10 text-teal-700'
-  if (type === 'part') return 'bg-ink-100 text-ink-700'
+  if (type === 'part') return 'bg-ink-200 text-ink-700'
   if (type === 'filament') return 'bg-teal-500/10 text-teal-600'
   if (type === 'resin') return 'bg-accent-100 text-accent-700'
-  return 'bg-ink-100 text-ink-700'
+  return 'bg-ink-200 text-ink-700'
 }
 
 export function stockStatusLabel(status) {

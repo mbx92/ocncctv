@@ -7,7 +7,7 @@ const { toasts, config, dismiss, pauseAll, resumeAll } = useToast()
 
 const tones = {
   success: { accent: 'bg-green-700', bubble: 'bg-green-100 text-green-700', bar: 'bg-green-700/35' },
-  error: { accent: 'bg-[#B42318]', bubble: 'bg-[#FEE4E2] text-[#B42318]', bar: 'bg-[#B42318]/35' },
+  error: { accent: 'bg-red-600', bubble: 'bg-red-100 text-red-600', bar: 'bg-red-600/35' },
   info: { accent: 'bg-accent-500', bubble: 'bg-accent-100 text-accent-500', bar: 'bg-accent-500/35' }
 }
 const tone = (t) => tones[t.type] ?? tones.info
@@ -42,7 +42,7 @@ function leave() {
               :key="toasts[0].id"
               :data-toast="toasts[0].type"
               role="status"
-              class="pointer-events-auto relative flex overflow-hidden rounded-lg border border-ink-100 bg-white shadow-[0_8px_24px_-4px_rgba(31,36,41,0.16),0_1px_2px_rgba(31,36,41,0.06)]"
+              class="pointer-events-auto relative flex overflow-hidden rounded-2xl border border-ink-200 bg-white shadow-[0_12px_32px_-8px_rgba(14,18,21,0.22)]"
               @mouseenter="enter"
               @mouseleave="leave"
             >

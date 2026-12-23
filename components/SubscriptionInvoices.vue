@@ -71,7 +71,7 @@ function shareDoc(inv, kind, mode) {
           <tbody>
             <tr v-for="inv in paged" :key="inv.id">
               <td>
-                <div class="font-mono text-xs">{{ inv.number }}</div>
+                <div class="tabular-nums text-xs">{{ inv.number }}</div>
                 <div class="text-xs text-ink-500">terbit {{ formatDate(inv.issueDate) }}</div>
               </td>
               <td>
@@ -88,10 +88,10 @@ function shareDoc(inv, kind, mode) {
               <td class="text-sm" :class="inv.overdue ? 'text-red-600 font-medium' : ''">{{ formatDate(inv.dueDate) }}</td>
               <td class="num">{{ formatIDR(inv.total) }}</td>
               <td>
-                <span class="badge" :class="inv.overdue ? 'bg-red-50 text-red-700' : SUB_INVOICE_STATUSES[inv.status].badge">
+                <span class="badge" :class="inv.overdue ? 'bg-red-100 text-red-700' : SUB_INVOICE_STATUSES[inv.status].badge">
                   {{ inv.overdue ? 'Lewat jatuh tempo' : SUB_INVOICE_STATUSES[inv.status].label }}
                 </span>
-                <div v-if="inv.receiptNumber && inv.status === 'paid'" class="text-xs text-ink-500 font-mono mt-0.5">{{ inv.receiptNumber }}</div>
+                <div v-if="inv.receiptNumber && inv.status === 'paid'" class="text-xs text-ink-500 tabular-nums mt-0.5">{{ inv.receiptNumber }}</div>
               </td>
               <td>
                 <div class="btn-actions justify-end">

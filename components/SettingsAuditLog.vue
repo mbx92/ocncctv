@@ -74,17 +74,17 @@ function formatTime(value) {
 
     <div
       v-if="failedLoginCount"
-      class="panel p-3 flex items-center justify-between gap-2 border-l-4 border-l-amber-500"
+      class="panel p-4 flex items-center justify-between gap-2 border-l-4 border-l-amber-500"
     >
       <span class="text-sm text-ink-600">Percobaan login gagal / diblokir dalam log ini</span>
-      <span class="font-mono font-semibold text-amber-600">{{ failedLoginCount }}</span>
+      <span class="tabular-nums font-semibold text-amber-600">{{ failedLoginCount }}</span>
     </div>
 
     <div class="md:hidden space-y-2">
-      <div v-for="l in paged" :key="l.id" class="panel p-3 space-y-1">
+      <div v-for="l in paged" :key="l.id" class="panel p-4 space-y-1">
         <div class="flex items-start justify-between gap-2">
           <span class="badge shrink-0" :class="actionBadge[l.action]">{{ actionLabel[l.action] || l.action }}</span>
-          <span class="font-mono text-xs text-ink-500">{{ formatTime(l.createdAt) }}</span>
+          <span class="tabular-nums text-xs text-ink-500">{{ formatTime(l.createdAt) }}</span>
         </div>
         <div class="text-sm break-words">{{ l.summary }}</div>
         <div class="text-xs text-ink-400">
@@ -118,7 +118,7 @@ function formatTime(value) {
           </thead>
           <tbody>
             <tr v-for="l in paged" :key="l.id">
-              <td class="whitespace-nowrap font-mono text-xs text-ink-500">{{ formatTime(l.createdAt) }}</td>
+              <td class="whitespace-nowrap tabular-nums text-xs text-ink-500">{{ formatTime(l.createdAt) }}</td>
               <td class="font-medium">{{ l.username }}</td>
               <td><span class="badge whitespace-nowrap" :class="actionBadge[l.action]">{{ actionLabel[l.action] || l.action }}</span></td>
               <td class="text-ink-500">{{ entityLabel[l.entity] || l.entity }}</td>

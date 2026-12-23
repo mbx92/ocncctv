@@ -20,9 +20,9 @@ const anchor = computed(() => props.project.handoverAt || props.project.targetHa
 const schedule = computed(() => (anchor.value ? [0, 1, 2].map((i) => periodDueDate(anchor.value, cycle.value, i)) : []))
 
 const STATUS = {
-  active: { label: 'Aktif', badge: 'bg-emerald-50 text-emerald-700' },
-  paused: { label: 'Dijeda', badge: 'bg-amber-50 text-amber-700' },
-  ended: { label: 'Berakhir', badge: 'bg-ink-100 text-ink-600' }
+  active: { label: 'Aktif', badge: 'bg-emerald-100 text-emerald-700' },
+  paused: { label: 'Dijeda', badge: 'bg-amber-100 text-amber-700' },
+  ended: { label: 'Berakhir', badge: 'bg-ink-200 text-ink-600' }
 }
 </script>
 
@@ -40,7 +40,7 @@ const STATUS = {
             </div>
           </div>
           <span class="badge" :class="STATUS[sub.status]?.badge">{{ STATUS[sub.status]?.label || sub.status }}</span>
-          <span class="font-mono tabular-nums text-sm">{{ formatIDR(sub.amount) }}/{{ cycleLabel(sub.cycle, true) }}</span>
+          <span class="tabular-nums text-sm">{{ formatIDR(sub.amount) }}/{{ cycleLabel(sub.cycle, true) }}</span>
           <NuxtLink :to="`/subscriptions/${sub.id}`" class="text-sm text-accent-700 hover:underline inline-flex items-center gap-1">
             Detail<ArrowRightIcon class="w-3.5 h-3.5" />
           </NuxtLink>
@@ -52,7 +52,7 @@ const STATUS = {
       <div class="panel">
         <div class="panel-header">
           <span class="panel-title">Rencana biaya berulang</span>
-          <span class="badge bg-ink-100 text-ink-600">Belum aktif</span>
+          <span class="badge bg-ink-200 text-ink-600">Belum aktif</span>
         </div>
         <div v-if="items.length" class="overflow-x-auto">
           <table class="table-std">
@@ -90,7 +90,7 @@ const STATUS = {
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
         <div class="panel p-4 space-y-2 text-sm">
-          <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Aturan tagihan</div>
+          <div class="text-xs font-medium text-ink-500">Aturan tagihan</div>
           <ul class="space-y-1.5 text-ink-700 list-disc pl-4">
             <li>Jatuh tempo pertama mengikuti tanggal serah terima (BAST), dibayar di muka.</li>
             <li>Tanpa prorata — tiap periode ditagih penuh.</li>
@@ -99,12 +99,12 @@ const STATUS = {
           </ul>
         </div>
         <div v-if="items.length" class="panel p-4 space-y-2 text-sm">
-          <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Perkiraan jadwal tagihan</div>
+          <div class="text-xs font-medium text-ink-500">Perkiraan jadwal tagihan</div>
           <template v-if="schedule.length">
             <ul class="space-y-1">
               <li v-for="(d, i) in schedule" :key="d" class="flex justify-between gap-3">
                 <span>Periode {{ i + 1 }} · {{ formatDate(d) }}</span>
-                <span class="font-mono tabular-nums">{{ formatIDR(total) }}</span>
+                <span class="tabular-nums">{{ formatIDR(total) }}</span>
               </li>
             </ul>
             <p class="text-xs text-ink-500">{{ project.handoverAt ? 'Dari tanggal BAST.' : 'Dari target serah terima — tanggal pasti mengikuti BAST.' }}</p>

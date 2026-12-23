@@ -192,7 +192,7 @@ function confirmAdd() {
                 </div>
               </div>
               <div class="shrink-0 text-right">
-                <div class="font-mono text-sm font-semibold">{{ formatIDR(item.supplierPrice) }}</div>
+                <div class="tabular-nums text-sm font-semibold">{{ formatIDR(item.supplierPrice) }}</div>
                 <div v-if="item.metersPerRoll" class="text-[11px] text-ink-400 font-normal">/roll</div>
               </div>
             </label>
@@ -236,7 +236,7 @@ function confirmAdd() {
                   <td class="min-w-0">{{ item.name }}</td>
                   <td class="text-xs text-ink-500 whitespace-nowrap">{{ item.sheetLabel }}</td>
                   <td>
-                    <span v-if="item.category" class="badge bg-ink-100 text-ink-600">{{ item.category }}</span>
+                    <span v-if="item.category" class="badge bg-ink-200 text-ink-600">{{ item.category }}</span>
                     <span v-else class="text-ink-300">—</span>
                   </td>
                   <td class="num font-medium">

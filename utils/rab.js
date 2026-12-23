@@ -15,11 +15,11 @@ export const rabStatusBadge = {
   draft: 'bg-amber-100 text-amber-800',
   sent: 'bg-sky-100 text-sky-800',
   deal: 'bg-green-100 text-green-700',
-  lost: 'bg-ink-100 text-ink-400',
+  lost: 'bg-ink-200 text-ink-400',
   open: 'bg-amber-100 text-amber-800',
   ready: 'bg-sky-100 text-sky-800',
   delivered: 'bg-green-100 text-green-700',
-  cancelled: 'bg-ink-100 text-ink-400'
+  cancelled: 'bg-ink-200 text-ink-400'
 }
 
 export function rabIsLocked(status) {

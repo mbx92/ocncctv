@@ -49,7 +49,7 @@ async function revoke(c) {
             <div class="min-w-0">
               <div class="text-sm font-medium break-words">
                 {{ c.clientName }}
-                <span class="badge bg-ink-100 text-ink-600">{{ c.canWrite ? 'Baca dan catat' : 'Baca saja' }}</span>
+                <span class="badge bg-ink-200 text-ink-600">{{ c.canWrite ? 'Baca dan catat' : 'Baca saja' }}</span>
               </div>
               <div class="text-xs text-ink-500">
                 {{ c.username }} · disambungkan {{ formatDate(c.createdAt) }}{{ c.lastUsedAt ? ` · terakhir dipakai ${formatDate(c.lastUsedAt)}` : '' }}

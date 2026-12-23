@@ -9,6 +9,6 @@ export const roleLabel = {
 
 export const roleBadge = {
   admin: 'bg-accent-100 text-accent-700',
-  staff: 'bg-ink-100 text-ink-600',
+  staff: 'bg-ink-200 text-ink-600',
   technician: 'bg-emerald-100 text-emerald-800'
 }

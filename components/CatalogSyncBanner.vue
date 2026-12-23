@@ -40,15 +40,15 @@ function onToggle() {
       <div
         v-if="open"
         ref="panel"
-        class="panel p-0 shadow-lg overflow-hidden overflow-y-auto"
+        class="panel !border-ink-200 p-0 shadow-lg overflow-hidden overflow-y-auto"
         :style="panelStyle"
         @click.stop
       >
-        <div class="px-3 py-2 border-b border-ink-100">
+        <div class="px-4 pt-3 pb-2 border-b border-ink-200">
           <div class="text-sm font-semibold">Katalog supplier</div>
-          <div class="text-[11px] text-ink-400">Pembaruan harga dari supplier</div>
+          <div class="text-xs text-ink-500">Pembaruan harga dari supplier</div>
         </div>
-        <div v-if="notice?.lastSyncedAt" class="px-3 py-3 space-y-1.5">
+        <div v-if="notice?.lastSyncedAt" class="px-4 py-3 space-y-1.5">
           <p class="text-sm font-medium text-ink-900">Katalog sudah diperbarui</p>
           <p class="text-xs text-ink-600">{{ notice.message || 'Data harga dari supplier sudah di-sync.' }}</p>
           <p class="text-xs text-ink-500">
@@ -60,7 +60,7 @@ function onToggle() {
             Buka katalog
           </NuxtLink>
         </div>
-        <p v-else class="px-3 py-6 text-sm text-ink-400 text-center">Belum ada sync katalog.</p>
+        <p v-else class="px-4 py-6 text-sm text-ink-400 text-center">Belum ada sync katalog.</p>
       </div>
     </Teleport>
   </div>

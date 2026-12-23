@@ -36,8 +36,8 @@ function rowState(s) {
   const inv = s.openInvoice
   if (inv) {
     const late = lateDays(inv.dueDate)
-    if (late > 0) return { key: 'late', label: `Terlambat ${late} hr`, badge: 'bg-red-50 text-red-700', late }
-    return { key: 'invoiced', label: 'Invoice terbit', badge: 'bg-amber-50 text-amber-700' }
+    if (late > 0) return { key: 'late', label: `Terlambat ${late} hr`, badge: 'bg-red-100 text-red-700', late }
+    return { key: 'invoiced', label: 'Invoice terbit', badge: 'bg-amber-100 text-amber-700' }
   }
   return { key: 'active', label: 'Aktif', badge: SUBSCRIPTION_STATUSES.active.badge }
 }
@@ -149,7 +149,7 @@ async function save() {
   <div class="space-y-4">
     <div class="flex items-start justify-between gap-2 flex-wrap">
       <div>
-        <h1 class="text-xl font-bold">Langganan &amp; Maintenance</h1>
+        <h1 class="page-title">Langganan &amp; Maintenance</h1>
         <p class="text-sm text-ink-500">Pendapatan berulang dari sistem yang sudah live: hosting, lisensi, dan kontrak dukungan.</p>
       </div>
       <div class="flex gap-2">
@@ -163,24 +163,24 @@ async function save() {
     </div>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">MRR</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ formatIDR(kpis.mrr) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">MRR</div>
+        <div class="text-lg sm:text-2xl font-semibold tracking-tight tabular-nums mt-1">{{ formatIDR(kpis.mrr) }}</div>
         <div class="text-xs text-ink-500 mt-1">margin {{ formatIDR(kpis.mrr - kpis.mrrCost) }} / bulan</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Langganan aktif</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ kpis.activeCount }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Langganan aktif</div>
+        <div class="text-lg sm:text-2xl font-semibold tracking-tight tabular-nums mt-1">{{ kpis.activeCount }}</div>
         <div class="text-xs text-ink-500 mt-1">{{ kpis.monthlyCount }} bulanan · {{ kpis.yearlyCount }} tahunan</div>
       </div>
-      <button type="button" class="panel p-3 sm:p-4 text-left hover:border-ink-300" @click="statusFilter = 'invoiced'; page = 1">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Jatuh tempo 7 hari</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ formatIDR(kpis.due7Value) }}</div>
+      <button type="button" class="panel p-4 text-left hover:border-ink-300" @click="statusFilter = 'invoiced'; page = 1">
+        <div class="text-xs font-medium text-ink-500">Jatuh tempo 7 hari</div>
+        <div class="text-lg sm:text-2xl font-semibold tracking-tight tabular-nums mt-1">{{ formatIDR(kpis.due7Value) }}</div>
         <div class="text-xs text-ink-500 mt-1">{{ kpis.due7 }} langganan · invoice terbit H-7</div>
       </button>
-      <button type="button" class="panel p-3 sm:p-4 text-left hover:border-ink-300" @click="statusFilter = 'late'; page = 1">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Terlambat</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1" :class="kpis.late ? 'text-red-600' : ''">{{ formatIDR(kpis.lateValue) }}</div>
+      <button type="button" class="panel p-4 text-left hover:border-ink-300" @click="statusFilter = 'late'; page = 1">
+        <div class="text-xs font-medium text-ink-500">Terlambat</div>
+        <div class="text-lg sm:text-2xl font-semibold tracking-tight tabular-nums mt-1" :class="kpis.late ? 'text-red-600' : ''">{{ formatIDR(kpis.lateValue) }}</div>
         <div class="text-xs mt-1" :class="kpis.late ? 'text-red-600' : 'text-ink-500'">{{ kpis.late ? `${kpis.lateCustomers} klien · kirim pengingat` : 'tidak ada' }}</div>
       </button>
     </div>
@@ -192,13 +192,13 @@ async function save() {
       <button type="button" class="font-semibold hover:underline whitespace-nowrap" @click="tab = 'langganan'; statusFilter = 'review'; page = 1">Tinjau →</button>
     </div>
 
-    <div class="flex gap-1 border-b border-ink-200">
+    <div class="tab-bar">
       <button
         v-for="t in [{ id: 'langganan', label: 'Langganan' }, { id: 'tagihan', label: 'Tagihan' }]"
         :key="t.id"
         type="button"
-        class="px-3 py-2 text-sm border-b-2 -mb-px"
-        :class="tab === t.id ? 'border-accent-600 text-accent-700 font-semibold' : 'border-transparent text-ink-500 hover:text-ink-800'"
+        class="tab"
+        :class="tab === t.id ? 'tab--active' : ''"
         @click="tab = t.id"
       >
         {{ t.label }}
@@ -209,16 +209,16 @@ async function save() {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="flex gap-1 overflow-x-auto rounded-lg bg-ink-200/70 p-1 max-w-full">
+        <div class="tab-bar">
           <button
             v-for="opt in visibleFilters"
             :key="opt.value"
             type="button"
-            class="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap"
-            :class="statusFilter === opt.value ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-600 hover:text-ink-900'"
+            class="tab"
+            :class="statusFilter === opt.value ? 'tab--active' : ''"
             @click="statusFilter = opt.value; page = 1"
           >
-            {{ opt.label }}<span class="ml-1 font-mono text-[10px] text-ink-400">{{ filterCounts[opt.value] }}</span>
+            {{ opt.label }}<span class="tabular-nums text-xs text-ink-500">{{ filterCounts[opt.value] }}</span>
           </button>
         </div>
         <div class="relative ml-auto w-full sm:w-64">
@@ -228,7 +228,7 @@ async function save() {
       </div>
 
       <div class="md:hidden space-y-2">
-        <NuxtLink v-for="s in paged" :key="s.id" :to="`/subscriptions/${s.id}`" class="panel p-3 block space-y-1">
+        <NuxtLink v-for="s in paged" :key="s.id" :to="`/subscriptions/${s.id}`" class="panel p-4 block space-y-1">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
               <div class="font-medium">{{ s.customerName }}</div>
@@ -240,7 +240,7 @@ async function save() {
             <span class="badge" :class="SERVICE_STATUSES[s.service.key].badge">App {{ SERVICE_STATUSES[s.service.key].label.toLowerCase() }}</span>{{ serviceNote(s.service) }}
           </div>
           <div class="text-xs text-ink-600">
-            <span class="font-mono tabular-nums">{{ formatIDR(s.amount) }}</span>/{{ cycleLabel(s.cycle, true) }}
+            <span class="tabular-nums">{{ formatIDR(s.amount) }}</span>/{{ cycleLabel(s.cycle, true) }}
             <span v-if="s.openInvoice"> · {{ s.openInvoice.number }} jatuh tempo {{ formatDate(s.openInvoice.dueDate) }}</span>
             <span v-else-if="s.nextDueDate"> · berikutnya {{ formatDate(s.nextDueDate) }}</span>
           </div>
@@ -275,7 +275,7 @@ async function save() {
                   {{ formatIDR(s.amount) }}
                   <div v-if="s.scheduledChange" class="text-[11px] text-accent-700">→ {{ formatIDR(s.scheduledChange.newAmount) }} · {{ formatDate(s.scheduledChange.effectiveFrom) }}</div>
                 </td>
-                <td class="text-sm font-mono tabular-nums whitespace-nowrap" :class="s.state.key === 'late' ? 'text-red-600' : ''">
+                <td class="text-sm tabular-nums whitespace-nowrap" :class="s.state.key === 'late' ? 'text-red-600' : ''">
                   <template v-if="s.openInvoice">{{ formatDate(s.openInvoice.dueDate) }}</template>
                   <template v-else-if="s.nextDueDate">{{ formatDate(s.nextDueDate) }}</template>
                   <span v-else class="text-ink-400">—</span>

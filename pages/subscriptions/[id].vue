@@ -137,10 +137,10 @@ async function billNow() {
 }
 
 const RATE_STATUS = {
-  scheduled: { label: 'Terjadwal', badge: 'bg-amber-50 text-amber-700' },
-  applied: { label: 'Berlaku', badge: 'bg-emerald-50 text-emerald-700' },
-  initial: { label: 'Awal', badge: 'bg-ink-100 text-ink-600' },
-  cancelled: { label: 'Dibatalkan', badge: 'bg-ink-100 text-ink-500' }
+  scheduled: { label: 'Terjadwal', badge: 'bg-amber-100 text-amber-700' },
+  applied: { label: 'Berlaku', badge: 'bg-emerald-100 text-emerald-700' },
+  initial: { label: 'Awal', badge: 'bg-ink-200 text-ink-600' },
+  cancelled: { label: 'Dibatalkan', badge: 'bg-ink-200 text-ink-500' }
 }
 
 // ---------- Tab ----------
@@ -280,11 +280,11 @@ function moreAction(fn) {
     <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-xl sm:text-2xl font-bold">{{ sub.customerName }} — {{ sub.name }}</h1>
+          <h1 class="page-title">{{ sub.customerName }} — {{ sub.name }}</h1>
           <span v-if="sub.status !== 'active'" class="badge" :class="SUBSCRIPTION_STATUSES[sub.status]?.badge">{{ SUBSCRIPTION_STATUSES[sub.status]?.label }}</span>
           <span v-if="['suspended', 'exempt'].includes(sv?.key)" class="badge" :class="SERVICE_STATUSES[sv.key].badge">{{ SERVICE_STATUSES[sv.key].label }}</span>
-          <span v-if="lateDays" class="badge bg-amber-50 text-amber-700">Terlambat {{ lateDays }} hr</span>
-          <span v-else-if="sub.status === 'active' && !suspended && sv?.key !== 'exempt'" class="badge bg-emerald-50 text-emerald-700">Aktif</span>
+          <span v-if="lateDays" class="badge bg-amber-100 text-amber-700">Terlambat {{ lateDays }} hr</span>
+          <span v-else-if="sub.status === 'active' && !suspended && sv?.key !== 'exempt'" class="badge bg-emerald-100 text-emerald-700">Aktif</span>
         </div>
         <p class="text-sm text-ink-500 mt-0.5"><template v-for="(m, i) in metaLine" :key="i"><span v-if="i" class="mx-1.5 text-ink-300">·</span>{{ m }}</template></p>
       </div>
@@ -311,20 +311,20 @@ function moreAction(fn) {
     </div>
 
     <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-      <div v-for="c in cards" :key="c.label" class="panel p-3 sm:p-4 min-w-0">
+      <div v-for="c in cards" :key="c.label" class="panel p-4 min-w-0">
         <div class="text-xs font-medium text-ink-500">{{ c.label }}</div>
-        <div class="text-base sm:text-2xl font-bold font-mono tabular-nums mt-1 break-words" :class="c.bad ? 'text-red-700' : ''">{{ c.value }}</div>
+        <div class="text-base sm:text-2xl font-semibold tracking-tight tabular-nums mt-1 break-words" :class="c.bad ? 'text-red-700' : ''">{{ c.value }}</div>
         <div class="text-xs text-ink-500 mt-1">{{ c.note }}</div>
       </div>
     </div>
 
-    <div ref="tabBar" class="flex gap-1 overflow-x-auto border-b border-ink-200">
+    <div ref="tabBar" class="tab-bar">
       <button
         v-for="t in tabs"
         :key="t.id"
         type="button"
-        class="px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px"
-        :class="tab === t.id ? 'border-accent-600 text-accent-700 font-semibold' : 'border-transparent text-ink-500 hover:text-ink-800'"
+        class="tab"
+        :class="tab === t.id ? 'tab--active' : ''"
         :aria-current="tab === t.id ? 'page' : undefined"
         @click="tab = t.id"
       >
@@ -347,19 +347,19 @@ function moreAction(fn) {
                   <td class="text-sm">
                     <span v-if="!nextItems || nextItems.byId.get(it.id) === it.amount" class="text-ink-400">Tetap</span>
                     <span v-else-if="nextItems.byId.get(it.id) == null" class="text-ink-500">Dihapus</span>
-                    <span v-else class="font-mono font-semibold text-accent-700">{{ formatIDR(nextItems.byId.get(it.id)) }}</span>
+                    <span v-else class="tabular-nums font-semibold text-accent-700">{{ formatIDR(nextItems.byId.get(it.id)) }}</span>
                   </td>
                 </tr>
                 <tr v-for="(it, i) in nextItems?.added || []" :key="`baru-${i}`">
                   <td><div class="font-medium">{{ it.name }}</div><div class="text-xs text-ink-500">item baru</div></td>
                   <td class="num text-ink-400">—</td>
-                  <td class="text-sm font-mono font-semibold text-accent-700">{{ formatIDR(it.amount) }}</td>
+                  <td class="text-sm tabular-nums font-semibold text-accent-700">{{ formatIDR(it.amount) }}</td>
                 </tr>
                 <tr class="bg-ink-50 font-semibold">
                   <td>Total per {{ per }}</td>
                   <td class="num">{{ formatIDR(sub.amount) }}</td>
                   <td class="text-sm">
-                    <template v-if="scheduled"><span class="font-mono text-accent-700">{{ formatIDR(scheduled.newAmount) }}</span><div class="text-xs font-normal text-ink-500">mulai {{ formatDate(scheduled.effectiveFrom) }}</div></template>
+                    <template v-if="scheduled"><span class="tabular-nums text-accent-700">{{ formatIDR(scheduled.newAmount) }}</span><div class="text-xs font-normal text-ink-500">mulai {{ formatDate(scheduled.effectiveFrom) }}</div></template>
                     <span v-else class="font-normal text-ink-400">Tetap</span>
                   </td>
                 </tr>
@@ -387,7 +387,7 @@ function moreAction(fn) {
           <div class="panel-header"><span class="panel-title">Perubahan terjadwal</span><span class="badge" :class="RATE_STATUS.scheduled.badge">{{ RATE_STATUS.scheduled.label }}</span></div>
           <div class="p-4 space-y-3">
             <dl class="space-y-2.5 text-sm">
-              <div class="flex justify-between gap-3"><dt class="text-ink-500">Tarif</dt><dd class="font-mono text-right"><span class="text-ink-500">{{ formatIDR(scheduled.oldAmount) }} →</span> <b class="text-accent-700">{{ formatIDR(scheduled.newAmount) }}</b></dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-ink-500">Tarif</dt><dd class="tabular-nums text-right"><span class="text-ink-500">{{ formatIDR(scheduled.oldAmount) }} →</span> <b class="text-accent-700">{{ formatIDR(scheduled.newAmount) }}</b></dd></div>
               <div class="flex justify-between gap-3"><dt class="text-ink-500">Berlaku mulai</dt><dd>{{ formatDate(scheduled.effectiveFrom) }}</dd></div>
               <div v-if="scheduled.reason" class="flex justify-between gap-3"><dt class="text-ink-500">Alasan</dt><dd class="text-right">{{ scheduled.reason }}</dd></div>
             </dl>

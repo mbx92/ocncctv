@@ -160,8 +160,8 @@ async function downloadPdf() {
       </div>
     </div>
 
-    <div v-if="shareInfo" class="panel p-3 text-sm space-y-2">
-      <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Tautan publik</div>
+    <div v-if="shareInfo" class="panel p-4 text-sm space-y-2">
+      <div class="text-xs font-medium text-ink-500">Tautan publik</div>
       <div class="flex gap-2">
         <input :value="shareInfo.url" readonly class="input font-mono text-xs" @focus="$event.target.select()" />
         <button type="button" class="btn-secondary shrink-0" @click="copyShareUrl">
@@ -171,7 +171,7 @@ async function downloadPdf() {
       <p class="text-xs text-ink-500">Berlaku sampai {{ formatShareExpiry(shareInfo.expiresAt) }}.</p>
     </div>
 
-    <div class="panel p-3 sm:p-4 space-y-3">
+    <div class="panel p-4 space-y-3">
       <div>
         <label class="label">Nama paket</label>
         <input v-model="form.name" class="input" required />

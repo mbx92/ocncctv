@@ -45,7 +45,7 @@ async function save() {
       <div>
         <div class="flex flex-wrap items-center gap-2 mb-2">
           <span class="label !mb-0 mr-1">Pratinjau</span>
-          <button v-for="(label, key) in VIEWS" :key="key" type="button" class="badge" :class="view === key ? 'bg-accent-600 text-white' : 'bg-ink-100 text-ink-600'" :aria-pressed="view === key" @click="view = key">{{ label }}</button>
+          <button v-for="(label, key) in VIEWS" :key="key" type="button" class="badge" :class="view === key ? 'bg-accent-600 text-white' : 'bg-ink-200 text-ink-600'" :aria-pressed="view === key" @click="view = key">{{ label }}</button>
         </div>
         <iframe :srcdoc="preview" sandbox="" title="Pratinjau halaman pemberitahuan" class="w-full h-[42rem] rounded-lg border border-ink-200" />
       </div>

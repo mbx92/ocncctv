@@ -111,7 +111,7 @@ onUnmounted(() => {
       class="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
       <div class="absolute inset-0 bg-ink-950/50" @click="dismiss"></div>
-      <div class="relative panel w-full sm:max-w-md rounded-b-none sm:rounded-panel pb-safe sm:mb-0 shadow-lg">
+      <div class="relative panel w-full sm:max-w-md rounded-b-none sm:rounded-card pb-safe sm:mb-0 shadow-lg">
         <div class="panel-header">
           <span class="panel-title">Izinkan notifikasi</span>
           <button type="button" class="text-ink-400 hover:text-ink-700 text-xl leading-none px-1" @click="dismiss">

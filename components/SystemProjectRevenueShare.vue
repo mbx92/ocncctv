@@ -137,23 +137,23 @@ async function saveCost() {
 
     <template v-else>
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div class="panel p-3">
+        <div class="panel p-4">
           <div class="text-xs text-ink-500">Diterima dari klien</div>
-          <div class="font-bold font-mono tabular-nums">{{ formatIDR(r.received) }}</div>
+          <div class="font-bold tabular-nums">{{ formatIDR(r.received) }}</div>
           <div class="text-[11px] text-ink-500">dari kontrak {{ formatIDR(r.contractValue) }}</div>
         </div>
-        <div class="panel p-3">
+        <div class="panel p-4">
           <div class="text-xs text-ink-500">Hak {{ partner }} s/d sekarang</div>
-          <div class="font-bold font-mono tabular-nums">{{ formatIDR(r.partnerEarned) }}</div>
+          <div class="font-bold tabular-nums">{{ formatIDR(r.partnerEarned) }}</div>
           <div class="text-[11px] text-ink-500">{{ r.sharePercent }}% × {{ formatIDR(Math.max(r.distributable, 0)) }}</div>
         </div>
-        <div class="panel p-3">
+        <div class="panel p-4">
           <div class="text-xs text-ink-500">Sudah dibayar ke {{ partner }}</div>
-          <div class="font-bold font-mono tabular-nums">{{ formatIDR(r.paidOut) }}</div>
+          <div class="font-bold tabular-nums">{{ formatIDR(r.paidOut) }}</div>
         </div>
-        <div class="panel p-3" :class="r.partnerOwed > 0 ? 'ring-1 ring-amber-300 bg-amber-50/50' : ''">
+        <div class="panel p-4" :class="r.partnerOwed > 0 ? 'ring-1 ring-amber-300 bg-amber-50/50' : ''">
           <div class="text-xs text-ink-500">{{ r.partnerOwed < 0 ? 'Lebih bayar' : 'Belum dibayar' }}</div>
-          <div class="font-bold font-mono tabular-nums" :class="r.partnerOwed > 0 ? 'text-amber-700' : r.partnerOwed < 0 ? 'text-red-600' : 'text-emerald-700'">
+          <div class="font-bold tabular-nums" :class="r.partnerOwed > 0 ? 'text-amber-700' : r.partnerOwed < 0 ? 'text-red-600' : 'text-emerald-700'">
             {{ formatIDR(Math.abs(r.partnerOwed)) }}
           </div>
           <button v-if="r.partnerOwed > 0" type="button" class="text-[11px] text-accent-700 hover:underline" @click="openPayout">Bayar sekarang</button>
@@ -206,11 +206,11 @@ async function saveCost() {
           </div>
           <div class="p-4 space-y-3">
             <div class="grid grid-cols-3 gap-3 text-sm">
-              <div><div class="text-[11px] text-ink-500">Terkumpul</div><div class="font-semibold font-mono tabular-nums">{{ formatIDR(r.reserveAccrued) }}</div></div>
-              <div><div class="text-[11px] text-ink-500">Terpakai</div><div class="font-semibold font-mono tabular-nums">{{ formatIDR(r.maintenanceSpent) }}</div></div>
+              <div><div class="text-[11px] text-ink-500">Terkumpul</div><div class="font-semibold tabular-nums">{{ formatIDR(r.reserveAccrued) }}</div></div>
+              <div><div class="text-[11px] text-ink-500">Terpakai</div><div class="font-semibold tabular-nums">{{ formatIDR(r.maintenanceSpent) }}</div></div>
               <div>
                 <div class="text-[11px] text-ink-500">Sisa</div>
-                <div class="font-semibold font-mono tabular-nums" :class="r.reserveBalance < 0 ? 'text-red-600' : 'text-emerald-700'">{{ formatIDR(r.reserveBalance) }}</div>
+                <div class="font-semibold tabular-nums" :class="r.reserveBalance < 0 ? 'text-red-600' : 'text-emerald-700'">{{ formatIDR(r.reserveBalance) }}</div>
               </div>
             </div>
             <div class="h-2 rounded-full bg-ink-100 overflow-hidden">
@@ -240,7 +240,7 @@ async function saveCost() {
               <tr v-for="e in rows" :key="e.id">
                 <td class="whitespace-nowrap">{{ formatDate(e.date) }}</td>
                 <td>
-                  <span class="badge" :class="e.systemCostKind === 'partner_payout' ? 'bg-violet-50 text-violet-700' : 'bg-amber-50 text-amber-700'">{{ systemCostKindLabel(e.systemCostKind) }}</span>
+                  <span class="badge" :class="e.systemCostKind === 'partner_payout' ? 'bg-violet-100 text-violet-700' : 'bg-amber-100 text-amber-700'">{{ systemCostKindLabel(e.systemCostKind) }}</span>
                 </td>
                 <td>{{ e.description }}</td>
                 <td class="num">{{ formatIDR(e.amount) }}</td>
@@ -272,9 +272,9 @@ async function saveCost() {
         </div>
         <div v-if="configPreview" class="rounded-panel bg-ink-50 p-3 text-xs space-y-1">
           <div class="text-ink-500">Bila kontrak lunas &amp; cadangan habis terpakai:</div>
-          <div class="flex justify-between"><span>Laba dibagi</span><span class="font-mono tabular-nums">{{ formatIDR(configPreview.dist) }}</span></div>
-          <div class="flex justify-between"><span>Bagian {{ configForm.partnerName || 'rekan' }}</span><span class="font-mono tabular-nums">{{ formatIDR(configPreview.partnerPart) }}</span></div>
-          <div class="flex justify-between font-semibold"><span>Bagian kita</span><span class="font-mono tabular-nums">{{ formatIDR(configPreview.own) }}</span></div>
+          <div class="flex justify-between"><span>Laba dibagi</span><span class="tabular-nums">{{ formatIDR(configPreview.dist) }}</span></div>
+          <div class="flex justify-between"><span>Bagian {{ configForm.partnerName || 'rekan' }}</span><span class="tabular-nums">{{ formatIDR(configPreview.partnerPart) }}</span></div>
+          <div class="flex justify-between font-semibold"><span>Bagian kita</span><span class="tabular-nums">{{ formatIDR(configPreview.own) }}</span></div>
         </div>
         <div class="flex items-center gap-2">
           <button v-if="r" type="button" class="btn-secondary text-red-600 mr-auto" @click="removeConfig">Hapus</button>

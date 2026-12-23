@@ -87,7 +87,7 @@ async function remove(p) {
     <SectionTabs :tabs="STOCK_TABS" />
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">Produk</h1>
+        <h1 class="page-title">Produk</h1>
         <p class="text-sm text-ink-500">Barang yang dijual atau distok (kamera, kabel, NVR). Perlengkapan pasang ada di menu Perlengkapan.</p>
       </div>
       <div v-if="isAdmin" class="flex items-center gap-2">
@@ -112,15 +112,15 @@ async function remove(p) {
 
     <!-- Kartu (mobile) -->
     <div class="md:hidden space-y-2">
-      <div v-for="p in paged" :key="p.id" class="panel p-3 flex gap-3">
+      <div v-for="p in paged" :key="p.id" class="panel p-4 flex gap-3">
         <div class="w-14 h-14 rounded border border-ink-200 bg-ink-50 overflow-hidden shrink-0 flex items-center justify-center">
           <img v-if="p.imageKey" :src="`/api/packaging/${p.id}/image`" alt="" class="w-full h-full object-cover" />
           <PhotoIcon v-else class="w-5 h-5 text-ink-300" />
         </div>
         <div class="min-w-0 flex-1 space-y-1">
           <CopyableText :text="p.name" class="font-medium break-words">{{ p.name }}</CopyableText>
-          <div class="text-sm font-mono">{{ formatIDR(p.pricePerUnit) }}/{{ p.unit }}</div>
-          <div class="text-sm font-mono" :class="p.stockQuantity < 10 ? 'text-amber-600 font-semibold' : 'text-ink-500'">
+          <div class="text-sm tabular-nums">{{ formatIDR(p.pricePerUnit) }}/{{ p.unit }}</div>
+          <div class="text-sm tabular-nums" :class="p.stockQuantity < 10 ? 'text-amber-600 font-semibold' : 'text-ink-500'">
             Stok {{ formatNumber(p.stockQuantity) }} {{ p.unit }}
           </div>
           <div v-if="p.unitsPerPurchase > 1" class="text-xs text-sky-800">

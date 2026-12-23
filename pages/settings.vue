@@ -259,16 +259,16 @@ async function confirmErpSync(projectIds) {
 
 <template>
   <div class="space-y-4" :class="tab === 'user' || tab === 'audit' ? 'max-w-5xl' : 'max-w-3xl'">
-    <h1 class="text-xl font-bold">Pengaturan</h1>
+    <h1 class="page-title">Pengaturan</h1>
     <p v-if="!isAdmin" class="text-xs text-ink-500">Read-only — hanya admin yang bisa mengubah pengaturan usaha.</p>
 
-    <div class="settings-tabs flex gap-1 overflow-x-auto no-scrollbar border-b border-ink-200 -mb-px">
+    <div class="tab-bar">
       <button
         v-for="t in tabs"
         :key="t.id"
         type="button"
-        class="shrink-0 px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors"
-        :class="tab === t.id ? 'border-accent-500 text-accent-700' : 'border-transparent text-ink-500 hover:text-ink-800'"
+        class="tab"
+        :class="tab === t.id ? 'tab--active' : ''"
         :aria-pressed="tab === t.id"
         @click="tab = t.id"
       >
@@ -408,14 +408,14 @@ async function confirmErpSync(projectIds) {
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm space-y-1">
-            <div class="text-[10px] uppercase font-semibold tracking-wide text-ink-400">Pratinjau invoice</div>
+            <div class="text-xs font-medium text-ink-500">Pratinjau invoice</div>
             <div class="font-semibold">{{ form.invoiceBusinessName || 'OCN' }}</div>
             <div v-if="form.invoiceAddress" class="text-ink-600 whitespace-pre-line text-xs">{{ form.invoiceAddress }}</div>
             <div v-if="form.invoicePhone" class="text-ink-600 text-xs">{{ form.invoicePhone }}</div>
             <div class="text-ink-500 text-xs pt-2 whitespace-pre-line">{{ form.invoiceFooter || 'Terima kasih telah berbelanja.' }}</div>
           </div>
           <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm space-y-1">
-            <div class="text-[10px] uppercase font-semibold tracking-wide text-ink-400">Pratinjau penawaran RAB</div>
+            <div class="text-xs font-medium text-ink-500">Pratinjau penawaran RAB</div>
             <div class="font-semibold">{{ form.invoiceBusinessName || 'OCN' }}</div>
             <div v-if="form.invoiceAddress" class="text-ink-600 whitespace-pre-line text-xs">{{ form.invoiceAddress }}</div>
             <div v-if="form.invoicePhone" class="text-ink-600 text-xs">{{ form.invoicePhone }}</div>
@@ -447,14 +447,14 @@ async function confirmErpSync(projectIds) {
           <p class="text-xs text-ink-500 mt-1">Dibulatkan ke atas agar margin tidak turun di bawah target.</p>
         </div>
         <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm space-y-1">
-          <div class="text-[10px] uppercase font-semibold tracking-wide text-ink-400">Contoh</div>
+          <div class="text-xs font-medium text-ink-500">Contoh</div>
           <div class="flex justify-between gap-2">
             <span class="text-ink-500">Modal</span>
-            <span class="font-mono">{{ formatIDR(previewCost) }}</span>
+            <span class="tabular-nums">{{ formatIDR(previewCost) }}</span>
           </div>
           <div class="flex justify-between gap-2">
             <span class="text-ink-500">Harga jual saran</span>
-            <span class="font-mono font-semibold">{{ formatIDR(previewSale) }}</span>
+            <span class="tabular-nums font-semibold">{{ formatIDR(previewSale) }}</span>
           </div>
         </div>
         <div class="border-t border-ink-100 pt-4 space-y-3">
@@ -529,20 +529,20 @@ async function confirmErpSync(projectIds) {
           </div>
           <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             <div>
-              <dt class="text-xs uppercase text-ink-500">Endpoint</dt>
+              <dt class="text-xs text-ink-500">Endpoint</dt>
               <dd class="font-mono break-all">{{ minioStatus?.endpoint }}{{ minioStatus?.useSSL ? ' (SSL)' : '' }}</dd>
             </div>
             <div>
-              <dt class="text-xs uppercase text-ink-500">Bucket</dt>
+              <dt class="text-xs text-ink-500">Bucket</dt>
               <dd class="font-mono">{{ minioStatus?.bucket }}</dd>
             </div>
             <div>
-              <dt class="text-xs uppercase text-ink-500">Latency</dt>
-              <dd class="font-mono">{{ minioStatus?.latencyMs ?? '-' }} ms</dd>
+              <dt class="text-xs text-ink-500">Latency</dt>
+              <dd class="tabular-nums">{{ minioStatus?.latencyMs ?? '-' }} ms</dd>
             </div>
             <div>
-              <dt class="text-xs uppercase text-ink-500">File tersimpan</dt>
-              <dd class="font-mono">{{ minioStatus?.fileCount ?? 0 }} file · {{ formatBytes(minioStatus?.totalBytes) }}</dd>
+              <dt class="text-xs text-ink-500">File tersimpan</dt>
+              <dd class="tabular-nums">{{ minioStatus?.fileCount ?? 0 }} file · {{ formatBytes(minioStatus?.totalBytes) }}</dd>
             </div>
           </dl>
           <p v-if="minioStatus?.error" class="text-sm text-red-600">{{ minioStatus.error }}</p>
@@ -595,7 +595,7 @@ async function confirmErpSync(projectIds) {
             </div>
             <template v-if="erpTest.ok">
               <p v-if="erpTest.companyName" class="text-ink-600">Usaha: {{ erpTest.companyName }}</p>
-              <p class="text-xs text-ink-500 font-mono">
+              <p class="text-xs text-ink-500 tabular-nums">
                 Halaman 1: {{ erpTest.pageProjects }} proyek
                 <span v-if="erpTest.totalProjects != null"> · total {{ erpTest.totalProjects }}</span>
                 · {{ erpTest.latencyMs }} ms

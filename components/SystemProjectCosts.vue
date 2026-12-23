@@ -47,21 +47,21 @@ const margin = computed(() => {
 <template>
   <div class="space-y-4">
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="panel p-3">
+      <div class="panel p-4">
         <div class="text-xs text-ink-500">Nilai kontrak</div>
-        <div class="font-bold font-mono tabular-nums">{{ formatIDR(exec.summary.contractValue) }}</div>
+        <div class="font-bold tabular-nums">{{ formatIDR(exec.summary.contractValue) }}</div>
       </div>
-      <div class="panel p-3">
+      <div class="panel p-4">
         <div class="text-xs text-ink-500">Biaya tercatat</div>
-        <div class="font-bold font-mono tabular-nums">{{ formatIDR(exec.summary.expenseTotal) }}</div>
+        <div class="font-bold tabular-nums">{{ formatIDR(exec.summary.expenseTotal) }}</div>
       </div>
-      <div class="panel p-3">
+      <div class="panel p-4">
         <div class="text-xs text-ink-500">Estimasi biaya tim (penawaran)</div>
-        <div class="font-bold font-mono tabular-nums text-ink-600">{{ formatIDR(exec.summary.estimatedCost) }}</div>
+        <div class="font-bold tabular-nums text-ink-600">{{ formatIDR(exec.summary.estimatedCost) }}</div>
       </div>
-      <div class="panel p-3">
+      <div class="panel p-4">
         <div class="text-xs text-ink-500">Laba kotor</div>
-        <div class="font-bold font-mono tabular-nums" :class="exec.summary.grossProfit < 0 ? 'text-red-600' : 'text-emerald-700'">{{ formatIDR(exec.summary.grossProfit) }}</div>
+        <div class="font-bold tabular-nums" :class="exec.summary.grossProfit < 0 ? 'text-red-600' : 'text-emerald-700'">{{ formatIDR(exec.summary.grossProfit) }}</div>
         <div class="text-xs text-ink-400">{{ margin }}% · kontrak − biaya tercatat</div>
       </div>
     </div>
@@ -84,7 +84,7 @@ const margin = computed(() => {
               <td class="whitespace-nowrap">{{ formatDate(e.date) }}</td>
               <td>
                 {{ e.description }}
-                <span v-if="e.systemCostKind" class="badge ml-1" :class="e.systemCostKind === 'partner_payout' ? 'bg-violet-50 text-violet-700' : 'bg-amber-50 text-amber-700'">{{ systemCostKindLabel(e.systemCostKind) }}</span>
+                <span v-if="e.systemCostKind" class="badge ml-1" :class="e.systemCostKind === 'partner_payout' ? 'bg-violet-100 text-violet-700' : 'bg-amber-100 text-amber-700'">{{ systemCostKindLabel(e.systemCostKind) }}</span>
               </td>
               <td class="text-ink-500">{{ e.categoryName || e.category }}</td>
               <td class="num">{{ formatIDR(e.amount) }}</td>

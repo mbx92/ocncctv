@@ -289,7 +289,7 @@ async function remove(p) {
   <div class="space-y-4">
     <SectionTabs :tabs="PURCHASE_TABS" />
     <div class="flex items-center justify-between gap-2">
-      <h1 class="text-xl font-bold">Pembelian Supplier</h1>
+      <h1 class="page-title">Pembelian Supplier</h1>
       <button class="btn-primary" @click="openAdd">
         <PlusIcon class="w-4 h-4" aria-hidden="true" /><span class="hidden sm:inline">Catat Pembelian</span><span class="sm:hidden">Catat</span>
       </button>
@@ -313,7 +313,7 @@ async function remove(p) {
           </thead>
           <tbody>
             <tr v-for="p in paged" :key="p.id">
-              <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(p.date) }}</td>
+              <td class="whitespace-nowrap tabular-nums text-xs">{{ formatDate(p.date) }}</td>
               <td class="font-medium">
                 {{ p.supplier }}
                 <div v-if="p.projectName" class="text-xs text-ink-500">Proyek {{ p.projectName }}</div>
@@ -367,14 +367,14 @@ async function remove(p) {
     </div>
 
     <div class="md:hidden space-y-2">
-      <div v-for="p in paged" :key="p.id" class="panel p-3 space-y-1">
+      <div v-for="p in paged" :key="p.id" class="panel p-4 space-y-1">
         <div class="flex items-start justify-between gap-2">
           <div>
             <div class="font-medium">{{ p.supplier }}</div>
             <div v-if="p.projectName" class="text-xs text-ink-500">Proyek {{ p.projectName }}</div>
-            <div class="text-xs font-mono text-ink-500">{{ formatDate(p.date) }}</div>
+            <div class="text-xs tabular-nums text-ink-500">{{ formatDate(p.date) }}</div>
           </div>
-          <div class="font-mono font-semibold text-right">{{ formatIDR(p.totalAmount) }}</div>
+          <div class="tabular-nums font-semibold text-right">{{ formatIDR(p.totalAmount) }}</div>
         </div>
         <div
           v-if="(p.shippingFee || 0) + (p.platformFee || 0)"
@@ -448,7 +448,7 @@ async function remove(p) {
               <PlusIcon class="w-3.5 h-3.5" />Baris
             </button>
           </div>
-          <div v-for="(line, i) in form.lines" :key="i" class="border border-ink-200 rounded-panel p-3 space-y-2">
+          <div v-for="(line, i) in form.lines" :key="i" class="border border-ink-200 rounded-panel p-4 space-y-2">
             <div class="flex items-start gap-2">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1">
                 <div>
@@ -557,19 +557,19 @@ async function remove(p) {
         <div class="space-y-1 pt-1 border-t border-ink-200 text-sm">
           <div class="flex items-center justify-between text-ink-500">
             <span>Subtotal barang</span>
-            <span class="font-mono">{{ formatIDR(goodsTotal) }}</span>
+            <span class="tabular-nums">{{ formatIDR(goodsTotal) }}</span>
           </div>
           <div class="flex items-center justify-between text-ink-500">
             <span>Ongkir</span>
-            <span class="font-mono">{{ formatIDR(shippingFee) }}</span>
+            <span class="tabular-nums">{{ formatIDR(shippingFee) }}</span>
           </div>
           <div class="flex items-center justify-between text-ink-500">
             <span>Fee platform</span>
-            <span class="font-mono">{{ formatIDR(platformFee) }}</span>
+            <span class="tabular-nums">{{ formatIDR(platformFee) }}</span>
           </div>
           <div class="flex items-center justify-between pt-1">
             <span class="text-ink-600 font-medium">Total pengeluaran</span>
-            <span class="font-mono text-lg font-bold">{{ formatIDR(grandTotal) }}</span>
+            <span class="tabular-nums text-lg font-bold">{{ formatIDR(grandTotal) }}</span>
           </div>
         </div>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>

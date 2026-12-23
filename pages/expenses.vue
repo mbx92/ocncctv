@@ -407,12 +407,14 @@ async function remove(e) {
   await $fetch(`/api/expenses/${e.id}`, { method: 'DELETE' })
   await refresh()
 }
+
+useOpenFromQuery(() => openAdd())
 </script>
 
 <template>
   <div class="space-y-4 min-w-0 max-w-full overflow-x-hidden overscroll-x-none">
     <div class="flex items-center justify-between gap-2 min-w-0 max-w-full">
-      <h1 class="text-xl font-bold flex items-center gap-1.5 min-w-0">
+      <h1 class="page-title flex items-center gap-1.5 min-w-0">
         Pengeluaran
         <InfoHint label="Keterangan pengeluaran">
           <p>
@@ -430,7 +432,7 @@ async function remove(e) {
     </div>
 
     <!-- Filter -->
-    <div class="panel p-3 space-y-2 overflow-hidden">
+    <div class="panel p-4 space-y-2 overflow-hidden">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
         <div class="min-w-0">
           <label class="label">Kategori</label>
@@ -453,21 +455,21 @@ async function remove(e) {
       </div>
     </div>
 
-    <div class="panel p-3 flex items-center justify-between md:hidden">
-      <span class="text-xs uppercase font-semibold text-ink-500">Total {{ total }} entri</span>
-      <span class="font-mono font-semibold text-red-600">{{ formatIDR(grandTotal) }}</span>
+    <div class="panel p-4 flex items-center justify-between md:hidden">
+      <span class="text-xs font-medium text-ink-500">Total {{ total }} entri</span>
+      <span class="tabular-nums font-semibold text-red-600">{{ formatIDR(grandTotal) }}</span>
     </div>
 
     <!-- Kartu (mobile) -->
     <div class="md:hidden space-y-2">
-      <div v-for="e in paged" :key="e.id" class="panel p-3 space-y-1">
+      <div v-for="e in paged" :key="e.id" class="panel p-4 space-y-1">
         <div class="flex items-start justify-between gap-2">
           <span class="font-medium break-words">{{ e.description }}</span>
-          <span class="font-mono font-semibold shrink-0">{{ formatIDR(e.amount) }}</span>
+          <span class="tabular-nums font-semibold shrink-0">{{ formatIDR(e.amount) }}</span>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <span v-bind="catBadge(e.category, e.categoryColor)">{{ e.categoryName || catName(e.category) }}</span>
-          <span class="font-mono text-xs text-ink-500">{{ formatDate(e.date) }}</span>
+          <span class="tabular-nums text-xs text-ink-500">{{ formatDate(e.date) }}</span>
         </div>
         <div v-if="e.productName" class="text-xs text-ink-400">Item: {{ e.productName }}</div>
         <div v-if="e.systemProjectName" class="text-xs text-ink-400">Proyek Sistem: {{ e.systemProjectName }}</div>
@@ -505,7 +507,7 @@ async function remove(e) {
           </thead>
           <tbody>
             <tr v-for="e in paged" :key="e.id">
-              <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(e.date) }}</td>
+              <td class="whitespace-nowrap tabular-nums text-xs">{{ formatDate(e.date) }}</td>
               <td class="min-w-[10rem] whitespace-nowrap">
                 <span v-bind="catBadge(e.category, e.categoryColor)">{{ e.categoryName || catName(e.category) }}</span>
               </td>
@@ -677,17 +679,17 @@ async function remove(e) {
             <template v-else>
               <div class="grid grid-cols-3 gap-2 min-w-0">
                 <div class="rounded-panel bg-white px-2 py-2 min-w-0 overflow-hidden">
-                  <div class="text-[10px] uppercase tracking-wide text-ink-400">Total upah</div>
-                  <div class="font-mono text-xs sm:text-sm font-semibold truncate">{{ formatIDR(personalDraw.wageTotal) }}</div>
+                  <div class="text-xs text-ink-500">Total upah</div>
+                  <div class="tabular-nums text-xs sm:text-sm font-semibold truncate">{{ formatIDR(personalDraw.wageTotal) }}</div>
                 </div>
                 <div class="rounded-panel bg-white px-2 py-2 min-w-0 overflow-hidden">
-                  <div class="text-[10px] uppercase tracking-wide text-ink-400">Sudah dipakai</div>
-                  <div class="font-mono text-xs sm:text-sm font-semibold truncate">{{ formatIDR(personalDraw.personalSpent) }}</div>
+                  <div class="text-xs text-ink-500">Sudah dipakai</div>
+                  <div class="tabular-nums text-xs sm:text-sm font-semibold truncate">{{ formatIDR(personalDraw.personalSpent) }}</div>
                 </div>
                 <div class="rounded-panel bg-white px-2 py-2 min-w-0 overflow-hidden">
-                  <div class="text-[10px] uppercase tracking-wide text-ink-400">Sisa</div>
+                  <div class="text-xs text-ink-500">Sisa</div>
                   <div
-                    class="font-mono text-xs sm:text-sm font-semibold truncate"
+                    class="tabular-nums text-xs sm:text-sm font-semibold truncate"
                     :class="personalRemaining < 0 ? 'text-red-600' : 'text-rose-800'"
                   >
                     {{ formatIDR(personalRemaining) }}

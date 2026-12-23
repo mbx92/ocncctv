@@ -81,7 +81,7 @@ async function remove(r) {
             <td class="text-right num text-ink-500">{{ r.dayCost == null ? '—' : formatIDR(r.dayCost) }}</td>
             <td class="text-right num">{{ marginPct(r) == null ? '—' : `${marginPct(r)}%` }}</td>
             <td>
-              <span class="badge" :class="r.active ? 'bg-emerald-50 text-emerald-700' : 'bg-ink-100 text-ink-500'">{{ r.active ? 'Aktif' : 'Nonaktif' }}</span>
+              <span class="badge" :class="r.active ? 'bg-emerald-100 text-emerald-700' : 'bg-ink-200 text-ink-500'">{{ r.active ? 'Aktif' : 'Nonaktif' }}</span>
             </td>
             <td v-if="editable" class="whitespace-nowrap text-right">
               <button type="button" class="btn-action" title="Ubah" @click="openEdit(r)"><PencilSquareIcon class="w-4 h-4" /></button>

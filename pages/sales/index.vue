@@ -303,19 +303,21 @@ async function remove(s) {
   await refresh()
   await refreshProducts()
 }
+
+useOpenFromQuery(() => openAdd())
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-2">
-      <h1 class="text-xl font-bold">Penjualan</h1>
+      <h1 class="page-title">Penjualan</h1>
       <button class="btn-primary" @click="openAdd">
         <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Catat Penjualan</span><span class="sm:hidden">Catat</span>
       </button>
     </div>
 
     <!-- Filter -->
-    <div class="panel p-3 space-y-2 overflow-hidden">
+    <div class="panel p-4 space-y-2 overflow-hidden">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end gap-2 min-w-0">
         <div class="min-w-0 lg:w-44">
           <label class="label">Proyek</label>
@@ -348,34 +350,34 @@ async function remove(s) {
 
     <!-- Running totals -->
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500 uppercase font-semibold">Transaksi</div>
-        <div class="font-mono text-lg sm:text-xl font-semibold">{{ formatNumber(totals.count) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs text-ink-500 font-medium">Transaksi</div>
+        <div class="tabular-nums text-lg sm:text-xl font-semibold tracking-tight">{{ formatNumber(totals.count) }}</div>
       </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500 uppercase font-semibold">Revenue kotor</div>
-        <div class="font-mono text-lg sm:text-xl font-semibold">{{ formatIDR(totals.gross) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs text-ink-500 font-medium">Revenue kotor</div>
+        <div class="tabular-nums text-lg sm:text-xl font-semibold tracking-tight">{{ formatIDR(totals.gross) }}</div>
       </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500 uppercase font-semibold">Revenue bersih</div>
-        <div class="font-mono text-lg sm:text-xl font-semibold text-teal-600">{{ formatIDR(totals.net) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs text-ink-500 font-medium">Revenue bersih</div>
+        <div class="tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-teal-600">{{ formatIDR(totals.net) }}</div>
       </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500 uppercase font-semibold">Belum dibayar</div>
-        <div class="font-mono text-lg sm:text-xl font-semibold text-amber-600">{{ formatIDR(totals.unpaid) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs text-ink-500 font-medium">Belum dibayar</div>
+        <div class="tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-amber-600">{{ formatIDR(totals.unpaid) }}</div>
       </div>
     </div>
 
     <!-- Kartu (mobile) -->
     <div class="md:hidden space-y-2">
-      <div v-for="s in paged" :key="s.id" class="panel p-3 space-y-1">
+      <div v-for="s in paged" :key="s.id" class="panel p-4 space-y-1">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <div class="font-medium break-words">
               {{ s.productName }}
-              <span v-if="s.isCustom" class="badge bg-ink-100 text-ink-500 ml-1">RAB</span>
+              <span v-if="s.isCustom" class="badge bg-ink-200 text-ink-500 ml-1">RAB</span>
             </div>
-            <div class="text-xs font-mono text-ink-500">{{ formatDate(s.date) }}<span v-if="s.invoiceNumber"> · {{ s.invoiceNumber }}</span></div>
+            <div class="text-xs tabular-nums text-ink-500">{{ formatDate(s.date) }}<span v-if="s.invoiceNumber"> · {{ s.invoiceNumber }}</span></div>
             <div v-if="s.customerName" class="text-xs text-ink-500">{{ s.customerName }}</div>
           </div>
         </div>
@@ -386,7 +388,7 @@ async function remove(s) {
           >
             {{ paymentLabel[s.paymentStatus] || 'Belum bayar' }}
           </span>
-          <span v-if="s.paymentStatus === 'paid' && s.paymentMethod" class="badge bg-ink-100 text-ink-600">
+          <span v-if="s.paymentStatus === 'paid' && s.paymentMethod" class="badge bg-ink-200 text-ink-600">
             {{ paymentMethodLabel[s.paymentMethod] || s.paymentMethod }}
           </span>
         </div>
@@ -394,18 +396,18 @@ async function remove(s) {
         <div v-if="s.paymentStatus === 'paid' && s.discountAmount" class="text-xs text-ink-400">{{ discountLine(s) }}</div>
         <div v-if="s.paymentNotes" class="text-xs text-ink-400 break-words">{{ s.paymentNotes }}</div>
         <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-sm pt-1">
-          <div class="flex justify-between"><dt class="text-ink-500">Nilai</dt><dd class="font-mono">{{ formatIDR(s.salePricePerUnit) }}</dd></div>
+          <div class="flex justify-between"><dt class="text-ink-500">Nilai</dt><dd class="tabular-nums">{{ formatIDR(s.salePricePerUnit) }}</dd></div>
           <div class="flex justify-between">
             <dt class="text-ink-500">Bersih</dt>
-            <dd class="font-mono">{{ formatIDR(s.netRevenue) }}</dd>
+            <dd class="tabular-nums">{{ formatIDR(s.netRevenue) }}</dd>
           </div>
           <div v-if="s.downPaymentAmount" class="flex justify-between col-span-2">
             <dt class="text-ink-500">Uang muka (DP)</dt>
-            <dd class="font-mono">− {{ formatIDR(s.downPaymentAmount) }}</dd>
+            <dd class="tabular-nums">− {{ formatIDR(s.downPaymentAmount) }}</dd>
           </div>
           <div v-if="s.paymentStatus === 'unpaid'" class="flex justify-between col-span-2 font-medium">
             <dt>Sisa tagihan</dt>
-            <dd class="font-mono text-amber-700">{{ formatIDR(remainingDue(s)) }}</dd>
+            <dd class="tabular-nums text-amber-700">{{ formatIDR(remainingDue(s)) }}</dd>
           </div>
           <div v-if="s.paymentStatus === 'unpaid' && dueDateNote(s)" class="col-span-2 text-xs" :class="invoiceDueState(s) === 'overdue' ? 'text-red-600' : 'text-amber-700'">
             {{ dueDateNote(s) }}
@@ -450,10 +452,10 @@ async function remove(s) {
           </thead>
           <tbody>
             <tr v-for="s in paged" :key="s.id">
-              <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(s.date) }}</td>
+              <td class="whitespace-nowrap tabular-nums text-xs">{{ formatDate(s.date) }}</td>
               <td class="font-medium">
                 {{ s.productName }}
-                <span v-if="s.isCustom" class="badge bg-ink-100 text-ink-500 ml-1">RAB</span>
+                <span v-if="s.isCustom" class="badge bg-ink-200 text-ink-500 ml-1">RAB</span>
                 <div v-if="s.customerName" class="text-xs text-ink-500">{{ s.customerName }}</div>
                 <div v-if="s.notes" class="text-xs text-ink-400">{{ s.notes }}</div>
               </td>
@@ -541,7 +543,7 @@ async function remove(s) {
                 <span class="badge" :class="productStatusClass(selectedProduct.status)">
                   {{ productStatusLabel[selectedProduct.status] || selectedProduct.status }}
                 </span>
-                <span v-if="selectedProduct.hasRab" class="badge bg-ink-100 text-ink-600">RAB</span>
+                <span v-if="selectedProduct.hasRab" class="badge bg-ink-200 text-ink-600">RAB</span>
               </div>
               <p v-if="selectedProduct.hasRab" class="text-xs text-ink-500">
                 Nilai RAB {{ formatIDR(selectedProduct.grossRevenue || selectedProduct.revenue) }}
@@ -651,42 +653,42 @@ async function remove(s) {
             <dl class="space-y-1.5">
               <div v-if="preview.hasCost && preview.goodsSale" class="flex justify-between gap-2">
                 <dt class="text-ink-500">Barang</dt>
-                <dd class="font-mono">{{ formatIDR(preview.goodsSale) }}</dd>
+                <dd class="tabular-nums">{{ formatIDR(preview.goodsSale) }}</dd>
               </div>
               <div v-if="preview.hasCost && preview.serviceSale" class="flex justify-between gap-2">
                 <dt class="text-ink-500">Jasa</dt>
-                <dd class="font-mono">{{ formatIDR(preview.serviceSale) }}</dd>
+                <dd class="tabular-nums">{{ formatIDR(preview.serviceSale) }}</dd>
               </div>
               <div v-if="preview.hasCost" class="flex justify-between gap-2">
                 <dt class="text-ink-500">Nilai RAB</dt>
-                <dd class="font-mono">{{ formatIDR(preview.rabRevenue) }}</dd>
+                <dd class="tabular-nums">{{ formatIDR(preview.rabRevenue) }}</dd>
               </div>
               <div v-if="preview.hasCost && preview.goodsCost" class="flex justify-between gap-2">
                 <dt class="text-ink-500">Modal barang</dt>
-                <dd class="font-mono">{{ formatIDR(preview.goodsCost) }}</dd>
+                <dd class="tabular-nums">{{ formatIDR(preview.goodsCost) }}</dd>
               </div>
               <div class="flex justify-between gap-2">
                 <dt class="text-ink-500">Revenue kotor</dt>
-                <dd class="font-mono">{{ formatIDR(preview.gross) }}</dd>
+                <dd class="tabular-nums">{{ formatIDR(preview.gross) }}</dd>
               </div>
               <div v-if="preview.discount" class="flex justify-between gap-2">
                 <dt class="text-ink-500">
                   Diskon
                   <span v-if="form.discountKind === 'percent'" class="font-normal">({{ form.discountPercent }}%)</span>
                 </dt>
-                <dd class="font-mono text-red-600">− {{ formatIDR(preview.discount) }}</dd>
+                <dd class="tabular-nums text-red-600">− {{ formatIDR(preview.discount) }}</dd>
               </div>
               <div class="flex justify-between gap-2 pt-1.5 border-t border-ink-200">
                 <dt class="text-ink-600 font-medium">Revenue bersih</dt>
-                <dd class="font-mono font-semibold text-teal-600">{{ formatIDR(preview.net) }}</dd>
+                <dd class="tabular-nums font-semibold text-teal-600">{{ formatIDR(preview.net) }}</dd>
               </div>
               <div v-if="preview.downPayment" class="flex justify-between gap-2">
                 <dt class="text-ink-500">Uang muka (DP)</dt>
-                <dd class="font-mono text-red-600">− {{ formatIDR(preview.downPayment) }}</dd>
+                <dd class="tabular-nums text-red-600">− {{ formatIDR(preview.downPayment) }}</dd>
               </div>
               <div v-if="preview.downPayment" class="flex justify-between gap-2 pt-1.5 border-t border-ink-200">
                 <dt class="text-ink-600 font-medium">{{ form.paymentStatus === 'unpaid' ? 'Sisa tagihan' : 'Tagihan invoice' }}</dt>
-                <dd class="font-mono font-semibold">{{ formatIDR(preview.due) }}</dd>
+                <dd class="tabular-nums font-semibold">{{ formatIDR(preview.due) }}</dd>
               </div>
             </dl>
             <div v-if="belowCost" class="flex gap-2 rounded bg-red-50 border border-red-200 p-2 text-xs text-red-700">
@@ -725,7 +727,7 @@ async function remove(s) {
             <div class="min-w-0 flex-1 space-y-0.5">
               <div class="font-medium break-words">
                 {{ payTarget.productName }}
-                <span v-if="payTarget.isCustom" class="badge bg-ink-100 text-ink-500 ml-1">RAB</span>
+                <span v-if="payTarget.isCustom" class="badge bg-ink-200 text-ink-500 ml-1">RAB</span>
               </div>
               <div class="text-xs text-ink-500">
                 {{ formatDate(payTarget.date) }}
@@ -733,12 +735,12 @@ async function remove(s) {
               </div>
               <div v-if="payTarget.customerName" class="text-xs text-ink-500">{{ payTarget.customerName }}</div>
               <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                <span class="text-xs font-mono text-ink-600">{{ formatIDR(payTarget.salePricePerUnit) }}</span>
+                <span class="text-xs tabular-nums text-ink-600">{{ formatIDR(payTarget.salePricePerUnit) }}</span>
               </div>
             </div>
             <div class="text-right shrink-0">
               <div class="text-xs text-ink-400">Subtotal</div>
-              <div class="font-mono font-semibold">{{ formatIDR((payTarget.salePricePerUnit || 0) * (payTarget.quantity || 0)) }}</div>
+              <div class="tabular-nums font-semibold">{{ formatIDR((payTarget.salePricePerUnit || 0) * (payTarget.quantity || 0)) }}</div>
             </div>
           </div>
         </div>
@@ -794,22 +796,22 @@ async function remove(s) {
           <div class="panel-title">Detail pembayaran</div>
           <div class="flex justify-between gap-2">
             <dt class="text-ink-500">Subtotal</dt>
-            <dd class="font-mono">{{ formatIDR(payPreview.gross) }}</dd>
+            <dd class="tabular-nums">{{ formatIDR(payPreview.gross) }}</dd>
           </div>
           <div class="flex justify-between gap-2">
             <dt class="text-ink-500">
               Diskon
               <span v-if="payForm.discountKind === 'percent'" class="font-normal">({{ payForm.discountPercent }}%)</span>
             </dt>
-            <dd class="font-mono text-red-600">− {{ formatIDR(payPreview.discount) }}</dd>
+            <dd class="tabular-nums text-red-600">− {{ formatIDR(payPreview.discount) }}</dd>
           </div>
           <div v-if="payPreview.downPayment" class="flex justify-between gap-2">
             <dt class="text-ink-500">Uang muka (DP)</dt>
-            <dd class="font-mono text-red-600">− {{ formatIDR(payPreview.downPayment) }}</dd>
+            <dd class="tabular-nums text-red-600">− {{ formatIDR(payPreview.downPayment) }}</dd>
           </div>
           <div class="flex justify-between gap-2 pt-1.5 border-t border-ink-200">
             <dt class="font-medium">{{ payPreview.downPayment ? 'Sisa dilunasi' : 'Diterima' }}</dt>
-            <dd class="font-mono font-semibold text-teal-600">{{ formatIDR(payPreview.downPayment ? payPreview.due : payPreview.net) }}</dd>
+            <dd class="tabular-nums font-semibold text-teal-600">{{ formatIDR(payPreview.downPayment ? payPreview.due : payPreview.net) }}</dd>
           </div>
         </dl>
         <p v-if="payError" class="text-sm text-red-600">{{ payError }}</p>

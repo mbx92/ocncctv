@@ -100,8 +100,8 @@ async function saveExempt(date) {
 const usesTraefik = computed(() => props.sv.config.mode === 'traefik')
 const pending = (a) => a.routeChangedAt && !a.routeAppliedAt && a.server
 function appBadge(a) {
-  if (pending(a)) return { label: 'Menunggu server', badge: 'bg-amber-50 text-amber-700' }
-  return a.suspendedMode ? { label: 'Ditangguhkan', badge: 'bg-red-50 text-red-700' } : { label: 'Tidak diblokir', badge: 'bg-emerald-50 text-emerald-700' }
+  if (pending(a)) return { label: 'Menunggu server', badge: 'bg-amber-100 text-amber-700' }
+  return a.suspendedMode ? { label: 'Ditangguhkan', badge: 'bg-red-100 text-red-700' } : { label: 'Tidak diblokir', badge: 'bg-emerald-100 text-emerald-700' }
 }
 function appNote(a) {
   if (a.liveError) return { text: a.liveError, bad: true }
@@ -237,7 +237,7 @@ const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
         <div class="panel-header">
           <span class="flex items-center gap-2">
             <span class="panel-title">Aplikasi & domain</span>
-            <span v-if="sv.dryRun && sv.apps.length" class="badge bg-ink-100 text-ink-600">Mode uji</span>
+            <span v-if="sv.dryRun && sv.apps.length" class="badge bg-ink-200 text-ink-600">Mode uji</span>
           </span>
           <span class="flex items-center gap-3">
             <button v-if="sv.apps.length" type="button" class="btn-action" title="Muat ulang status" aria-label="Muat ulang status" :disabled="loading" @click="emit('reload')"><ArrowPathIcon class="w-4 h-4" :class="loading ? 'animate-spin' : ''" /></button>
@@ -287,12 +287,12 @@ const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
             <thead><tr><th>Waktu</th><th>Kejadian</th><th>Oleh</th><th>Berlaku dalam</th></tr></thead>
             <tbody>
               <tr v-for="l in sv.logs" :key="l.id">
-                <td class="text-xs font-mono whitespace-nowrap">{{ logTime(l.createdAt) }}</td>
+                <td class="text-xs tabular-nums whitespace-nowrap">{{ logTime(l.createdAt) }}</td>
                 <td class="text-sm min-w-[16rem]">
                   <span class="flex gap-2"><span class="w-2 h-2 rounded-full shrink-0 mt-1.5" :class="LOG[l.action]?.dot || 'bg-ink-400'" /><span class="min-w-0 break-words"><b class="font-medium">{{ LOG[l.action]?.label || l.action }}</b> · {{ l.detail }}</span></span>
                 </td>
                 <td class="text-sm text-ink-600">{{ l.actor }}</td>
-                <td class="text-xs font-mono whitespace-nowrap" :class="l.appliedSeconds != null ? 'text-emerald-700' : 'text-ink-400'">{{ l.appliedSeconds != null ? `${l.appliedSeconds} detik` : '—' }}</td>
+                <td class="text-xs tabular-nums whitespace-nowrap" :class="l.appliedSeconds != null ? 'text-emerald-700' : 'text-ink-400'">{{ l.appliedSeconds != null ? `${l.appliedSeconds} detik` : '—' }}</td>
               </tr>
             </tbody>
           </table>
@@ -304,7 +304,7 @@ const todayOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2
       <div class="panel">
         <div class="panel-header">
           <span class="panel-title">Pengaturan blokir</span>
-          <span class="badge" :class="sv.config.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-ink-100 text-ink-500'">{{ sv.config.enabled ? 'Aktif' : 'Mati' }}</span>
+          <span class="badge" :class="sv.config.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-ink-200 text-ink-500'">{{ sv.config.enabled ? 'Aktif' : 'Mati' }}</span>
         </div>
         <div class="p-4 space-y-4">
           <AppSwitch :model-value="sv.config.enabled" :disabled="!isAdmin || busy" label="Blokir otomatis" :hint="usesTraefik ? 'Belokkan domain ke halaman pemberitahuan saat invoice lewat masa tenggat.' : 'Tangguhkan aplikasi saat invoice lewat masa tenggat.'" @update:model-value="toggleEnabled" />

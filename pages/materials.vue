@@ -261,7 +261,7 @@ async function saveUse() {
     <SectionTabs :tabs="STOCK_TABS" />
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">Perlengkapan</h1>
+        <h1 class="page-title">Perlengkapan</h1>
         <p class="text-xs text-ink-500">
           Beli pakai qty — kas terpotong otomatis. Pakai mencatat pemakaian ke proyek dan mengurangi stok, tanpa memotong kas lagi.
         </p>
@@ -275,17 +275,17 @@ async function saveUse() {
     </div>
 
     <div class="grid grid-cols-3 gap-2 sm:gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Ada</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-teal-700">{{ statusCounts.ok }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Ada</div>
+        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-teal-700">{{ statusCounts.ok }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Menipis</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-amber-700">{{ statusCounts.low }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Menipis</div>
+        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-amber-700">{{ statusCounts.low }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Habis</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-red-600">{{ statusCounts.empty }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Habis</div>
+        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-red-600">{{ statusCounts.empty }}</div>
       </div>
     </div>
 
@@ -308,7 +308,7 @@ async function saveUse() {
     </div>
 
     <div class="md:hidden space-y-2">
-      <div v-for="m in paged" :key="m.id" class="panel p-3 space-y-3">
+      <div v-for="m in paged" :key="m.id" class="panel p-4 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
             <CopyableText :text="m.name" class="font-medium break-words leading-snug">{{ m.name }}</CopyableText>
@@ -318,12 +318,12 @@ async function saveUse() {
         </div>
         <dl class="grid grid-cols-2 gap-2 text-sm">
           <div class="rounded-panel bg-ink-50 px-2.5 py-2">
-            <dt class="text-[10px] uppercase tracking-wide text-ink-500">Stok</dt>
-            <dd class="font-mono font-medium mt-0.5">{{ formatNumber(m.stockQuantity) }} {{ m.unit }}</dd>
+            <dt class="text-xs text-ink-500">Stok</dt>
+            <dd class="tabular-nums font-medium mt-0.5">{{ formatNumber(m.stockQuantity) }} {{ m.unit }}</dd>
           </div>
           <div class="rounded-panel bg-ink-50 px-2.5 py-2">
-            <dt class="text-[10px] uppercase tracking-wide text-ink-500">Harga terakhir</dt>
-            <dd class="font-mono font-medium mt-0.5">{{ formatIDR(m.pricePerUnit) }}/{{ m.unit }}</dd>
+            <dt class="text-xs text-ink-500">Harga terakhir</dt>
+            <dd class="tabular-nums font-medium mt-0.5">{{ formatIDR(m.pricePerUnit) }}/{{ m.unit }}</dd>
             <dd v-if="formatPurchaseConversion(m)" class="text-[11px] text-sky-800 mt-0.5">{{ formatPurchaseConversion(m) }}</dd>
           </div>
         </dl>
@@ -523,7 +523,7 @@ async function saveUse() {
         </div>
         <div class="flex items-center justify-between pt-1 border-t border-ink-200">
           <span class="text-sm text-ink-600 font-medium">Total kas keluar</span>
-          <span class="font-mono text-lg font-bold">{{ formatIDR(buyTotal) }}</span>
+          <span class="tabular-nums text-lg font-bold">{{ formatIDR(buyTotal) }}</span>
         </div>
         <p v-if="buyError" class="text-sm text-red-600">{{ buyError }}</p>
         <div class="flex justify-end gap-2 pt-2">
@@ -541,7 +541,7 @@ async function saveUse() {
       <form class="space-y-3" @submit.prevent="saveUse">
         <p class="text-sm text-ink-600">
           Stok sekarang
-          <span class="font-mono font-semibold">{{ formatNumber(useTarget.stockQuantity) }} {{ useTarget.unit }}</span>.
+          <span class="tabular-nums font-semibold">{{ formatNumber(useTarget.stockQuantity) }} {{ useTarget.unit }}</span>.
           Nilai pemakaian dipotong dari jasa proyek. Kas tidak terpotong lagi.
         </p>
         <div>

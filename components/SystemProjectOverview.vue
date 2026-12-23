@@ -162,7 +162,7 @@ function activityDate(ts) {
           <li v-for="m in exec.modules" :key="m.id">
             <div class="flex items-baseline justify-between gap-2 text-sm">
               <span class="truncate">{{ m.name }}</span>
-              <span class="font-mono text-xs tabular-nums" :class="m.progress >= 100 ? 'text-emerald-700 font-semibold' : 'text-ink-600'">{{ m.progress || 0 }}%</span>
+              <span class="tabular-nums text-xs tabular-nums" :class="m.progress >= 100 ? 'text-emerald-700 font-semibold' : 'text-ink-600'">{{ m.progress || 0 }}%</span>
             </div>
             <div class="mt-1 h-1.5 rounded-full bg-ink-100 overflow-hidden">
               <div class="h-full" :class="m.progress >= 100 ? 'bg-emerald-700' : 'bg-teal-600'" :style="{ width: `${Math.min(m.progress || 0, 100)}%` }" />
@@ -181,11 +181,11 @@ function activityDate(ts) {
         <ul class="divide-y divide-ink-100">
           <li v-for="q in project.quotes.filter((x) => x.status !== 'replaced')" :key="q.id" class="flex items-center gap-2 px-4 py-2.5">
             <div class="min-w-0 flex-1">
-              <NuxtLink :to="`/system-projects/quotes/${q.id}`" class="font-mono text-sm hover:underline">{{ q.number }} v{{ q.version }}</NuxtLink>
+              <NuxtLink :to="`/system-projects/quotes/${q.id}`" class="tabular-nums text-sm hover:underline">{{ q.number }} v{{ q.version }}</NuxtLink>
               <div class="text-xs text-ink-500">{{ q.moduleCount }} modul · {{ q.totalDays }} hari</div>
             </div>
             <span class="badge" :class="systemQuoteStatusBadge(q.status)">{{ systemQuoteStatusLabel(q.status) }}</span>
-            <span class="font-mono text-sm tabular-nums">{{ formatIDR(q.total) }}</span>
+            <span class="tabular-nums text-sm tabular-nums">{{ formatIDR(q.total) }}</span>
             <button type="button" class="btn-action" title="Bagikan ke klien" @click="emit('share-quote', q)"><ShareIcon class="w-3.5 h-3.5" /></button>
             <button type="button" class="btn-action" title="Versi baru" :disabled="creating" @click="emit('create-quote', q.id)"><DocumentDuplicateIcon class="w-3.5 h-3.5" /></button>
           </li>
@@ -214,21 +214,21 @@ function activityDate(ts) {
       </div>
       <ul class="divide-y divide-ink-100">
         <li v-for="cr in exec.changeRequests" :key="cr.id" class="flex items-center gap-3 px-4 py-2.5 text-sm">
-          <span class="font-mono text-xs text-ink-500">{{ crSeq(cr) }}</span>
+          <span class="tabular-nums text-xs text-ink-500">{{ crSeq(cr) }}</span>
           <span class="flex-1 min-w-0 truncate">{{ cr.title }}</span>
           <span class="badge" :class="CHANGE_REQUEST_STATUSES[cr.status]?.badge">{{ CHANGE_REQUEST_STATUSES[cr.status]?.label || cr.status }}</span>
-          <span class="font-mono tabular-nums">{{ formatIDR(cr.amount) }}</span>
+          <span class="tabular-nums">{{ formatIDR(cr.amount) }}</span>
         </li>
       </ul>
     </div>
 
     <div v-if="project.description || project.notes" class="panel p-4 space-y-3 text-sm">
       <div v-if="project.description">
-        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wide mb-1">Kebutuhan</div>
+        <div class="text-xs font-medium text-ink-500 mb-1">Kebutuhan</div>
         <p class="whitespace-pre-line">{{ project.description }}</p>
       </div>
       <div v-if="project.notes">
-        <div class="text-xs font-semibold text-ink-500 uppercase tracking-wide mb-1">Catatan internal</div>
+        <div class="text-xs font-medium text-ink-500 mb-1">Catatan internal</div>
         <p class="whitespace-pre-line text-ink-600">{{ project.notes }}</p>
       </div>
     </div>
@@ -237,7 +237,7 @@ function activityDate(ts) {
       <div class="panel-header"><span class="panel-title">Aktivitas terbaru</span></div>
       <ul class="divide-y divide-ink-100">
         <li v-for="a in project.activity" :key="a.id" class="grid grid-cols-[4rem_1fr_auto] gap-3 px-4 py-2.5 text-sm">
-          <span class="font-mono text-xs text-ink-500 pt-0.5">{{ activityDate(a.createdAt) }}</span>
+          <span class="tabular-nums text-xs text-ink-500 pt-0.5">{{ activityDate(a.createdAt) }}</span>
           <span class="min-w-0 break-words">{{ a.summary }}</span>
           <span class="text-xs text-ink-400 pt-0.5">{{ a.username }}</span>
         </li>

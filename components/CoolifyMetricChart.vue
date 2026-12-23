@@ -45,10 +45,10 @@ const tip = computed(() => {
 <template>
   <section>
     <div class="flex items-center justify-between gap-3 mb-2">
-      <h3 class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-600">
+      <h3 class="flex items-center gap-2 text-xs font-medium text-ink-600">
         {{ title }}
-        <span v-if="current !== null" class="text-lg font-bold font-mono tabular-nums normal-case" :class="warn ? 'text-amber-800' : 'text-ink-900'">{{ Math.round(current) }}%</span>
-        <span v-if="warn" class="badge bg-amber-50 text-amber-700 normal-case tracking-normal">Hampir penuh</span>
+        <span v-if="current !== null" class="text-lg font-bold tabular-nums normal-case" :class="warn ? 'text-amber-800' : 'text-ink-900'">{{ Math.round(current) }}%</span>
+        <span v-if="warn" class="badge bg-amber-100 text-amber-700 normal-case tracking-normal">Hampir penuh</span>
       </h3>
       <span class="text-xs text-ink-500 text-right">{{ summary }}</span>
     </div>

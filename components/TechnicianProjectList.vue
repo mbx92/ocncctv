@@ -30,7 +30,7 @@ watch([search, statusFilter, jobTypeFilter], reset)
 <template>
   <div class="space-y-4">
     <div>
-      <h1 class="text-xl font-bold">Proyek saya</h1>
+      <h1 class="page-title">Proyek saya</h1>
       <p class="text-xs text-ink-500">Hanya proyek yang mencantumkan namamu di upah teknisi.</p>
     </div>
 
@@ -88,13 +88,13 @@ watch([search, statusFilter, jobTypeFilter], reset)
     </div>
 
     <div class="md:hidden space-y-2">
-      <NuxtLink v-for="p in paged" :key="p.id" :to="`/projects/${p.id}`" class="panel p-3 block space-y-1">
+      <NuxtLink v-for="p in paged" :key="p.id" :to="`/projects/${p.id}`" class="panel p-4 block space-y-1">
         <div class="flex items-start justify-between gap-2">
           <span class="font-medium">{{ p.name }}</span>
           <span class="badge shrink-0" :class="productStatusClass(p.status)">{{ productStatusLabel[p.status] }}</span>
         </div>
         <div v-if="p.customerName" class="text-xs text-ink-500">{{ p.customerName }}</div>
-        <div class="text-sm font-mono">{{ formatIDR(p.wageAmount) }}</div>
+        <div class="text-sm tabular-nums">{{ formatIDR(p.wageAmount) }}</div>
         <span class="badge" :class="technicianPayStatus(p).class">{{ technicianPayStatus(p).label }}</span>
       </NuxtLink>
       <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">

@@ -147,7 +147,7 @@ async function save() {
   <div class="space-y-4">
     <div class="flex items-start justify-between gap-2 flex-wrap">
       <div>
-        <h1 class="text-xl font-bold">Proyek Sistem</h1>
+        <h1 class="page-title">Proyek Sistem</h1>
         <p class="text-sm text-ink-500">Penjualan &amp; pengembangan sistem/aplikasi untuk klien — dari penawaran sampai maintenance — serta sistem investasi yang diserahkan ke partner.</p>
       </div>
       <div class="flex gap-2">
@@ -161,26 +161,26 @@ async function save() {
     </div>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Nilai pipeline</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ compactIDR(kpis.pipelineValue) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Nilai pipeline</div>
+        <div class="text-lg sm:text-2xl font-semibold tracking-tight tabular-nums mt-1">{{ compactIDR(kpis.pipelineValue) }}</div>
         <div class="text-xs text-ink-500 mt-1">{{ kpis.pipelineCount }} prospek/penawaran · {{ kpis.pipelineQuotes }} penawaran aktif</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Kontrak berjalan</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ compactIDR(kpis.runningValue) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Kontrak berjalan</div>
+        <div class="text-lg sm:text-2xl font-semibold tracking-tight tabular-nums mt-1">{{ compactIDR(kpis.runningValue) }}</div>
         <div class="text-xs text-ink-500 mt-1">{{ kpis.runningCount }} proyek deal s.d. serah terima</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Piutang termin</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ compactIDR(kpis.receivable) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Piutang termin</div>
+        <div class="text-lg sm:text-2xl font-semibold tracking-tight tabular-nums mt-1">{{ compactIDR(kpis.receivable) }}</div>
         <div class="text-xs mt-1" :class="kpis.overdueCount ? 'text-red-600' : 'text-ink-500'">
           {{ kpis.overdueCount ? `${kpis.overdueCount} proyek lewat jatuh tempo` : 'sudah ditagih, belum dibayar' }}
         </div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Pendapatan berulang</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ compactIDR(kpis.mrr) }}<span class="text-sm font-normal text-ink-500">/bln</span></div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Pendapatan berulang</div>
+        <div class="text-lg sm:text-2xl font-semibold tracking-tight tabular-nums mt-1">{{ compactIDR(kpis.mrr) }}<span class="text-sm font-normal text-ink-500">/bln</span></div>
         <NuxtLink to="/subscriptions" class="text-xs text-accent-700 hover:underline mt-1 inline-flex items-center gap-1">
           {{ kpis.subCount }} langganan aktif · Buka Langganan<ArrowRightIcon class="w-3 h-3" />
         </NuxtLink>
@@ -188,16 +188,16 @@ async function save() {
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <div v-if="view === 'daftar'" class="flex gap-1 overflow-x-auto rounded-lg bg-ink-200/70 p-1 max-w-full">
+      <div v-if="view === 'daftar'" class="tab-bar">
         <button
           v-for="opt in filterOptions"
           :key="opt.value"
           type="button"
-          class="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap"
-          :class="stageFilter === opt.value ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-600 hover:text-ink-900'"
+          class="tab"
+          :class="stageFilter === opt.value ? 'tab--active' : ''"
           @click="stageFilter = opt.value; page = 1"
         >
-          {{ opt.label }}<span class="ml-1 font-mono text-[10px] text-ink-400">{{ opt.count }}</span>
+          {{ opt.label }}<span class="tabular-nums text-xs text-ink-500">{{ opt.count }}</span>
         </button>
       </div>
       <div class="flex items-center gap-2 ml-auto w-full sm:w-auto">
@@ -205,13 +205,13 @@ async function save() {
           <MagnifyingGlassIcon class="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
           <input v-model="search" class="input pl-8" placeholder="Cari proyek atau klien…" @input="page = 1" />
         </div>
-        <div class="hidden md:flex rounded-lg bg-ink-200/70 p-1">
+        <div class="tab-bar !hidden md:!flex">
           <button
             v-for="v in [{ id: 'daftar', label: 'Daftar' }, { id: 'papan', label: 'Papan' }]"
             :key="v.id"
             type="button"
-            class="rounded-md px-3 py-1 text-xs font-medium"
-            :class="view === v.id ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-600 hover:text-ink-900'"
+            class="tab"
+            :class="view === v.id ? 'tab--active' : ''"
             @click="view = v.id"
           >
             {{ v.label }}
@@ -225,18 +225,18 @@ async function save() {
       <div v-for="col in board" :key="col.value" class="w-64 shrink-0 space-y-2">
         <div class="flex items-center justify-between px-1">
           <span class="badge" :class="systemStageBadge(col.value)">{{ col.label }}</span>
-          <span class="text-[11px] text-ink-500 font-mono">{{ col.items.length }} · {{ compactIDR(col.value) }}</span>
+          <span class="text-[11px] text-ink-500 tabular-nums">{{ col.items.length }} · {{ compactIDR(col.value) }}</span>
         </div>
         <NuxtLink
           v-for="p in col.items"
           :key="p.id"
           :to="`/system-projects/${p.id}`"
-          class="panel p-3 block space-y-1 hover:border-ink-300"
+          class="panel p-4 block space-y-1 hover:border-ink-300"
         >
           <div class="font-medium text-sm leading-snug">{{ p.name }}</div>
           <div class="text-xs text-ink-500">{{ p.customerName }}</div>
-          <div v-if="p.investment" class="text-xs"><span class="badge bg-violet-50 text-violet-700">Investasi</span> <span class="font-mono tabular-nums">kembali {{ p.investment.paybackPercent }}%</span></div>
-          <div v-else class="text-xs font-mono tabular-nums">{{ formatIDR(projectValue(p)) }}</div>
+          <div v-if="p.investment" class="text-xs"><span class="badge bg-violet-100 text-violet-700">Investasi</span> <span class="tabular-nums">kembali {{ p.investment.paybackPercent }}%</span></div>
+          <div v-else class="text-xs tabular-nums">{{ formatIDR(projectValue(p)) }}</div>
           <div v-if="p.contract" class="h-1 rounded-full bg-ink-100 overflow-hidden">
             <div class="h-full bg-teal-600" :style="{ width: `${Math.min(p.contract.paidPercent, 100)}%` }" />
           </div>
@@ -248,7 +248,7 @@ async function save() {
 
     <div :class="view === 'papan' ? 'md:hidden' : ''">
       <div class="md:hidden space-y-2">
-        <NuxtLink v-for="p in paged" :key="p.id" :to="`/system-projects/${p.id}`" class="panel p-3 block space-y-1.5">
+        <NuxtLink v-for="p in paged" :key="p.id" :to="`/system-projects/${p.id}`" class="panel p-4 block space-y-1.5">
           <div class="flex items-start justify-between gap-2">
             <div>
               <div class="font-medium">{{ p.name }}</div>
@@ -257,11 +257,11 @@ async function save() {
             <span class="badge shrink-0" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span>
           </div>
           <div v-if="p.investment" class="flex items-center justify-between gap-2 text-xs">
-            <span><span class="badge bg-violet-50 text-violet-700">Investasi</span> <span class="font-mono tabular-nums">modal {{ formatIDR(p.investment.cashInvested) }}</span></span>
+            <span><span class="badge bg-violet-100 text-violet-700">Investasi</span> <span class="tabular-nums">modal {{ formatIDR(p.investment.cashInvested) }}</span></span>
             <span class="text-ink-500">kembali {{ p.investment.paybackPercent }}%</span>
           </div>
           <div v-else class="flex items-center justify-between gap-2 text-xs">
-            <span class="font-mono tabular-nums">{{ formatIDR(projectValue(p)) }}</span>
+            <span class="tabular-nums">{{ formatIDR(projectValue(p)) }}</span>
             <span v-if="p.contract" class="text-ink-500">terbayar {{ p.contract.paidPercent }}%</span>
           </div>
           <div v-if="p.investment" class="h-1 rounded-full bg-ink-100 overflow-hidden">
@@ -299,7 +299,7 @@ async function save() {
                 </td>
                 <td>
                   <span class="badge" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span>
-                  <span v-if="p.investment" class="badge bg-violet-50 text-violet-700 ml-1">Investasi</span>
+                  <span v-if="p.investment" class="badge bg-violet-100 text-violet-700 ml-1">Investasi</span>
                 </td>
                 <td class="num">
                   <template v-if="p.investment">
@@ -322,7 +322,7 @@ async function save() {
                 </td>
                 <td>
                   <template v-if="p.investment">
-                    <div class="text-xs font-mono tabular-nums">
+                    <div class="text-xs tabular-nums">
                       <template v-if="p.investment.paidBack">Balik modal</template>
                       <template v-else>{{ compactIDR(p.investment.returned) }} · {{ p.investment.paybackPercent }}%</template>
                     </div>
@@ -331,7 +331,7 @@ async function save() {
                     </div>
                   </template>
                   <template v-else-if="p.contract">
-                    <div class="text-xs font-mono tabular-nums">
+                    <div class="text-xs tabular-nums">
                       <template v-if="p.contract.paidPercent >= 100">Lunas</template>
                       <template v-else>{{ compactIDR(p.contract.paid) }} · {{ p.contract.paidPercent }}%</template>
                     </div>
@@ -361,7 +361,7 @@ async function save() {
           </table>
         </div>
         <div v-if="kpis.remaining" class="flex justify-end border-t border-ink-100 px-4 py-2 text-xs text-ink-600">
-          Sisa tagihan semua proyek: <span class="ml-1 font-mono tabular-nums font-semibold">{{ formatIDR(kpis.remaining) }}</span>
+          Sisa tagihan semua proyek: <span class="ml-1 tabular-nums font-semibold">{{ formatIDR(kpis.remaining) }}</span>
         </div>
         <AppPagination
           v-model:page="page"

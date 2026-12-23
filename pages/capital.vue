@@ -74,7 +74,7 @@ async function remove(t) {
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">Modal Usaha</h1>
+        <h1 class="page-title">Modal Usaha</h1>
         <p class="text-xs text-ink-500">Setoran kas dikurangi penarikan. Alat yang sudah dimiliki tampil terpisah sebagai aset, bukan kas.</p>
       </div>
       <button v-if="isAdmin" class="btn-primary" @click="openAdd">
@@ -86,32 +86,32 @@ async function remove(t) {
 
     <!-- Ringkasan posisi modal -->
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-2 sm:gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Total setoran</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-teal-600">{{ formatIDR(summary.totalDeposit) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Total setoran</div>
+        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-teal-600">{{ formatIDR(summary.totalDeposit) }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Total penarikan</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-red-600">{{ formatIDR(summary.totalWithdrawal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Total penarikan</div>
+        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-red-600">{{ formatIDR(summary.totalWithdrawal) }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Modal kas</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Modal kas</div>
         <div
-          class="mt-1 font-mono text-lg sm:text-xl font-semibold"
+          class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight"
           :class="(summary.netCapital ?? 0) >= 0 ? 'text-ink-900' : 'text-red-600'"
         >
           {{ formatIDR(summary.netCapital) }}
         </div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Aset peralatan</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold">{{ formatIDR(summary.equipmentAssets) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Aset peralatan</div>
+        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight">{{ formatIDR(summary.equipmentAssets) }}</div>
         <NuxtLink to="/machines" class="text-xs text-accent-600 hover:underline">Kelola</NuxtLink>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Estimasi kas</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Estimasi kas</div>
         <div
-          class="mt-1 font-mono text-lg sm:text-xl font-semibold"
+          class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight"
           :class="(summary.estimatedCash ?? 0) >= 0 ? 'text-green-600' : 'text-red-600'"
         >
           {{ formatIDR(summary.estimatedCash) }}
@@ -181,7 +181,7 @@ async function remove(t) {
     </div>
 
     <!-- Filter -->
-    <div class="panel p-3 space-y-2 overflow-hidden">
+    <div class="panel p-4 space-y-2 overflow-hidden">
       <div class="min-w-0">
         <label class="label">Jenis</label>
         <AppSelect v-model="filters.type" class="w-full" :options="[{ value: '', label: 'Semua' }, { value: 'deposit', label: 'Setoran' }, { value: 'withdrawal', label: 'Penarikan' }]" />
@@ -200,18 +200,18 @@ async function remove(t) {
 
     <!-- Kartu (mobile) -->
     <div class="md:hidden space-y-2">
-      <div v-for="t in paged" :key="t.id" class="panel p-3 space-y-1">
+      <div v-for="t in paged" :key="t.id" class="panel p-4 space-y-1">
         <div class="flex items-start justify-between gap-2">
           <span class="font-medium">{{ typeLabel[t.type] }}</span>
           <span
-            class="font-mono font-semibold shrink-0"
+            class="tabular-nums font-semibold shrink-0"
             :class="t.type === 'deposit' ? 'text-teal-600' : 'text-red-600'"
           >
             {{ t.type === 'deposit' ? '+' : '−' }}{{ formatIDR(t.amount) }}
           </span>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
-          <span class="font-mono text-xs text-ink-500">{{ formatDate(t.date) }}</span>
+          <span class="tabular-nums text-xs text-ink-500">{{ formatDate(t.date) }}</span>
         </div>
         <div v-if="t.notes" class="text-xs text-ink-400 break-words">{{ t.notes }}</div>
         <p v-if="t.expenseId" class="text-xs text-ink-400">Dari pengeluaran pribadi</p>
@@ -248,7 +248,7 @@ async function remove(t) {
           </thead>
           <tbody>
             <tr v-for="t in paged" :key="t.id">
-              <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(t.date) }}</td>
+              <td class="whitespace-nowrap tabular-nums text-xs">{{ formatDate(t.date) }}</td>
               <td>
                 <span class="badge inline-flex items-center gap-1" :class="typeBadge[t.type]">
                   <ArrowUpTrayIcon v-if="t.type === 'deposit'" class="w-3.5 h-3.5" />

@@ -74,8 +74,8 @@ function slicePath(start, sweep) {
         </path>
       </svg>
       <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-3">
-        <div class="text-[10px] uppercase tracking-wide text-ink-400">Total</div>
-        <div class="font-mono text-sm font-semibold leading-tight">{{ formatIDR(total) }}</div>
+        <div class="text-xs text-ink-500">Total</div>
+        <div class="tabular-nums text-sm font-semibold leading-tight">{{ formatIDR(total) }}</div>
       </div>
     </div>
     <ul v-if="slices.length" class="flex-1 w-full space-y-2 text-sm min-w-0">
@@ -84,7 +84,7 @@ function slicePath(start, sweep) {
           <span class="w-2.5 h-2.5 rounded-full shrink-0" :style="{ background: s.color }"></span>
           <span class="truncate">{{ s.label }}</span>
         </span>
-        <span class="font-mono text-xs shrink-0 text-ink-600">{{ s.pct }}%</span>
+        <span class="tabular-nums text-xs shrink-0 text-ink-600">{{ s.pct }}%</span>
       </li>
     </ul>
     <p v-else class="text-sm text-ink-500">Tidak ada data.</p>

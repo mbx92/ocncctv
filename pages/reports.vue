@@ -110,10 +110,10 @@ const expenseCategoryBars = computed(() =>
 
 <template>
   <div class="space-y-4">
-    <h1 class="text-xl font-bold">Laporan</h1>
+    <h1 class="page-title">Laporan</h1>
 
     <!-- Rentang tanggal -->
-    <div class="panel p-3 space-y-2 overflow-hidden">
+    <div class="panel p-4 space-y-2 overflow-hidden">
       <div class="date-range">
         <div class="date-field">
           <label class="label">Dari</label>
@@ -125,19 +125,19 @@ const expenseCategoryBars = computed(() =>
         </div>
       </div>
       <div class="flex gap-2 w-full">
-        <button class="btn-secondary flex-1" @click="setThisMonth"><CalendarDaysIcon class="w-3.5 h-3.5" />Bulan ini</button>
-        <button class="btn-secondary flex-1" @click="setLast30"><ArrowPathIcon class="w-3.5 h-3.5" />30 hari</button>
-        <button class="btn-secondary flex-1" @click="setThisYear"><CalendarDaysIcon class="w-4 h-4" />Tahun ini</button>
+        <button class="btn-secondary flex-1 whitespace-nowrap !px-2" @click="setThisMonth"><CalendarDaysIcon class="w-3.5 h-3.5" />Bulan ini</button>
+        <button class="btn-secondary flex-1 whitespace-nowrap !px-2" @click="setLast30"><ArrowPathIcon class="w-3.5 h-3.5" />30 hari</button>
+        <button class="btn-secondary flex-1 whitespace-nowrap !px-2" @click="setThisYear"><CalendarDaysIcon class="w-4 h-4" />Tahun ini</button>
       </div>
     </div>
 
     <!-- Tab -->
-    <div class="flex gap-1 overflow-x-auto no-scrollbar border-b border-ink-200">
+    <div class="tab-bar">
       <button
         v-for="t in tabs"
         :key="t.key"
-        class="px-3 py-2 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors"
-        :class="tab === t.key ? 'border-accent-500 text-accent-600' : 'border-transparent text-ink-500 hover:text-ink-800'"
+        class="tab"
+        :class="tab === t.key ? 'tab--active' : ''"
         @click="tab = t.key"
       >
         {{ t.label }}
@@ -147,25 +147,25 @@ const expenseCategoryBars = computed(() =>
     <!-- Laba rugi -->
     <div v-if="tab === 'summary'" class="space-y-3">
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        <div class="panel p-3">
-          <div class="text-xs text-ink-500 uppercase font-semibold">Revenue bersih</div>
-          <div class="font-mono text-lg sm:text-xl font-semibold text-teal-600">{{ formatIDR(summary?.netRevenue) }}</div>
+        <div class="panel p-4">
+          <div class="text-xs text-ink-500 font-medium">Revenue bersih</div>
+          <div class="tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-teal-600">{{ formatIDR(summary?.netRevenue) }}</div>
           <div class="text-xs text-ink-400">{{ formatNumber(summary?.unitsSold) }} unit · {{ summary?.orderCount }} transaksi<span v-if="summary?.servicePaymentCount"> · {{ summary.servicePaymentCount }} pembayaran sistem/langganan</span></div>
         </div>
-        <div class="panel p-3">
-          <div class="text-xs text-ink-500 uppercase font-semibold">Laba kotor</div>
-          <div class="font-mono text-lg sm:text-xl font-semibold">{{ formatIDR(summary?.grossProfit) }}</div>
+        <div class="panel p-4">
+          <div class="text-xs text-ink-500 font-medium">Laba kotor</div>
+          <div class="tabular-nums text-lg sm:text-xl font-semibold tracking-tight">{{ formatIDR(summary?.grossProfit) }}</div>
           <div class="text-xs text-ink-400">{{ summary?.grossProfitPercent }}% dari revenue bersih</div>
         </div>
-        <div class="panel p-3">
-          <div class="text-xs text-ink-500 uppercase font-semibold">Biaya operasional</div>
-          <div class="font-mono text-lg sm:text-xl font-semibold text-red-600">{{ formatIDR(summary?.operatingExpenses) }}</div>
+        <div class="panel p-4">
+          <div class="text-xs text-ink-500 font-medium">Biaya operasional</div>
+          <div class="tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-red-600">{{ formatIDR(summary?.operatingExpenses) }}</div>
           <div class="text-xs text-ink-400">di luar pembelian material</div>
         </div>
-        <div class="panel p-3">
-          <div class="text-xs text-ink-500 uppercase font-semibold">Laba bersih</div>
+        <div class="panel p-4">
+          <div class="text-xs text-ink-500 font-medium">Laba bersih</div>
           <div
-            class="font-mono text-lg sm:text-xl font-semibold"
+            class="tabular-nums text-lg sm:text-xl font-semibold tracking-tight"
             :class="(summary?.netProfit ?? 0) >= 0 ? 'text-green-600' : 'text-red-600'"
           >
             {{ formatIDR(summary?.netProfit) }}
@@ -181,19 +181,19 @@ const expenseCategoryBars = computed(() =>
             <InfoHint label="Keterangan laba rugi">
               <p>
                 Pembelian perlengkapan periode ini
-                <span class="font-mono">{{ formatIDR(summary?.materialPurchases) }}</span>
+                <span class="tabular-nums">{{ formatIDR(summary?.materialPurchases) }}</span>
                 tercatat di kas keluar. Biaya material proyek sudah dihitung di HPP penjualan (baris di atas).
               </p>
               <p>
                 Pembelian peralatan
-                <span class="font-mono">{{ formatIDR(summary?.machinePurchases) }}</span>
+                <span class="tabular-nums">{{ formatIDR(summary?.machinePurchases) }}</span>
                 tidak dikurangkan dari laba (belanja aset). Tetap memotong estimasi kas.
               </p>
               <p>Pengeluaran pribadi dari upah Pande juga tidak masuk biaya operasional, tapi tetap memotong kas.</p>
               <p>Termin Proyek Sistem, invoice Langganan, dan hasil investasi sistem (setoran partner) diakui sebagai revenue pada tanggal diterima, tanpa biaya material. Biaya proyek sistem — termasuk modal sistem investasi — dicatat lewat Pengeluaran.</p>
               <p>
                 Total kas keluar periode ini (perlengkapan + operasional + aset):
-                <span class="font-mono font-semibold text-ink-700">{{ formatIDR(summary?.totalCashOut) }}</span>
+                <span class="tabular-nums font-semibold text-ink-700">{{ formatIDR(summary?.totalCashOut) }}</span>
               </p>
             </InfoHint>
           </span>
@@ -298,7 +298,7 @@ const expenseCategoryBars = computed(() =>
         <div class="panel">
           <div class="panel-header">
             <span class="panel-title">Pengeluaran per kategori</span>
-            <span class="font-mono text-sm text-red-600">{{ formatIDR(byExpense?.total) }}</span>
+            <span class="tabular-nums text-sm text-red-600">{{ formatIDR(byExpense?.total) }}</span>
           </div>
           <div class="p-4">
             <ReportDonutChart :segments="expenseDonutSegments" />
@@ -384,7 +384,7 @@ const expenseCategoryBars = computed(() =>
       <div class="panel min-w-0 overflow-hidden">
         <div class="panel-header">
           <span class="panel-title">Grafik pengeluaran</span>
-          <span class="font-mono font-semibold text-red-600">{{ formatIDR(byExpense?.total) }}</span>
+          <span class="tabular-nums font-semibold text-red-600">{{ formatIDR(byExpense?.total) }}</span>
         </div>
         <div class="p-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
           <p v-if="expenseError" class="col-span-full text-center text-red-600 py-4 text-sm">
@@ -414,7 +414,7 @@ const expenseCategoryBars = computed(() =>
             </thead>
             <tbody>
               <tr v-for="e in expensePager.paged.value" :key="e.id">
-                <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(e.date) }}</td>
+                <td class="whitespace-nowrap tabular-nums text-xs">{{ formatDate(e.date) }}</td>
                 <td>
                   <span v-bind="categoryBadgeProps(e.category, e.categoryColor)">{{ e.categoryName || expenseCatName(e.category) }}</span>
                 </td>

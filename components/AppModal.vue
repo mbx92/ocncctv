@@ -1,4 +1,6 @@
 <script setup>
+import { XMarkIcon } from '@heroicons/vue/24/outline'
+
 const props = defineProps({
   title: { type: String, default: '' },
   size: { type: String, default: 'md' }, // md | lg | xl
@@ -100,18 +102,18 @@ function onFocusIn(e) {
       <div class="absolute inset-0 bg-ink-950/50 touch-none" @click="$emit('close')"></div>
       <div
         ref="panelRef"
-        class="relative panel w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-none sm:rounded-panel sm:m-4 touch-pan-y"
+        class="relative panel w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-none sm:rounded-card sm:m-4 touch-pan-y"
         :class="[widthClass, isMobile && metrics.keyboardOpen ? 'pb-3' : 'pb-safe']"
         :style="panelBoxStyle"
         @focusin="onFocusIn"
       >
-        <div class="panel-header sticky top-0 bg-white z-10">
-          <span class="panel-title">{{ title }}</span>
-          <button class="text-ink-400 hover:text-ink-700 text-xl leading-none px-1" @click="$emit('close')">
-            &times;
+        <div class="panel-header sticky top-0 bg-white z-10 sm:px-5 sm:pt-5">
+          <span class="text-lg font-semibold tracking-[-0.01em]">{{ title }}</span>
+          <button type="button" class="grid place-items-center w-9 h-9 -my-1 -mr-1.5 shrink-0 rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900" aria-label="Tutup" @click="$emit('close')">
+            <XMarkIcon class="w-5 h-5" />
           </button>
         </div>
-        <div class="p-4 modal-body">
+        <div class="p-4 sm:px-5 sm:pb-5 modal-body">
           <slot />
         </div>
       </div>

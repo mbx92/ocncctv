@@ -87,7 +87,7 @@ async function remove(cr) {
       <div v-for="cr in exec.changeRequests" :key="cr.id" class="p-3 flex flex-col md:flex-row md:items-center gap-2">
         <div class="flex-1 min-w-0">
           <div class="flex items-center gap-2 flex-wrap">
-            <span class="font-mono text-xs text-ink-500">{{ code(cr.seq) }}</span>
+            <span class="tabular-nums text-xs text-ink-500">{{ code(cr.seq) }}</span>
             <span class="font-medium">{{ cr.title }}</span>
             <span class="badge" :class="CHANGE_REQUEST_STATUSES[cr.status]?.badge">{{ CHANGE_REQUEST_STATUSES[cr.status]?.label }}</span>
           </div>

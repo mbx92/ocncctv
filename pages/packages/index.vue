@@ -93,7 +93,7 @@ async function remove(row) {
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">Paket</h1>
+        <h1 class="page-title">Paket</h1>
         <p class="text-sm text-ink-500">
           Bundel siap-share ke pelanggan. Sync harga dari katalog atau produk stok. Stok tidak terpotong.
         </p>
@@ -104,7 +104,7 @@ async function remove(row) {
     </div>
 
     <div class="md:hidden space-y-2">
-      <div v-for="row in paged" :key="row.id" class="panel p-3 space-y-2">
+      <div v-for="row in paged" :key="row.id" class="panel p-4 space-y-2">
         <NuxtLink :to="`/packages/${row.id}`" class="block">
           <div class="font-medium">{{ row.name }}</div>
           <div class="text-xs text-ink-500 mt-0.5">

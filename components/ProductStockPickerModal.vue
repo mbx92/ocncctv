@@ -154,7 +154,7 @@ function stockLabel(p) {
                   <span v-if="item.supplier"> · {{ item.supplier }}</span>
                 </div>
               </div>
-              <div class="shrink-0 font-mono text-sm font-semibold">{{ formatIDR(item.pricePerUnit) }}</div>
+              <div class="shrink-0 tabular-nums text-sm font-semibold">{{ formatIDR(item.pricePerUnit) }}</div>
             </label>
           </div>
           <div class="hidden md:block overflow-x-auto">

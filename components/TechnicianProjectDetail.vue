@@ -14,7 +14,7 @@ const pay = computed(() => technicianPayStatus(project.value))
   <div class="space-y-4 max-w-2xl">
     <div>
       <NuxtLink to="/projects" class="text-xs text-accent-700 hover:underline">← Proyek saya</NuxtLink>
-      <h1 class="text-xl font-bold mt-1">{{ project?.name || 'Proyek' }}</h1>
+      <h1 class="page-title mt-1">{{ project?.name || 'Proyek' }}</h1>
       <p v-if="project?.customerName" class="text-sm text-ink-500">{{ project.customerName }}</p>
     </div>
 
@@ -34,15 +34,15 @@ const pay = computed(() => technicianPayStatus(project.value))
         <div class="grid grid-cols-3 gap-3">
           <div>
             <div class="text-xs text-ink-500">Upah</div>
-            <div class="font-mono font-semibold">{{ formatIDR(project.wageAmount) }}</div>
+            <div class="tabular-nums font-semibold">{{ formatIDR(project.wageAmount) }}</div>
           </div>
           <div>
             <div class="text-xs text-ink-500">Dibayar</div>
-            <div class="font-mono font-semibold text-green-700">{{ formatIDR(project.paidAmount) }}</div>
+            <div class="tabular-nums font-semibold text-green-700">{{ formatIDR(project.paidAmount) }}</div>
           </div>
           <div>
             <div class="text-xs text-ink-500">Sisa</div>
-            <div class="font-mono font-semibold text-amber-800">{{ formatIDR(project.unpaidAmount) }}</div>
+            <div class="tabular-nums font-semibold text-amber-800">{{ formatIDR(project.unpaidAmount) }}</div>
           </div>
         </div>
       </div>
@@ -50,15 +50,15 @@ const pay = computed(() => technicianPayStatus(project.value))
       <div class="panel p-4 space-y-2 text-sm">
         <div class="flex justify-between gap-3">
           <span class="text-ink-500">Rencana</span>
-          <span class="font-mono">{{ project.plannedStartDate ? formatDate(project.plannedStartDate) : '—' }}</span>
+          <span class="tabular-nums">{{ project.plannedStartDate ? formatDate(project.plannedStartDate) : '—' }}</span>
         </div>
         <div class="flex justify-between gap-3">
           <span class="text-ink-500">Mulai</span>
-          <span class="font-mono">{{ project.startedAt ? formatDate(project.startedAt) : '—' }}</span>
+          <span class="tabular-nums">{{ project.startedAt ? formatDate(project.startedAt) : '—' }}</span>
         </div>
         <div class="flex justify-between gap-3">
           <span class="text-ink-500">Selesai</span>
-          <span class="font-mono">{{ project.completedAt ? formatDate(project.completedAt) : '—' }}</span>
+          <span class="tabular-nums">{{ project.completedAt ? formatDate(project.completedAt) : '—' }}</span>
         </div>
         <p v-if="project.description" class="text-ink-600 pt-2 border-t border-ink-100">{{ project.description }}</p>
       </div>

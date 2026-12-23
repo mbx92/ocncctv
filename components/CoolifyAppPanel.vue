@@ -22,8 +22,8 @@ const locked = computed(() => props.app.self || props.app.suspendedMode === 'sto
 const invoice = computed(() => {
   const s = props.app.subscription
   if (!s) return null
-  if (!s.invoice) return { label: 'Tidak ada tunggakan', badge: 'bg-emerald-50 text-emerald-700' }
-  return s.invoice.lateDays > 0 ? { label: `Telat ${s.invoice.lateDays} hari`, badge: 'bg-red-50 text-red-700' } : { label: `Jatuh tempo ${formatDate(s.invoice.dueDate)}`, badge: 'bg-amber-50 text-amber-700' }
+  if (!s.invoice) return { label: 'Tidak ada tunggakan', badge: 'bg-emerald-100 text-emerald-700' }
+  return s.invoice.lateDays > 0 ? { label: `Telat ${s.invoice.lateDays} hari`, badge: 'bg-red-100 text-red-700' } : { label: `Jatuh tempo ${formatDate(s.invoice.dueDate)}`, badge: 'bg-amber-100 text-amber-700' }
 })
 const limits = computed(() => {
   const l = props.app.limits
@@ -85,13 +85,13 @@ async function setOwn(own) {
       <h3 class="cp-head">Info</h3>
       <dl class="cp-list">
         <div><dt>Server</dt><dd>{{ serverName || 'Tidak diketahui' }}</dd></div>
-        <div><dt>Status di Coolify</dt><dd class="font-mono text-xs">{{ app.status || 'tidak terbaca' }}</dd></div>
+        <div><dt>Status di Coolify</dt><dd class="tabular-nums text-xs">{{ app.status || 'tidak terbaca' }}</dd></div>
         <div v-if="limits"><dt>Batas pemakaian</dt><dd>{{ limits }}</dd></div>
         <div>
           <dt>Langganan</dt>
           <dd>
             <NuxtLink v-if="app.subscription" :to="`/subscriptions/${app.subscription.id}`" class="text-accent-700 hover:underline">{{ app.subscription.customerName }} · {{ app.subscription.name }} →</NuxtLink>
-            <span v-else-if="app.own" class="badge bg-ink-100 text-ink-600">Milik sendiri</span>
+            <span v-else-if="app.own" class="badge bg-ink-200 text-ink-600">Milik sendiri</span>
             <button v-else-if="connected" type="button" class="font-semibold text-accent-700 hover:underline" @click="$emit('link')">+ Hubungkan langganan</button>
           </dd>
         </div>
@@ -128,7 +128,7 @@ async function setOwn(own) {
         <li v-for="d in more.deployments" :key="d.uuid" class="py-2 flex items-start gap-3 text-sm">
           <span class="w-24 shrink-0 text-xs text-ink-500 tabular-nums pt-0.5">{{ formatWhen(d.createdAt) }}</span>
           <span class="flex-1 min-w-0 break-words">{{ d.restartOnly ? 'Restart' : d.message || (d.commit ? `Commit ${d.commit}` : 'Deploy') }}</span>
-          <span class="badge shrink-0" :class="DEPLOY_STATES[d.status]?.badge || 'bg-ink-100 text-ink-600'">{{ DEPLOY_STATES[d.status]?.label || d.status }}</span>
+          <span class="badge shrink-0" :class="DEPLOY_STATES[d.status]?.badge || 'bg-ink-200 text-ink-600'">{{ DEPLOY_STATES[d.status]?.label || d.status }}</span>
         </li>
       </ul>
     </section>
@@ -152,7 +152,7 @@ async function setOwn(own) {
 </template>
 
 <style scoped>
-.cp-head { @apply text-xs font-semibold uppercase tracking-wide text-ink-600 mb-2; }
+.cp-head { @apply text-sm font-semibold text-ink-900 mb-2; }
 .cp-list { @apply space-y-2 text-sm; }
 .cp-list > div { @apply flex items-start justify-between gap-4; }
 .cp-list dt { @apply text-ink-500 shrink-0; }

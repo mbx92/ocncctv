@@ -1,6 +1,7 @@
 <script setup>
 useHead({
-  meta: [{ name: 'theme-color', content: '#1f2429' }]
+  // Nilai bawaan. Layout dan halaman masuk menggantinya di HP (unhead menyatukan tag bernama sama).
+  meta: [{ name: 'theme-color', content: '#edf0f2' }]
 })
 
 // Pastikan <link rel="manifest"> selalu ada di SSR HTML.

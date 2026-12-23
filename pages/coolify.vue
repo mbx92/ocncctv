@@ -113,8 +113,8 @@ function onLinked() {
     <div class="flex items-start justify-between gap-3 flex-wrap">
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-xl font-bold">Server Coolify</h1>
-          <span v-if="data?.configured" class="badge" :class="connected ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'">{{ connected ? 'Terhubung' : 'Terputus' }}</span>
+          <h1 class="page-title">Server Coolify</h1>
+          <span v-if="data?.configured" class="badge" :class="connected ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'">{{ connected ? 'Terhubung' : 'Terputus' }}</span>
         </div>
         <p class="text-sm text-ink-500">
           <template v-if="data?.configured">{{ place(data.baseUrl.replace(/^https?:\/\//, ''), data.version && `versi ${data.version}`, `dibaca ${formatWhen(data.checkedAt).toLowerCase()}`) }}</template>
@@ -144,9 +144,9 @@ function onLinked() {
       <div v-else-if="data.warnings?.length" class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">Sebagian data tidak terbaca. {{ data.warnings.join('. ') }}</div>
 
       <div v-if="connected" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <button v-for="c in cards" :key="c.id" type="button" class="panel p-3 sm:p-4 text-left hover:border-ink-300" @click="setFilter(c.id)">
+        <button v-for="c in cards" :key="c.id" type="button" class="panel p-4 text-left hover:border-ink-300" @click="setFilter(c.id)">
           <span class="block text-sm text-ink-600">{{ c.label }}</span>
-          <span class="block text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1" :class="counts[c.id] ? c.tone : ''">{{ counts[c.id] }}</span>
+          <span class="block text-xl sm:text-2xl font-bold tabular-nums mt-1" :class="counts[c.id] ? c.tone : ''">{{ counts[c.id] }}</span>
           <span class="block text-xs text-ink-500 mt-1">{{ c.note }}</span>
         </button>
       </div>
@@ -172,7 +172,7 @@ function onLinked() {
                 </button>
                 <p class="text-xs text-ink-500 [overflow-wrap:anywhere]">{{ place(a.domain, serverName(a.serverUuid)) || 'Tanpa domain' }}</p>
                 <NuxtLink v-if="a.subscription" :to="`/subscriptions/${a.subscription.id}`" class="block text-xs text-ink-700">{{ a.subscription.customerName }}<span v-if="a.subscription.invoice?.lateDays" class="text-red-700"> · telat {{ a.subscription.invoice.lateDays }} hari</span></NuxtLink>
-                <span v-else-if="a.own" class="badge bg-ink-100 text-ink-600">Milik sendiri</span>
+                <span v-else-if="a.own" class="badge bg-ink-200 text-ink-600">Milik sendiri</span>
                 <button v-else type="button" class="text-xs font-semibold text-accent-700 py-1" @click="linking = a">+ Hubungkan langganan</button>
               </li>
             </ul>
@@ -185,7 +185,7 @@ function onLinked() {
                     <td><span class="badge whitespace-nowrap" :class="APP_STATES[a.state.key].badge">{{ a.state.label }}</span><div v-if="a.suspendedMode && a.suspendedMode !== 'stop'" class="text-xs text-ink-500 mt-0.5">aplikasi tetap jalan</div></td>
                     <td>
                       <template v-if="a.subscription"><NuxtLink :to="`/subscriptions/${a.subscription.id}`" class="hover:underline">{{ a.subscription.customerName }}</NuxtLink><div class="text-xs" :class="a.subscription.invoice?.lateDays ? 'text-red-700' : 'text-ink-500'">{{ a.subscription.invoice?.lateDays ? `telat ${a.subscription.invoice.lateDays} hari` : a.subscription.name }}</div></template>
-                      <span v-else-if="a.own" class="badge bg-ink-100 text-ink-600">Milik sendiri</span>
+                      <span v-else-if="a.own" class="badge bg-ink-200 text-ink-600">Milik sendiri</span>
                       <button v-else type="button" class="text-xs font-semibold text-accent-700 hover:underline whitespace-nowrap" @click="linking = a">+ Hubungkan langganan</button>
                     </td>
                     <td class="text-right"><button type="button" class="text-xs font-semibold text-accent-700 hover:underline whitespace-nowrap" :aria-label="`Detail ${a.name}`" @click="open('app', a.uuid)">Detail →</button></td>
@@ -206,7 +206,7 @@ function onLinked() {
                 <div class="min-w-0"><div class="font-medium [overflow-wrap:anywhere]">{{ d.name }}</div><div class="text-xs text-ink-500">{{ place(d.customerName, d.engine, serverName(d.serverUuid)) }}</div></div>
                 <div><span class="badge whitespace-nowrap" :class="BACKUP_STATES[d.backup.state].badge">{{ BACKUP_STATES[d.backup.state].label }}</span></div>
                 <div class="text-xs md:text-sm text-ink-700">{{ d.backup.lastSuccessAt ? formatWhen(d.backup.lastSuccessAt) : d.backup.state === 'unsupported' ? '—' : 'Belum pernah berhasil' }}</div>
-                <div class="text-xs md:text-sm font-mono tabular-nums text-right text-ink-700">{{ formatBytes(d.backup.size) }}</div>
+                <div class="text-xs md:text-sm tabular-nums text-right text-ink-700">{{ formatBytes(d.backup.size) }}</div>
               </li>
             </ul>
             <p class="px-4 py-3 border-t border-ink-200 text-xs text-ink-500">Waktu dan ukuran dari backup berhasil terakhir. Database di dalam Docker Compose tidak terbaca di sini.</p>
@@ -215,7 +215,7 @@ function onLinked() {
 
         <aside class="max-lg:contents lg:space-y-4 min-w-0">
           <section v-if="connected" class="panel max-lg:order-first">
-            <div class="panel-header"><h2 class="panel-title">Perlu perhatian</h2><span v-if="attention.length" class="badge bg-amber-50 text-amber-700">{{ attention.length }}</span></div>
+            <div class="panel-header"><h2 class="panel-title">Perlu perhatian</h2><span v-if="attention.length" class="badge bg-amber-100 text-amber-700">{{ attention.length }}</span></div>
             <p v-if="!attention.length" class="p-4 text-sm text-ink-500">Tidak ada masalah.</p>
             <ul v-else class="divide-y divide-ink-200 px-4">
               <li v-for="i in attention" :key="i.key" class="py-3 flex gap-2.5 text-sm">
@@ -244,7 +244,7 @@ function onLinked() {
           </section>
 
           <section class="panel">
-            <div class="panel-header"><h2 class="panel-title">Blokir otomatis</h2><span class="badge" :class="data.block.dryRun ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'">{{ data.block.dryRun ? 'Mode uji' : 'Menyala' }}</span></div>
+            <div class="panel-header"><h2 class="panel-title">Blokir otomatis</h2><span class="badge" :class="data.block.dryRun ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'">{{ data.block.dryRun ? 'Mode uji' : 'Menyala' }}</span></div>
             <div class="p-4 text-sm text-ink-700 space-y-2">
               <p>{{ data.block.suspended }} layanan ditangguhkan, {{ data.block.warning }} dalam masa peringatan. Peringatan H+{{ data.block.warnDays }}, tangguhkan H+{{ data.block.suspendDays }}.</p>
               <p v-if="data.block.dryRun" class="text-xs text-ink-500">Mode uji hanya mencatat. Tidak ada aplikasi yang benar-benar diblokir otomatis.</p>

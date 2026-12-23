@@ -67,7 +67,7 @@ async function shareWhatsApp() {
         <ArrowLeftIcon class="w-4 h-4" />Kembali
       </NuxtLink>
       <span v-else class="mr-auto"></span>
-      <span v-if="receipt" class="hidden sm:inline font-mono text-sm text-ink-300">{{ receipt.number }}</span>
+      <span v-if="receipt" class="hidden sm:inline tabular-nums text-sm text-ink-300">{{ receipt.number }}</span>
       <button class="btn-secondary !text-ink-800" type="button" :disabled="!receipt" @click="printReceipt">
         <PrinterIcon class="w-4 h-4" />Cetak
       </button>

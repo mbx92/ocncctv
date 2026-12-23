@@ -62,13 +62,15 @@ async function remove(row) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
+
+useOpenFromQuery(() => openAdd())
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">RAB</h1>
+        <h1 class="page-title">RAB</h1>
         <p class="text-xs text-ink-500">
           Penawaran ke pelanggan dari katalog, produk stok, atau jasa. Belum Deal = belum proyek. Kas dan stok tidak bergerak.
         </p>
@@ -78,7 +80,7 @@ async function remove(row) {
       </button>
     </div>
 
-    <div class="panel p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+    <div class="panel p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
       <div>
         <label class="label">Status</label>
         <AppSelect v-model="filters.status" :options="[{ value: '', label: 'Semua' }, ...RAB_STATUSES.map((s) => ({ value: s, label: rabStatusLabel[s] }))]" />
@@ -98,7 +100,7 @@ async function remove(row) {
     </div>
 
     <div class="md:hidden space-y-2">
-      <NuxtLink v-for="row in paged" :key="row.id" :to="`/rab/${row.id}`" class="panel p-3 block space-y-1">
+      <NuxtLink v-for="row in paged" :key="row.id" :to="`/rab/${row.id}`" class="panel p-4 block space-y-1">
         <div class="flex items-start justify-between gap-2">
           <span class="font-medium break-words">{{ row.title }}</span>
           <span class="badge shrink-0" :class="rabStatusBadge[row.status]">{{ rabStatusLabel[row.status] }}</span>
@@ -107,7 +109,7 @@ async function remove(row) {
         <div v-if="row.jobType" class="text-xs">
           <span class="badge" :class="jobTypeClass(row.jobType)">{{ jobTypeLabel[row.jobType] }}</span>
         </div>
-        <div class="text-xs font-mono text-ink-400">{{ formatIDR(row.totalSale) }}</div>
+        <div class="text-xs tabular-nums text-ink-400">{{ formatIDR(row.totalSale) }}</div>
       </NuxtLink>
       <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">Belum ada RAB.</p>
       <div v-else class="panel">
@@ -137,7 +139,7 @@ async function remove(row) {
           </thead>
           <tbody>
             <tr v-for="row in paged" :key="row.id">
-              <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(row.date) }}</td>
+              <td class="whitespace-nowrap tabular-nums text-xs">{{ formatDate(row.date) }}</td>
               <td>{{ row.customerName }}</td>
               <td>
                 <NuxtLink :to="`/rab/${row.id}`" class="font-medium hover:underline">{{ row.title }}</NuxtLink>

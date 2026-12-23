@@ -122,24 +122,24 @@ defineExpose({ openAdd })
 <template>
   <div class="space-y-4">
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="panel p-3">
+      <div class="panel p-4">
         <div class="text-xs text-ink-500">Modal kas</div>
-        <div class="font-bold font-mono tabular-nums">{{ formatIDR(s.cashInvested) }}</div>
+        <div class="font-bold tabular-nums">{{ formatIDR(s.cashInvested) }}</div>
         <button type="button" class="text-[11px] text-accent-700 hover:underline" @click="emit('go', 'biaya')">dari tab Biaya</button>
       </div>
-      <div class="panel p-3">
+      <div class="panel p-4">
         <div class="text-xs text-ink-500">Nilai kerja tim</div>
-        <div class="font-bold font-mono tabular-nums text-ink-600">{{ formatIDR(s.laborValue) }}</div>
+        <div class="font-bold tabular-nums text-ink-600">{{ formatIDR(s.laborValue) }}</div>
         <div class="text-[11px] text-ink-500">non-kas · total {{ formatIDR(s.totalInvested) }}</div>
       </div>
-      <div class="panel p-3">
+      <div class="panel p-4">
         <div class="text-xs text-ink-500">Hasil diterima</div>
-        <div class="font-bold font-mono tabular-nums text-teal-700">{{ formatIDR(s.returned) }}</div>
+        <div class="font-bold tabular-nums text-teal-700">{{ formatIDR(s.returned) }}</div>
         <div class="text-[11px] text-ink-500">{{ s.count }} setoran</div>
       </div>
-      <div class="panel p-3">
+      <div class="panel p-4">
         <div class="text-xs text-ink-500">Balik modal kas</div>
-        <div class="font-bold font-mono tabular-nums" :class="s.paidBack ? 'text-emerald-700' : ''">{{ s.paybackPercent }}%</div>
+        <div class="font-bold tabular-nums" :class="s.paidBack ? 'text-emerald-700' : ''">{{ s.paybackPercent }}%</div>
         <div class="text-[11px]" :class="s.net >= 0 ? 'text-emerald-700' : 'text-ink-500'">
           <template v-if="s.paidBack">untung bersih {{ formatIDR(s.net) }}</template>
           <template v-else-if="s.monthsToPayback">± {{ s.monthsToPayback }} bln lagi (rata-rata {{ formatIDR(s.avgMonthly) }}/bln)</template>
@@ -148,7 +148,7 @@ defineExpose({ openAdd })
       </div>
     </div>
 
-    <div class="panel p-3">
+    <div class="panel p-4">
       <div class="h-2 rounded-full bg-ink-100 overflow-hidden">
         <div class="h-full" :class="s.paidBack ? 'bg-emerald-600' : 'bg-teal-600'" :style="{ width: `${Math.min(s.paybackPercent || 0, 100)}%` }" />
       </div>
@@ -172,7 +172,7 @@ defineExpose({ openAdd })
       <div v-if="scheme" class="grid grid-cols-2 lg:grid-cols-4 gap-px bg-ink-100 border-b border-ink-100">
         <div class="bg-white p-3">
           <div class="text-[11px] text-ink-500">Setoran minimum</div>
-          <div class="text-sm font-semibold font-mono tabular-nums">{{ scheme.minMonthly ? formatIDR(scheme.minMonthly) : '—' }}<span v-if="scheme.minMonthly" class="text-xs font-normal text-ink-500">/bln</span></div>
+          <div class="text-sm font-semibold tabular-nums">{{ scheme.minMonthly ? formatIDR(scheme.minMonthly) : '—' }}<span v-if="scheme.minMonthly" class="text-xs font-normal text-ink-500">/bln</span></div>
         </div>
         <div class="bg-white p-3">
           <div class="text-[11px] text-ink-500">Bagi hasil</div>
@@ -184,7 +184,7 @@ defineExpose({ openAdd })
         </div>
         <div class="bg-white p-3">
           <div class="text-[11px] text-ink-500">Harga beli putus saat ini</div>
-          <div class="text-sm font-semibold font-mono tabular-nums">{{ scheme.buyoutMultiplier ? formatIDR(buyout) : '—' }}</div>
+          <div class="text-sm font-semibold tabular-nums">{{ scheme.buyoutMultiplier ? formatIDR(buyout) : '—' }}</div>
         </div>
       </div>
       <div class="p-4 text-sm">
@@ -217,7 +217,7 @@ defineExpose({ openAdd })
           <tbody>
             <tr v-for="r in returns" :key="r.id">
               <td class="whitespace-nowrap">{{ formatDate(r.date) }}</td>
-              <td><span class="badge bg-teal-50 text-teal-700">{{ returnKindLabel(r.kind) }}</span></td>
+              <td><span class="badge bg-teal-100 text-teal-700">{{ returnKindLabel(r.kind) }}</span></td>
               <td class="text-sm">
                 <span v-if="r.period">{{ r.period }}</span>
                 <div v-if="r.notes" class="text-xs text-ink-500">{{ r.notes }}</div>
@@ -327,11 +327,11 @@ defineExpose({ openAdd })
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div class="rounded-panel bg-ink-50 p-3">
             <div class="text-ink-500">Bagi hasil mulai melampaui minimum saat omzet</div>
-            <div class="font-semibold font-mono tabular-nums text-sm">{{ previewPayment ? `> ${formatIDR(previewPayment)}/bln` : '—' }}</div>
+            <div class="font-semibold tabular-nums text-sm">{{ previewPayment ? `> ${formatIDR(previewPayment)}/bln` : '—' }}</div>
           </div>
           <div class="rounded-panel bg-ink-50 p-3">
             <div class="text-ink-500">Harga beli putus bila hari ini</div>
-            <div class="font-semibold font-mono tabular-nums text-sm">{{ schemeForm.buyoutMultiplier ? formatIDR(previewBuyout) : '—' }}</div>
+            <div class="font-semibold tabular-nums text-sm">{{ schemeForm.buyoutMultiplier ? formatIDR(previewBuyout) : '—' }}</div>
             <div class="text-ink-500">total modal {{ formatIDR(s.totalInvested) }}<template v-if="schemeForm.buyoutDeductReturns"> − hasil {{ formatIDR(s.returned) }}</template></div>
           </div>
         </div>

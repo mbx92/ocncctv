@@ -100,7 +100,7 @@ async function remove(t) {
     </NuxtLink>
     <div class="flex items-center justify-between gap-2 flex-wrap">
       <div>
-        <h1 class="text-xl font-bold">Template modul</h1>
+        <h1 class="page-title">Template modul</h1>
         <p class="text-sm text-ink-500">Modul siap pakai untuk penawaran. Harga = hari × tarif peran (Pengaturan → Harga).</p>
       </div>
       <div class="flex gap-2 items-center">
@@ -123,7 +123,7 @@ async function remove(t) {
             <div class="font-medium">{{ t.name }}</div>
             <div v-if="t.description" class="text-xs text-ink-500">{{ t.description }}</div>
             <div class="flex flex-wrap gap-1 mt-1">
-              <span v-for="r in t.roles" :key="r.id" class="badge bg-ink-100 text-ink-700" :class="r.roleActive ? '' : 'line-through opacity-60'">
+              <span v-for="r in t.roles" :key="r.id" class="badge bg-ink-200 text-ink-700" :class="r.roleActive ? '' : 'line-through opacity-60'">
                 {{ r.roleName }} · {{ formatNumber(r.days, r.days % 1 ? 1 : 0) }} hr
               </span>
             </div>

@@ -238,9 +238,9 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
     <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-xl sm:text-2xl font-bold">{{ project.name }}</h1>
+          <h1 class="page-title">{{ project.name }}</h1>
           <span class="badge" :class="systemStageBadge(project.stage)">{{ stageLabel(project.stage) }}</span>
-          <span v-if="investment" class="badge bg-violet-50 text-violet-700">Investasi</span>
+          <span v-if="investment" class="badge bg-violet-100 text-violet-700">Investasi</span>
         </div>
         <p class="text-sm text-ink-500 mt-0.5">
           <template v-for="(m, i) in metaLine" :key="i"><span v-if="i" class="mx-1.5 text-ink-300">·</span>{{ m }}</template>
@@ -276,7 +276,7 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
     </div>
 
     <!-- Tahap bernomor dengan panah (HP: ringkas) -->
-    <div class="panel p-3 sm:hidden">
+    <div class="panel p-4 sm:hidden">
       <div class="flex gap-1">
         <span
           v-for="(s, i) in stages"
@@ -322,13 +322,13 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
       </ol>
     </div>
 
-    <div class="flex gap-1 overflow-x-auto border-b border-ink-200">
+    <div class="tab-bar">
       <button
         v-for="t in tabs"
         :key="t.id"
         type="button"
-        class="px-3 py-2 text-sm whitespace-nowrap border-b-2 -mb-px"
-        :class="tab === t.id ? 'border-accent-600 text-accent-700 font-semibold' : 'border-transparent text-ink-500 hover:text-ink-800'"
+        class="tab"
+        :class="tab === t.id ? 'tab--active' : ''"
         @click="tab = t.id"
       >
         {{ t.label }}<span v-if="t.count" class="ml-1 text-xs text-ink-400">({{ t.count }})</span>
@@ -378,7 +378,7 @@ const approvedQuoteRow = computed(() => (project.value?.quotes || []).find((q) =
               <tbody>
                 <tr v-for="q in project.quotes" :key="q.id" :class="q.status === 'replaced' ? 'opacity-60' : ''">
                   <td>
-                    <NuxtLink :to="`/system-projects/quotes/${q.id}`" class="font-mono text-sm hover:underline">{{ q.number }} v{{ q.version }}</NuxtLink>
+                    <NuxtLink :to="`/system-projects/quotes/${q.id}`" class="tabular-nums text-sm hover:underline">{{ q.number }} v{{ q.version }}</NuxtLink>
                     <div class="text-xs text-ink-500">{{ formatDate(q.createdAt) }}<span v-if="q.changeNote"> · {{ q.changeNote }}</span></div>
                   </td>
                   <td><span class="badge" :class="systemQuoteStatusBadge(q.status)">{{ systemQuoteStatusLabel(q.status) }}</span></td>

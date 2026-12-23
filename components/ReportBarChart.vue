@@ -129,7 +129,7 @@ const bars = computed(() => {
           stroke="#f5f5f4"
           stroke-width="1"
         />
-        <text :x="pad.left - 6" :y="tick.y + 4" text-anchor="end" class="fill-ink-400 text-[10px] font-mono">
+        <text :x="pad.left - 6" :y="tick.y + 4" text-anchor="end" class="fill-ink-400 text-[10px] tabular-nums">
           {{ formatChartAxis(tick.val) }}
         </text>
       </g>

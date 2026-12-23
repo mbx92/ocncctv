@@ -213,10 +213,10 @@ function requestClose() {
                   </td>
                   <td class="min-w-0">
                     <div class="font-medium">{{ project.name }}</div>
-                    <div class="text-[11px] text-ink-400 font-mono">{{ project.erpProjectId }}</div>
+                    <div class="text-[11px] text-ink-400 tabular-nums">{{ project.erpProjectId }}</div>
                   </td>
                   <td class="text-xs text-ink-600">{{ project.customerName || '—' }}</td>
-                  <td class="whitespace-nowrap font-mono text-xs">{{ project.completedAt ? formatDate(project.completedAt) : '—' }}</td>
+                  <td class="whitespace-nowrap tabular-nums text-xs">{{ project.completedAt ? formatDate(project.completedAt) : '—' }}</td>
                   <td class="num font-medium">{{ project.erpTotalValue ? formatIDR(project.erpTotalValue) : '—' }}</td>
                   <td>
                     <span

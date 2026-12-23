@@ -317,13 +317,15 @@ async function createRabFromVisit() {
     acting.value = ''
   }
 }
+
+useOpenFromQuery(() => openAdd())
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 class="text-xl font-bold">Kalender</h1>
+        <h1 class="page-title">Kalender</h1>
         <p class="text-xs text-ink-500 mt-0.5">
           Jadwal cek lokasi dan meeting sebelum RAB, plus tanggal proyek.
         </p>
@@ -438,7 +440,7 @@ async function createRabFromVisit() {
                 >
                   {{ Number(cell.date.slice(8)) }}
                 </span>
-                <span v-if="cell.items.length" class="sm:hidden text-[10px] font-mono text-ink-400">
+                <span v-if="cell.items.length" class="sm:hidden text-[10px] tabular-nums text-ink-400">
                   {{ cell.items.length }}
                 </span>
               </div>
@@ -450,7 +452,7 @@ async function createRabFromVisit() {
                   class="block truncate rounded px-1 py-0.5 text-[11px] leading-snug font-medium"
                   :class="itemTone(item)"
                 >
-                  <span v-if="item.time" class="font-mono opacity-70">{{ item.time }}</span>
+                  <span v-if="item.time" class="tabular-nums opacity-70">{{ item.time }}</span>
                   {{ item.name }}
                 </span>
                 <span v-if="cell.items.length > 3" class="text-[10px] text-ink-400 px-1">
@@ -512,7 +514,7 @@ async function createRabFromVisit() {
                 <div class="min-w-0 flex-1">
                   <div class="font-medium text-sm break-words leading-snug">{{ item.name }}</div>
                   <div class="text-xs text-ink-500 mt-0.5">
-                    <span v-if="item.time" class="font-mono font-semibold text-ink-700">{{ item.time }} · </span>
+                    <span v-if="item.time" class="tabular-nums font-semibold text-ink-700">{{ item.time }} · </span>
                     {{ item.calendarKind }}{{ item.customerName ? ` · ${item.customerName}` : '' }}
                   </div>
                 </div>

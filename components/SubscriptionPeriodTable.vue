@@ -13,7 +13,7 @@ const props = defineProps({
 defineEmits(['open', 'share', 'receipt', 'pay'])
 
 function status(p) {
-  if (p.invoiceStatus === 'unpaid' && p.dueDate < props.today) return { label: `Terlambat ${diffDays(p.dueDate, props.today)} hr`, badge: 'bg-red-50 text-red-700' }
+  if (p.invoiceStatus === 'unpaid' && p.dueDate < props.today) return { label: `Terlambat ${diffDays(p.dueDate, props.today)} hr`, badge: 'bg-red-100 text-red-700' }
   const s = SUB_INVOICE_STATUSES[p.invoiceStatus]
   return p.invoiceStatus === 'paid' && p.paidAt ? { ...s, label: `Lunas ${formatDate(p.paidAt)}` } : s
 }
@@ -30,7 +30,7 @@ function status(p) {
         <tbody>
           <tr v-for="p in periods" :key="`${p.periodIndex}-${p.invoiceId}`">
             <td class="text-sm"><span class="whitespace-nowrap">{{ formatDate(p.periodStart) }} –</span> <span class="whitespace-nowrap">{{ formatDate(p.periodEnd) }}</span></td>
-            <td class="font-mono text-xs whitespace-nowrap">{{ p.invoiceNumber }}</td>
+            <td class="tabular-nums text-xs whitespace-nowrap">{{ p.invoiceNumber }}</td>
             <td class="num">{{ formatIDR(p.amount) }}</td>
             <td><span class="badge whitespace-nowrap" :class="status(p).badge">{{ status(p).label }}</span></td>
             <td>

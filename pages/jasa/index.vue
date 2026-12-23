@@ -66,7 +66,7 @@ async function remove(s) {
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">Jasa</h1>
+        <h1 class="page-title">Jasa</h1>
         <p class="text-sm text-ink-500">
           Master jasa untuk RAB. Tidak ada stok. Harga jual default bisa diubah per penawaran.
         </p>
@@ -89,9 +89,9 @@ async function remove(s) {
     </div>
 
     <div class="md:hidden space-y-2">
-      <div v-for="s in paged" :key="s.id" class="panel p-3 space-y-1">
+      <div v-for="s in paged" :key="s.id" class="panel p-4 space-y-1">
         <div class="font-medium break-words">{{ s.name }}</div>
-        <div class="text-sm font-mono">{{ formatIDR(s.salePrice) }}/{{ s.unit }}</div>
+        <div class="text-sm tabular-nums">{{ formatIDR(s.salePrice) }}/{{ s.unit }}</div>
         <div v-if="s.notes" class="text-xs text-ink-400">{{ s.notes }}</div>
         <div v-if="isAdmin" class="btn-actions pt-1">
           <button class="btn-action" @click="openEdit(s)"><PencilSquareIcon class="w-3.5 h-3.5" />Edit</button>

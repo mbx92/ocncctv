@@ -6,9 +6,9 @@ const props = defineProps({ publicUrl: { type: String, default: '' } })
 const { data: servers, refresh } = await useFetch('/api/coolify/servers', { default: () => [] })
 
 const STATUS = {
-  ok: { label: 'Tersambung', badge: 'bg-emerald-50 text-emerald-700' },
-  waiting: { label: 'Menunggu', badge: 'bg-amber-50 text-amber-700' },
-  down: { label: 'Terputus', badge: 'bg-red-50 text-red-700' }
+  ok: { label: 'Tersambung', badge: 'bg-emerald-100 text-emerald-700' },
+  waiting: { label: 'Menunggu', badge: 'bg-amber-100 text-amber-700' },
+  down: { label: 'Terputus', badge: 'bg-red-100 text-red-700' }
 }
 const down = computed(() => servers.value.filter((s) => s.status === 'down'))
 const errorText = (e) => e.data?.data?.message || e.data?.statusMessage || 'Gagal'
@@ -183,7 +183,7 @@ async function stopTest() {
         </li>
         <li class="space-y-2">
           <div class="font-semibold">2. Tambahkan satu baris di bagian <code class="font-mono">command</code></div>
-          <pre class="text-xs font-mono bg-ink-900 text-ink-100 rounded-lg p-3 whitespace-pre-wrap break-all">{{ reveal ? line : masked }}</pre>
+          <pre class="text-xs tabular-nums bg-ink-900 text-ink-100 rounded-lg p-3 whitespace-pre-wrap break-all">{{ reveal ? line : masked }}</pre>
           <div class="flex flex-wrap gap-2">
             <button type="button" class="btn-primary" :disabled="!line" @click="copyLine"><ClipboardDocumentIcon class="w-4 h-4" />Salin baris</button>
             <button type="button" class="btn-secondary" @click="reveal = !reveal"><component :is="reveal ? EyeSlashIcon : EyeIcon" class="w-4 h-4" />{{ reveal ? 'Sembunyikan' : 'Tampilkan' }}</button>

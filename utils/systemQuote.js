@@ -25,16 +25,16 @@ export function systemStageLabel(value) {
 
 export function systemStageBadge(value) {
   switch (value) {
-    case 'prospect': return 'bg-ink-100 text-ink-700'
-    case 'quote': return 'bg-accent-50 text-accent-700'
-    case 'deal': return 'bg-teal-50 text-teal-700'
+    case 'prospect': return 'bg-ink-200 text-ink-700'
+    case 'quote': return 'bg-accent-100 text-accent-700'
+    case 'deal': return 'bg-teal-100 text-teal-700'
     case 'development':
-    case 'uat': return 'bg-amber-50 text-amber-700'
+    case 'uat': return 'bg-amber-100 text-amber-700'
     case 'handover':
-    case 'maintenance': return 'bg-emerald-50 text-emerald-700'
+    case 'maintenance': return 'bg-emerald-100 text-emerald-700'
     case 'lost':
-    case 'cancelled': return 'bg-red-50 text-red-700'
-    default: return 'bg-ink-100 text-ink-700'
+    case 'cancelled': return 'bg-red-100 text-red-700'
+    default: return 'bg-ink-200 text-ink-700'
   }
 }
 
@@ -52,11 +52,11 @@ export function systemQuoteStatusLabel(value) {
 
 export function systemQuoteStatusBadge(value) {
   switch (value) {
-    case 'sent': return 'bg-accent-50 text-accent-700'
-    case 'approved': return 'bg-emerald-50 text-emerald-700'
-    case 'rejected': return 'bg-red-50 text-red-700'
-    case 'replaced': return 'bg-ink-100 text-ink-500'
-    default: return 'bg-amber-50 text-amber-700'
+    case 'sent': return 'bg-accent-100 text-accent-700'
+    case 'approved': return 'bg-emerald-100 text-emerald-700'
+    case 'rejected': return 'bg-red-100 text-red-700'
+    case 'replaced': return 'bg-ink-200 text-ink-500'
+    default: return 'bg-amber-100 text-amber-700'
   }
 }
 

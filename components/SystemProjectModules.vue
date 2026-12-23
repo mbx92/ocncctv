@@ -88,7 +88,7 @@ function barColor(p) {
         <div class="btn-actions md:justify-end">
           <button v-if="changed(m)" type="button" class="btn-action" @click="save(m)"><CheckIcon class="w-3.5 h-3.5" />Simpan</button>
           <button v-else-if="m.progress < 100" type="button" class="btn-action" @click="setDone(m)">Selesai</button>
-          <span v-else class="badge bg-emerald-50 text-emerald-700">Selesai</span>
+          <span v-else class="badge bg-emerald-100 text-emerald-700">Selesai</span>
           <button type="button" class="btn-action-danger" @click="remove(m)"><TrashIcon class="w-3.5 h-3.5" /></button>
         </div>
       </div>

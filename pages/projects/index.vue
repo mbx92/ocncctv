@@ -121,6 +121,8 @@ async function remove(p) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
+
+useOpenFromQuery(() => openAdd())
 </script>
 
 <template>
@@ -128,7 +130,7 @@ async function remove(p) {
   <div v-else class="space-y-4">
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">Proyek</h1>
+        <h1 class="page-title">Proyek</h1>
         <p class="text-xs text-ink-500">Proyek dari ERP masuk sebagai Pending. Sync lewat Pengaturan → Integrasi.</p>
       </div>
       <div class="flex items-center gap-2">
@@ -180,19 +182,19 @@ async function remove(p) {
                 <div v-if="p.description && p.description !== p.customerName" class="text-xs text-ink-400">
                   {{ p.description }}
                 </div>
-                <div v-if="p.erpProjectId" class="text-[10px] uppercase tracking-wide text-ink-400 mt-0.5">Dari ERP</div>
+                <div v-if="p.erpProjectId" class="text-xs text-ink-500 mt-0.5">Dari ERP</div>
                 <div v-if="p.jobType" class="mt-0.5">
                   <span class="badge" :class="jobTypeClass(p.jobType)">{{ jobTypeLabel[p.jobType] }}</span>
                 </div>
               </td>
               <td class="whitespace-nowrap">
-                <div class="font-mono text-xs">{{ p.schedule.date ? formatDate(p.schedule.date) : '—' }}</div>
-                <div v-if="p.schedule.kind" class="text-[10px] uppercase tracking-wide text-ink-400">{{ p.schedule.kind }}</div>
+                <div class="tabular-nums text-xs">{{ p.schedule.date ? formatDate(p.schedule.date) : '—' }}</div>
+                <div v-if="p.schedule.kind" class="text-xs text-ink-500">{{ p.schedule.kind }}</div>
               </td>
               <td><span class="badge" :class="productStatusClass(p.status)">{{ statusLabel[p.status] }}</span></td>
               <td class="whitespace-nowrap">
                 <span class="badge" :class="projectPaymentMeta(p.payment?.status).badge">{{ projectPaymentMeta(p.payment?.status).label }}</span>
-                <div v-if="p.payment?.due" class="text-xs font-mono text-ink-500 mt-0.5">sisa {{ formatIDR(p.payment.due) }}</div>
+                <div v-if="p.payment?.due" class="text-xs tabular-nums text-ink-500 mt-0.5">sisa {{ formatIDR(p.payment.due) }}</div>
                 <div v-if="p.payment?.dueDate && p.payment.status !== 'paid'" class="text-[11px]" :class="p.payment.status === 'overdue' ? 'text-red-600' : 'text-ink-400'">
                   tempo {{ formatDate(p.payment.dueDate) }}
                 </div>
@@ -240,7 +242,7 @@ async function remove(p) {
 
     <!-- Kartu (mobile) -->
     <div class="md:hidden space-y-2">
-      <div v-for="p in pagedRows" :key="p.id" class="panel p-3 space-y-1">
+      <div v-for="p in pagedRows" :key="p.id" class="panel p-4 space-y-1">
         <div class="flex items-start justify-between gap-2">
           <NuxtLink :to="`/projects/${p.id}`" class="font-medium break-words hover:text-accent-600">{{ p.name }}</NuxtLink>
           <div class="flex flex-col items-end gap-1 shrink-0">
@@ -250,16 +252,16 @@ async function remove(p) {
         </div>
         <div v-if="p.customerName" class="text-xs text-ink-500">{{ p.customerName }}</div>
         <div v-if="p.payment?.due" class="text-xs" :class="p.payment.status === 'overdue' ? 'text-red-600' : 'text-ink-500'">
-          Sisa tagihan <span class="font-mono">{{ formatIDR(p.payment.due) }}</span><template v-if="p.payment.dueDate"> · tempo {{ formatDate(p.payment.dueDate) }}</template>
+          Sisa tagihan <span class="tabular-nums">{{ formatIDR(p.payment.due) }}</span><template v-if="p.payment.dueDate"> · tempo {{ formatDate(p.payment.dueDate) }}</template>
         </div>
         <div v-if="p.jobType" class="text-xs">
           <span class="badge" :class="jobTypeClass(p.jobType)">{{ jobTypeLabel[p.jobType] }}</span>
         </div>
         <div v-if="p.schedule.date" class="text-xs text-ink-500">
-          <span class="font-mono">{{ formatDate(p.schedule.date) }}</span>
+          <span class="tabular-nums">{{ formatDate(p.schedule.date) }}</span>
           <span v-if="p.schedule.kind" class="text-ink-400"> · {{ p.schedule.kind }}</span>
         </div>
-        <div class="text-sm font-mono">
+        <div class="text-sm tabular-nums">
           <span v-if="p.hasScope">Pendapatan {{ formatIDR(p.revenue) }} · Laba {{ formatIDR(p.profit) }}</span>
           <span v-else class="text-ink-400 text-xs">Belum ada data pendapatan</span>
           <span v-if="p.downPaymentTotal" class="text-xs text-ink-400"> · DP {{ formatIDR(p.downPaymentTotal) }}</span>

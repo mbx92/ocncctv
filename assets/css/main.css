@@ -45,6 +45,13 @@
   .pr-safe {
     padding-right: env(safe-area-inset-right, 0px);
   }
+  /* Bilah menu bawah di HP: tinggi 4rem + ruang gestur. Dari md ke atas tidak ada. */
+  .bottom-nav-safe {
+    bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+  .pb-bottom-nav {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  }
   .min-h-topbar-safe {
     min-height: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
@@ -60,10 +67,10 @@
     display: none;
   }
 
-  /* Scrollbar tipis untuk sidebar gelap */
+  /* Scrollbar tipis untuk sidebar */
   .scrollbar-sidebar {
     scrollbar-width: thin;
-    scrollbar-color: rgb(75 85 99 / 0.7) transparent;
+    scrollbar-color: rgb(107 119 130 / 0.35) transparent;
     -webkit-overflow-scrolling: touch;
   }
   .scrollbar-sidebar::-webkit-scrollbar {
@@ -73,11 +80,11 @@
     background: transparent;
   }
   .scrollbar-sidebar::-webkit-scrollbar-thumb {
-    background-color: rgb(75 85 99 / 0.55);
+    background-color: rgb(107 119 130 / 0.3);
     border-radius: 9999px;
   }
   .scrollbar-sidebar::-webkit-scrollbar-thumb:hover {
-    background-color: rgb(156 163 175 / 0.75);
+    background-color: rgb(107 119 130 / 0.55);
   }
   .scrollbar-sidebar::-webkit-scrollbar-corner {
     background: transparent;
@@ -86,17 +93,35 @@
 
 @layer components {
   .panel {
-    @apply bg-white border border-ink-200 rounded-panel shadow-sm;
+    @apply bg-white border border-transparent rounded-card;
+  }
+  /* Panel gelap: satu per halaman, untuk hal terpenting */
+  .panel-dark {
+    @apply bg-ink-900 text-white rounded-card;
   }
   .panel-header {
-    @apply px-4 py-3 border-b border-ink-200 flex items-center justify-between gap-2;
+    @apply px-4 pt-4 pb-2 flex items-center justify-between gap-2;
   }
   .panel-title {
-    @apply text-sm font-semibold uppercase tracking-wide text-ink-600;
+    @apply text-[1.0625rem] leading-6 font-semibold tracking-[-0.01em] text-ink-900;
+  }
+  .page-title {
+    @apply text-2xl sm:text-[1.75rem] sm:leading-[2.125rem] font-semibold tracking-[-0.02em] text-ink-900;
+  }
+  /* Tab halaman & pilihan filter: wadah abu, pilihan aktif putih */
+  .tab-bar {
+    @apply flex w-fit max-w-full gap-0.5 overflow-x-auto no-scrollbar rounded-panel bg-ink-200 p-1;
+  }
+  .tab {
+    @apply relative inline-flex shrink-0 items-center gap-1.5 h-8 px-3 rounded-lg text-sm font-medium whitespace-nowrap
+      text-ink-600 hover:text-ink-900 transition-colors touch-manipulation;
+  }
+  .tab--active {
+    @apply bg-white text-ink-900 font-semibold;
   }
   /* Tinggi kontrol seragam: tombol, select, date, input = 2.5rem */
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 px-3 rounded-panel text-sm font-medium
+    @apply inline-flex items-center justify-center gap-2 px-3.5 rounded-panel text-sm font-semibold
       h-10 min-h-10 box-border transition-colors touch-manipulation
       disabled:opacity-50 disabled:cursor-not-allowed;
   }
@@ -107,17 +132,21 @@
     @apply btn bg-accent-500 text-white hover:bg-accent-600;
   }
   .btn-secondary {
-    @apply btn bg-white border border-ink-300 text-ink-700 hover:bg-ink-50;
+    @apply btn bg-white border border-ink-200 text-ink-900 hover:bg-ink-50 hover:border-ink-300;
+  }
+  /* Tombol di atas panel gelap */
+  .btn-night {
+    @apply btn bg-ink-800 border border-ink-700 text-white hover:bg-ink-700;
   }
   .btn-danger {
-    @apply btn bg-white border border-red-300 text-red-600 hover:bg-red-50;
+    @apply btn bg-white border border-red-200 text-red-600 hover:bg-red-50;
   }
   /* Aksi baris data: lebih kecil dari .btn, gaya soft supaya tidak menyesakkan tabel/kartu */
   .btn-actions {
     @apply inline-flex items-center flex-wrap gap-1;
   }
   .btn-action {
-    @apply inline-flex items-center justify-center gap-1 h-8 min-h-8 px-2 rounded-md text-xs font-medium
+    @apply inline-flex items-center justify-center gap-1 h-8 min-h-8 px-2.5 rounded-lg text-xs font-medium
       text-ink-600 bg-ink-50 border border-transparent box-border
       hover:bg-ink-100 hover:text-ink-900 transition-colors touch-manipulation
       disabled:opacity-40 disabled:cursor-not-allowed;
@@ -132,7 +161,7 @@
     @apply btn-action text-ink-500 hover:bg-red-50 hover:text-red-600;
   }
   .app-nav-sync-dot {
-    @apply absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-ink-900;
+    @apply absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ring-2 ring-ink-100;
   }
   .app-nav-sync-dot--ok {
     @apply bg-teal-400;
@@ -145,15 +174,15 @@
     /* text-base (16px): cegah iOS/PWA zoom otomatis saat fokus field.
        line-height = tinggi konten (h-10 minus border) agar angka/teks di tengah,
        bukan menempel di atas — penting untuk field readonly & IdrInput. */
-    @apply w-full h-10 min-h-10 px-3 py-0 rounded-panel border border-ink-300 bg-white
+    @apply w-full h-10 min-h-10 px-3 py-0 rounded-panel border border-ink-200 bg-white
       text-base leading-[2.375rem] sm:text-sm sm:leading-[2.375rem]
-      box-border focus:outline-none focus:ring-2 focus:ring-accent-400 focus:border-accent-400;
+      box-border focus:outline-none focus:ring-2 focus:ring-accent-200 focus:border-accent-500;
   }
   textarea.input {
     @apply h-auto min-h-[4.5rem] py-2 leading-normal;
   }
   .input-num {
-    @apply input font-mono text-right;
+    @apply input text-right;
   }
   /* Field hitung/readonly yang memakai tinggi .input (modal katalog, subtotal, dll.) */
   .input-display {
@@ -172,13 +201,13 @@
   /* AppSelect — dropdown custom (tinggi & padding sama persis dengan .input) */
   .app-select {
     @apply w-full h-10 min-h-10 pl-3 pr-2.5 flex items-center justify-between gap-2 text-left
-      rounded-panel border border-ink-300 bg-white text-base sm:text-sm box-border
+      rounded-panel border border-ink-200 bg-white text-base sm:text-sm box-border
       hover:border-ink-400 transition-colors touch-manipulation
-      focus:outline-none focus:ring-2 focus:ring-accent-400 focus:border-accent-400
+      focus:outline-none focus:ring-2 focus:ring-accent-200 focus:border-accent-500
       disabled:bg-ink-50 disabled:text-ink-500 disabled:cursor-not-allowed;
   }
   .app-select--open {
-    @apply ring-2 ring-accent-400 border-accent-400;
+    @apply ring-2 ring-accent-200 border-accent-500;
   }
   .app-select-panel {
     @apply flex flex-col rounded-panel border border-ink-200 bg-white shadow-lg overflow-hidden;
@@ -188,9 +217,9 @@
   }
   /* Tombol ikon bergaris untuk toolbar baris (urutkan / hapus) */
   .btn-icon {
-    @apply inline-flex items-center justify-center w-9 h-9 rounded-md border border-ink-200 bg-white text-ink-600
-      shadow-sm hover:bg-ink-50 hover:text-ink-900 hover:border-ink-300 transition-colors touch-manipulation
-      disabled:opacity-35 disabled:cursor-not-allowed disabled:shadow-none;
+    @apply inline-flex items-center justify-center w-9 h-9 rounded-panel border border-ink-200 bg-white text-ink-600
+      hover:bg-ink-50 hover:text-ink-900 hover:border-ink-300 transition-colors touch-manipulation
+      disabled:opacity-35 disabled:cursor-not-allowed;
   }
   .btn-icon svg {
     @apply w-4 h-4 shrink-0;
@@ -288,14 +317,14 @@
     @apply pl-10;
   }
   .label {
-    @apply block text-xs font-semibold uppercase tracking-wide text-ink-500 mb-1;
+    @apply block text-sm font-medium text-ink-900 mb-1.5;
   }
   .table-std {
     @apply w-full text-sm;
   }
   .table-std thead th {
-    @apply text-left text-xs font-semibold uppercase tracking-wide text-ink-500
-      px-3 py-2 border-b border-ink-200 whitespace-nowrap;
+    @apply text-left text-xs font-medium text-ink-500
+      px-3 py-2.5 border-b border-ink-200 whitespace-nowrap;
   }
   /* Kolom numerik di header: utilitas .text-right kalah spesifisitas dari
      .table-std thead th, jadi berikan override yang lebih spesifik. */
@@ -303,13 +332,23 @@
     text-align: right;
   }
   .table-std tbody td {
-    @apply px-3 py-2 border-b border-ink-100 align-middle;
+    @apply px-3 py-3 border-b border-ink-200 align-middle;
+  }
+  /* Kolom tepi sejajar dengan judul kartu */
+  .table-std :is(th, td):first-child {
+    @apply pl-4;
+  }
+  .table-std :is(th, td):last-child {
+    @apply pr-4;
+  }
+  .table-std > tbody:last-child > tr:last-child > td {
+    @apply border-b-0;
   }
   .num {
-    @apply font-mono tabular-nums text-right whitespace-nowrap;
+    @apply text-right whitespace-nowrap;
   }
   .badge {
-    @apply inline-block px-2 py-0.5 rounded text-xs font-semibold;
+    @apply inline-block px-2 py-0.5 leading-5 rounded-lg text-xs font-medium;
   }
 
   /* ---- DateInput: pemilih tanggal/jam custom (components/DateInput.vue) ---- */
@@ -318,7 +357,7 @@
       disabled:cursor-not-allowed disabled:bg-ink-50 disabled:text-ink-400;
   }
   .date-input__trigger--open {
-    @apply ring-2 ring-accent-400 border-accent-400;
+    @apply ring-2 ring-accent-200 border-accent-500;
   }
   .date-input__placeholder {
     @apply text-ink-400;
@@ -361,7 +400,7 @@
     @apply absolute inset-0 bg-ink-950/40;
   }
   .date-pop--sheet {
-    @apply relative w-full rounded-b-none rounded-t-xl pb-safe max-h-[88vh] overflow-y-auto overscroll-contain;
+    @apply relative w-full rounded-b-none rounded-t-card pb-safe max-h-[88vh] overflow-y-auto overscroll-contain;
   }
   .date-pop__grabber {
     @apply mx-auto mt-2 h-1 w-10 rounded-full bg-ink-200;
@@ -380,14 +419,14 @@
     @apply flex-1 h-8 rounded-md px-2 font-semibold text-sm hover:bg-ink-100;
   }
   .date-pop__dow {
-    @apply h-7 flex items-center justify-center text-[10px] font-semibold uppercase tracking-wide text-ink-400;
+    @apply h-7 flex items-center justify-center text-xs font-medium text-ink-400;
   }
   .date-pop__dow--weekend {
     @apply text-red-400;
   }
   .date-pop__day,
   .date-pop__month {
-    @apply h-9 sm:h-8 w-full rounded-md text-sm tabular-nums flex items-center justify-center text-ink-800
+    @apply h-9 sm:h-8 w-full rounded-md text-sm flex items-center justify-center text-ink-800
       hover:bg-ink-100 focus:outline-none disabled:text-ink-200 disabled:cursor-not-allowed disabled:hover:bg-transparent;
   }
   .date-pop__month {
@@ -428,14 +467,14 @@
     @apply w-36 shrink-0 border-l border-ink-100 pl-3;
   }
   .date-pop__time-head {
-    @apply flex items-center gap-1.5 h-8 mb-1 text-xs font-semibold uppercase tracking-wide text-ink-500;
+    @apply flex items-center gap-1.5 h-8 mb-1 text-xs font-medium text-ink-500;
   }
   .date-pop__time-col {
     @apply flex-1 flex flex-col gap-0.5 h-48 sm:h-[15.5rem] overflow-y-auto overscroll-contain pr-0.5;
     scrollbar-width: thin;
   }
   .date-pop__time-opt {
-    @apply h-8 shrink-0 rounded-md font-mono text-sm text-ink-700 hover:bg-ink-100 focus:outline-none;
+    @apply h-8 shrink-0 rounded-md text-sm text-ink-700 hover:bg-ink-100 focus:outline-none;
   }
   .date-pop__footer {
     @apply flex items-center gap-1 border-t border-ink-100 px-2 py-2;
@@ -466,4 +505,21 @@
   touch-action: pan-x pan-y;
   overscroll-behavior-x: contain;
   max-width: 100%;
+}
+
+/* Tombol ikon di bilah atas HP */
+.app-topbar-actions .btn-secondary {
+  background: transparent;
+  border-color: transparent;
+}
+.app-topbar--dark .btn-secondary {
+  color: #fff;
+}
+.app-topbar-actions .btn-secondary svg {
+  width: 1.375rem !important;
+  height: 1.375rem !important;
+}
+.app-topbar-actions .app-bell-count {
+  top: 0;
+  right: 0;
 }

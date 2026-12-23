@@ -113,11 +113,11 @@ function shareDoc(p, kind, mode = 'share') {
               <div class="font-medium">{{ i + 1 }} · {{ p.label }}<span v-if="p.percent" class="ml-1 text-xs text-ink-400">{{ p.percent }}%</span></div>
               <div v-if="p.trigger" class="text-xs text-ink-500">{{ p.trigger }}</div>
             </div>
-            <span class="font-mono text-sm tabular-nums font-semibold shrink-0">{{ formatIDR(p.amount) }}</span>
+            <span class="tabular-nums text-sm tabular-nums font-semibold shrink-0">{{ formatIDR(p.amount) }}</span>
           </div>
           <div class="flex items-center gap-2 flex-wrap text-xs">
-            <span class="badge" :class="isOverdue(p) ? 'bg-red-50 text-red-700' : PAYMENT_STATUSES[p.status]?.badge">{{ isOverdue(p) ? 'Lewat jatuh tempo' : PAYMENT_STATUSES[p.status]?.label }}</span>
-            <span v-if="p.invoiceNumber" class="font-mono text-ink-500">{{ p.invoiceNumber }}</span>
+            <span class="badge" :class="isOverdue(p) ? 'bg-red-100 text-red-700' : PAYMENT_STATUSES[p.status]?.badge">{{ isOverdue(p) ? 'Lewat jatuh tempo' : PAYMENT_STATUSES[p.status]?.label }}</span>
+            <span v-if="p.invoiceNumber" class="tabular-nums text-ink-500">{{ p.invoiceNumber }}</span>
             <span v-if="p.status === 'paid'" class="text-ink-500">dibayar {{ formatDate(p.paidAt) }}</span>
             <span v-else-if="p.dueDate" :class="isOverdue(p) ? 'text-red-600' : 'text-ink-500'">jatuh tempo {{ formatDate(p.dueDate) }}</span>
           </div>
@@ -166,18 +166,18 @@ function shareDoc(p, kind, mode = 'share') {
                 <span v-else class="text-ink-400">—</span>
               </td>
               <td>
-                <span class="badge" :class="isOverdue(p) ? 'bg-red-50 text-red-700' : PAYMENT_STATUSES[p.status]?.badge">
+                <span class="badge" :class="isOverdue(p) ? 'bg-red-100 text-red-700' : PAYMENT_STATUSES[p.status]?.badge">
                   {{ isOverdue(p) ? 'Lewat jatuh tempo' : PAYMENT_STATUSES[p.status]?.label }}
                 </span>
               </td>
               <td class="text-xs whitespace-nowrap">
                 <div v-if="p.invoiceNumber" class="flex items-center gap-1.5">
-                  <span class="font-mono">{{ p.invoiceNumber }}</span>
+                  <span class="tabular-nums">{{ p.invoiceNumber }}</span>
                   <button type="button" class="text-accent-700 hover:underline" :disabled="shareBusy" @click="shareDoc(p, 'invoice', 'open')">Lihat</button>
                   <button type="button" class="text-ink-400 hover:text-ink-700" :disabled="shareBusy" title="Bagikan invoice" @click="shareDoc(p, 'invoice')"><ShareIcon class="w-3.5 h-3.5" /></button>
                 </div>
                 <div v-if="p.receiptNumber && p.status === 'paid'" class="flex items-center gap-1.5 mt-0.5">
-                  <span class="font-mono text-ink-500">{{ p.receiptNumber }}</span>
+                  <span class="tabular-nums text-ink-500">{{ p.receiptNumber }}</span>
                   <button type="button" class="text-accent-700 hover:underline" :disabled="shareBusy" @click="shareDoc(p, 'receipt', 'open')">Kwitansi</button>
                   <button type="button" class="text-ink-400 hover:text-ink-700" :disabled="shareBusy" title="Bagikan kwitansi" @click="shareDoc(p, 'receipt')"><ShareIcon class="w-3.5 h-3.5" /></button>
                   <button v-if="isAdmin" type="button" class="text-ink-400 hover:text-red-600" title="Batalkan pembayaran" @click="unpay(p)"><ArrowUturnLeftIcon class="w-3.5 h-3.5" /></button>
@@ -199,9 +199,9 @@ function shareDoc(p, kind, mode = 'share') {
 
       <div v-if="exec.payments.length" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-ink-100 bg-ink-50/70 px-4 py-2.5 text-sm">
         <span>
-          Total <span class="font-mono tabular-nums">{{ formatIDR(exec.summary.contractValue) }}</span>
-          · terbayar <span class="font-mono tabular-nums text-emerald-700">{{ formatIDR(exec.summary.paid) }}</span>
-          · sisa <span class="font-mono tabular-nums">{{ formatIDR(exec.summary.remaining) }}</span>
+          Total <span class="tabular-nums">{{ formatIDR(exec.summary.contractValue) }}</span>
+          · terbayar <span class="tabular-nums text-emerald-700">{{ formatIDR(exec.summary.paid) }}</span>
+          · sisa <span class="tabular-nums">{{ formatIDR(exec.summary.remaining) }}</span>
         </span>
         <span v-if="exec.summary.overdue" class="text-red-600 text-xs">{{ formatIDR(exec.summary.overdue) }} lewat jatuh tempo</span>
         <span v-if="exec.summary.unscheduled" class="text-amber-700 text-xs">{{ formatIDR(exec.summary.unscheduled) }} belum masuk termin</span>

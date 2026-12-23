@@ -630,7 +630,7 @@ onUnmounted(() => {
         v-if="compact && !expanded"
         class="absolute inset-x-0 bottom-0 p-2 flex items-end justify-between gap-2 pointer-events-none"
       >
-        <div class="pointer-events-none text-xs font-mono text-ink-600 bg-white/80 rounded px-2 py-1">
+        <div class="pointer-events-none text-xs tabular-nums text-ink-600 bg-white/80 rounded px-2 py-1">
           {{ formatDim(dims.x) }} × {{ formatDim(dims.y) }} × {{ formatDim(dims.z) }}
         </div>
         <button type="button" class="btn-secondary pointer-events-auto h-8 min-h-8 text-xs" @click="expanded = true">
@@ -718,7 +718,7 @@ onUnmounted(() => {
         class="absolute bottom-2 left-2 right-2 flex flex-wrap items-end justify-between gap-2 pointer-events-none"
       >
         <div class="text-xs bg-white/80 rounded px-2 py-1 space-y-0.5">
-          <div class="font-mono text-ink-800">
+          <div class="tabular-nums text-ink-800">
             {{ formatDim(dims.x) }} × {{ formatDim(dims.y) }} × {{ formatDim(dims.z) }}
             <span class="text-ink-400 font-sans">satuan file (biasanya mm)</span>
           </div>

@@ -1106,14 +1106,14 @@ watch(
       <div class="flex flex-col lg:flex-row lg:items-start gap-3">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="text-lg sm:text-xl font-bold min-w-0 break-words">{{ product.name }}</h1>
+            <h1 class="page-title min-w-0 break-words">{{ product.name }}</h1>
             <span class="badge shrink-0" :class="productStatusClass(product.status)">
               {{ productStatusLabel[product.status] || product.status }}
             </span>
             <span v-if="product.jobType" class="badge shrink-0" :class="jobTypeClass(product.jobType)">{{ jobTypeLabel[product.jobType] }}</span>
             <span v-if="product.rab" class="badge shrink-0" :class="rabStatusBadge[product.rab.status]">RAB · {{ rabStatusLabel[product.rab.status] }}</span>
-            <span v-else-if="product.erpProjectId" class="badge shrink-0 bg-ink-100 text-ink-600">Dari ERP</span>
-            <span v-else class="badge shrink-0 bg-ink-100 text-ink-600">Tanpa RAB</span>
+            <span v-else-if="product.erpProjectId" class="badge shrink-0 bg-ink-200 text-ink-600">Dari ERP</span>
+            <span v-else class="badge shrink-0 bg-ink-200 text-ink-600">Tanpa RAB</span>
           </div>
           <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-500">
             <span v-if="clientName" class="inline-flex items-center gap-1.5"><UserIcon class="w-4 h-4 text-ink-400" />{{ clientName }}</span>
@@ -1176,13 +1176,13 @@ watch(
       </div>
     </div>
 
-    <div class="flex gap-1 overflow-x-auto no-scrollbar border-b border-ink-200 -mb-px">
+    <div class="tab-bar">
       <button
         v-for="t in tabs"
         :key="t.id"
         type="button"
-        class="shrink-0 px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors"
-        :class="tab === t.id ? 'border-accent-500 text-accent-700' : 'border-transparent text-ink-500 hover:text-ink-800'"
+        class="tab"
+        :class="tab === t.id ? 'tab--active' : ''"
         @click="tab = t.id"
       >
         {{ t.label }}<span v-if="t.count" class="ml-1 text-xs text-ink-400">{{ t.count }}</span>
@@ -1211,7 +1211,7 @@ watch(
                 <div class="min-w-0">
                   <span class="badge mr-1" :class="rabLineTypeBadge(line.lineType)">{{ rabLineTypeLabel(line.lineType) }}</span>
                   <span v-if="line.source === 'extra'" class="badge mr-1 bg-amber-100 text-amber-800">Tambahan</span>
-                  <span v-else-if="line.omitted" class="badge mr-1 bg-ink-100 text-ink-500">Dibatalkan</span>
+                  <span v-else-if="line.omitted" class="badge mr-1 bg-ink-200 text-ink-500">Dibatalkan</span>
                   <span v-else-if="line.reduced" class="badge mr-1 bg-amber-100 text-amber-800">Dikurangi</span>
                   <span class="font-medium break-words" :class="line.omitted ? 'line-through text-ink-400' : ''">{{ line.name }}</span>
                   <div class="text-xs text-ink-400 mt-0.5">
@@ -1221,7 +1221,7 @@ watch(
                     </span>
                   </div>
                 </div>
-                <span class="font-mono text-ink-700 shrink-0">{{ formatIDR(lineAmount(line)) }}</span>
+                <span class="tabular-nums text-ink-700 shrink-0">{{ formatIDR(lineAmount(line)) }}</span>
               </div>
               <p v-if="!previewLines.length" class="text-sm text-ink-500">Belum ada item. Tambah di tab Item.</p>
               <button
@@ -1285,7 +1285,7 @@ watch(
               <NuxtLink
                 v-if="row.receipt"
                 :to="`/receipts/${row.receipt.id}`"
-                class="inline-flex items-center gap-1 font-mono font-semibold text-accent-600 hover:underline"
+                class="inline-flex items-center gap-1 tabular-nums font-semibold text-accent-600 hover:underline"
               >
                 <DocumentTextIcon class="w-3.5 h-3.5" />{{ row.receipt.number }}
               </NuxtLink>
@@ -1337,11 +1337,11 @@ watch(
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div class="text-sm">
               <span class="text-ink-500">Total DP</span>
-              <span class="font-mono font-semibold ml-2">{{ formatIDR(liveDpTotal) }}</span>
+              <span class="tabular-nums font-semibold ml-2">{{ formatIDR(liveDpTotal) }}</span>
               <span class="text-ink-400 mx-1">·</span>
               <span class="text-ink-500">Sisa</span>
-              <span class="font-mono ml-2">{{ formatIDR(outstanding) }}</span>
-              <span v-if="salePaid" class="badge ml-1 bg-emerald-50 text-emerald-700">Lunas</span>
+              <span class="tabular-nums ml-2">{{ formatIDR(outstanding) }}</span>
+              <span v-if="salePaid" class="badge ml-1 bg-emerald-100 text-emerald-700">Lunas</span>
             </div>
             <div v-if="isAdmin" class="flex items-center gap-2">
               <span v-if="dpMsg" class="text-sm text-green-600">{{ dpMsg }}</span>
@@ -1399,7 +1399,7 @@ watch(
           <div v-if="uploading" class="px-3 sm:px-4 pt-3 space-y-1.5">
             <div class="flex items-center justify-between gap-2 text-xs text-ink-500">
               <span class="truncate min-w-0">{{ uploadProgress || 'Mengunggah...' }}</span>
-              <span class="font-mono shrink-0 tabular-nums">{{ uploadPercent }}%</span>
+              <span class="tabular-nums shrink-0 tabular-nums">{{ uploadPercent }}%</span>
             </div>
             <div class="h-2 rounded-full bg-ink-100 overflow-hidden" role="progressbar" :aria-valuenow="uploadPercent" aria-valuemin="0" aria-valuemax="100">
               <div
@@ -1604,14 +1604,14 @@ watch(
         <ul class="md:hidden divide-y divide-ink-100">
           <li v-for="{ line, kind } in rabItemRows" :key="`m-${kind}-${line.id || line.name}`" class="p-3 space-y-2" :class="line.omitted ? 'opacity-60' : ''">
             <div class="flex items-start gap-2">
-              <span class="badge shrink-0" :class="kind === 'service' ? rabLineTypeBadge('service') : 'bg-ink-100 text-ink-600'">{{ kind === 'service' ? rabLineTypeLabel('service') : 'Barang' }}</span>
+              <span class="badge shrink-0" :class="kind === 'service' ? rabLineTypeBadge('service') : 'bg-ink-200 text-ink-600'">{{ kind === 'service' ? rabLineTypeLabel('service') : 'Barang' }}</span>
               <div class="min-w-0 flex-1">
                 <div class="font-medium text-sm" :class="line.omitted ? 'line-through' : ''">{{ line.name }}</div>
                 <div class="text-xs text-ink-500">
                   {{ formatIDR(line.salePrice) }} · RAB {{ formatNumber(line.originalQuantity) }}{{ line.unit ? ` ${line.unit}` : '' }}
                 </div>
               </div>
-              <div class="font-mono text-sm shrink-0">{{ formatIDR(lineAmount(line)) }}</div>
+              <div class="tabular-nums text-sm shrink-0">{{ formatIDR(lineAmount(line)) }}</div>
             </div>
             <div class="flex items-center gap-2">
               <template v-if="canEditExtras">
@@ -1655,7 +1655,7 @@ watch(
               <tr v-for="{ line, kind } in rabItemRows" :key="`${kind}-${line.id || line.name}`" :class="line.omitted ? 'opacity-60' : ''">
                 <td>
                   <div class="flex items-center gap-1.5 min-w-0">
-                    <span class="badge shrink-0" :class="kind === 'service' ? rabLineTypeBadge('service') : 'bg-ink-100 text-ink-600'">{{ kind === 'service' ? rabLineTypeLabel('service') : 'Barang' }}</span>
+                    <span class="badge shrink-0" :class="kind === 'service' ? rabLineTypeBadge('service') : 'bg-ink-200 text-ink-600'">{{ kind === 'service' ? rabLineTypeLabel('service') : 'Barang' }}</span>
                     <span class="font-medium" :class="line.omitted ? 'line-through' : ''">{{ line.name }}</span>
                   </div>
                   <div v-if="line.code" class="text-xs font-mono text-ink-400">{{ line.code }}</div>
@@ -1827,7 +1827,7 @@ watch(
             <div class="num text-sm">{{ formatIDR(liveFinance.serviceSale) }}</div>
           </div>
           <div v-if="jasaLines.length" class="px-3 py-2 border-t border-ink-100 bg-ink-50/50">
-            <div class="text-[11px] uppercase font-semibold tracking-wide text-ink-400 mb-1.5">Rincian jasa</div>
+            <div class="text-xs font-medium text-ink-500 mb-1.5">Rincian jasa</div>
             <ul class="space-y-1 text-xs text-ink-600">
               <li v-for="line in jasaLines" :key="line.id || line.name" class="flex justify-between gap-3">
                 <span class="min-w-0 truncate">
@@ -1969,7 +1969,7 @@ watch(
           <div class="px-3 py-2.5 flex items-center justify-between gap-3 font-medium">
             <span>
               Sisa tagihan
-              <span v-if="salePaid" class="badge ml-1 bg-emerald-50 text-emerald-700">Lunas</span>
+              <span v-if="salePaid" class="badge ml-1 bg-emerald-100 text-emerald-700">Lunas</span>
             </span>
             <span class="num" :class="salePaid ? 'text-emerald-700' : ''">{{ formatIDR(outstanding) }}</span>
           </div>
@@ -2118,26 +2118,26 @@ watch(
         <dl class="p-4 space-y-2 text-sm">
           <div class="flex justify-between gap-3">
             <dt class="text-ink-500">Pendapatan</dt>
-            <dd class="font-mono font-semibold text-teal-700">{{ formatIDR(liveFinance.revenue) }}</dd>
+            <dd class="tabular-nums font-semibold text-teal-700">{{ formatIDR(liveFinance.revenue) }}</dd>
           </div>
           <div v-if="liveFinance.discountAmount" class="flex justify-between gap-3 text-xs">
-            <dt class="text-ink-400">termasuk diskon</dt><dd class="font-mono text-ink-500">− {{ formatIDR(liveFinance.discountAmount) }}</dd>
+            <dt class="text-ink-400">termasuk diskon</dt><dd class="tabular-nums text-ink-500">− {{ formatIDR(liveFinance.discountAmount) }}</dd>
           </div>
           <div class="flex justify-between gap-3">
-            <dt class="text-ink-500">Modal barang</dt><dd class="font-mono">{{ formatIDR(liveFinance.goodsCost) }}</dd>
+            <dt class="text-ink-500">Modal barang</dt><dd class="tabular-nums">{{ formatIDR(liveFinance.goodsCost) }}</dd>
           </div>
           <div class="flex justify-between gap-3">
-            <dt class="text-ink-500">Upah teknisi <span class="text-ink-400">({{ wageRows.length }})</span></dt><dd class="font-mono">{{ formatIDR(liveFinance.wageTotal) }}</dd>
+            <dt class="text-ink-500">Upah teknisi <span class="text-ink-400">({{ wageRows.length }})</span></dt><dd class="tabular-nums">{{ formatIDR(liveFinance.wageTotal) }}</dd>
           </div>
           <div v-if="commissionTotal" class="flex justify-between gap-3">
-            <dt class="text-ink-500">Komisi</dt><dd class="font-mono">{{ formatIDR(commissionTotal) }}</dd>
+            <dt class="text-ink-500">Komisi</dt><dd class="tabular-nums">{{ formatIDR(commissionTotal) }}</dd>
           </div>
           <div v-if="otherExpenseTotal" class="flex justify-between gap-3">
-            <dt class="text-ink-500">Pengeluaran</dt><dd class="font-mono">{{ formatIDR(otherExpenseTotal) }}</dd>
+            <dt class="text-ink-500">Pengeluaran</dt><dd class="tabular-nums">{{ formatIDR(otherExpenseTotal) }}</dd>
           </div>
           <div class="flex justify-between gap-3 pt-2 border-t border-ink-100">
             <dt class="font-semibold">Laba</dt>
-            <dd class="font-mono font-semibold" :class="liveFinance.profit >= 0 ? 'text-green-700' : 'text-red-600'">{{ formatIDR(liveFinance.profit) }}</dd>
+            <dd class="tabular-nums font-semibold" :class="liveFinance.profit >= 0 ? 'text-green-700' : 'text-red-600'">{{ formatIDR(liveFinance.profit) }}</dd>
           </div>
           <div class="text-xs text-ink-400 text-right">{{ financeMargin == null ? 'belum ada omzet' : `margin ${financeMargin}%` }}</div>
         </dl>
@@ -2150,14 +2150,14 @@ watch(
         <div class="panel-header"><span class="panel-title">Tagihan</span></div>
         <dl class="p-4 space-y-2 text-sm">
           <div class="flex justify-between gap-3">
-            <dt class="text-ink-500">Uang muka (DP)</dt><dd class="font-mono">{{ formatIDR(liveDpTotal) }}</dd>
+            <dt class="text-ink-500">Uang muka (DP)</dt><dd class="tabular-nums">{{ formatIDR(liveDpTotal) }}</dd>
           </div>
           <div class="flex justify-between gap-3">
             <dt class="text-ink-500">Invoice</dt>
             <dd class="text-right min-w-0">
-              <NuxtLink v-if="projectSale" :to="`/sales/${projectSale.id}/invoice`" class="font-mono text-xs text-accent-700 hover:underline">{{ projectSale.invoiceNumber || `Penjualan #${projectSale.id}` }}</NuxtLink>
+              <NuxtLink v-if="projectSale" :to="`/sales/${projectSale.id}/invoice`" class="tabular-nums text-xs text-accent-700 hover:underline">{{ projectSale.invoiceNumber || `Penjualan #${projectSale.id}` }}</NuxtLink>
               <span v-else class="text-ink-400 text-xs">belum dicatat</span>
-              <span v-if="projectSale" class="badge ml-1" :class="projectSale.paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">
+              <span v-if="projectSale" class="badge ml-1" :class="projectSale.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'">
                 {{ projectSale.paymentStatus === 'paid' ? 'Lunas' : 'Belum lunas' }}
               </span>
             </dd>
@@ -2167,11 +2167,11 @@ watch(
               Pelunasan
               <span v-if="settlement.paidAt" class="block text-xs text-ink-400">{{ formatDate(settlement.paidAt) }}<template v-if="settlement.method"> · {{ settlement.method }}</template></span>
             </dt>
-            <dd class="font-mono whitespace-nowrap">{{ formatIDR(settlement.amount) }}</dd>
+            <dd class="tabular-nums whitespace-nowrap">{{ formatIDR(settlement.amount) }}</dd>
           </div>
           <div class="flex justify-between gap-3 pt-2 border-t border-ink-100">
             <dt class="font-semibold">Sisa tagihan</dt>
-            <dd class="font-mono font-semibold" :class="salePaid ? 'text-emerald-700' : 'text-amber-700'">
+            <dd class="tabular-nums font-semibold" :class="salePaid ? 'text-emerald-700' : 'text-amber-700'">
               {{ formatIDR(outstanding) }}
             </dd>
           </div>
@@ -2204,16 +2204,16 @@ watch(
     <button
       v-if="showSidePanel"
       type="button"
-      class="lg:hidden fixed inset-x-0 bottom-0 z-30 bg-ink-900 text-white px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] flex items-center gap-4 text-left"
+      class="lg:hidden fixed inset-x-0 bottom-nav-safe md:bottom-0 md:left-60 z-30 bg-ink-900 text-white px-4 py-2.5 flex items-center gap-4 text-left"
       @click="scrollToFinance"
     >
       <span class="min-w-0">
-        <span class="block text-[10px] uppercase tracking-wide text-ink-400">Laba</span>
-        <span class="block font-mono font-semibold" :class="liveFinance.profit >= 0 ? 'text-emerald-300' : 'text-red-300'">{{ formatIDR(liveFinance.profit) }}</span>
+        <span class="block text-xs text-ink-300">Laba</span>
+        <span class="block tabular-nums font-semibold" :class="liveFinance.profit >= 0 ? 'text-emerald-300' : 'text-red-300'">{{ formatIDR(liveFinance.profit) }}</span>
       </span>
       <span class="min-w-0">
-        <span class="block text-[10px] uppercase tracking-wide text-ink-400">Sisa tagihan</span>
-        <span class="block font-mono font-semibold text-amber-300">{{ formatIDR(outstanding) }}</span>
+        <span class="block text-xs text-ink-300">Sisa tagihan</span>
+        <span class="block tabular-nums font-semibold text-amber-300">{{ formatIDR(outstanding) }}</span>
       </span>
       <span class="ml-auto text-xs text-ink-300">Rincian ↓</span>
     </button>
@@ -2260,7 +2260,7 @@ watch(
               >
                 {{ rabPurchaseAllSelected ? 'Kosongkan' : 'Pilih semua' }}
               </button>
-              <span class="text-xs font-mono text-ink-500">{{ formatIDR(rabPurchaseGoodsTotal) }}</span>
+              <span class="text-xs tabular-nums text-ink-500">{{ formatIDR(rabPurchaseGoodsTotal) }}</span>
             </div>
           </div>
           <div class="overflow-x-auto max-h-[min(52vh,22rem)] overflow-y-auto">
@@ -2315,7 +2315,7 @@ watch(
                     <div v-if="line.code" class="text-[11px] font-mono text-ink-400 mt-0.5">{{ line.code }}</div>
                   </td>
                   <td class="num whitespace-nowrap py-3">
-                    <div class="font-mono text-ink-900">{{ formatNumber(line.quantity) }} {{ line.unit }}</div>
+                    <div class="tabular-nums text-ink-900">{{ formatNumber(line.quantity) }} {{ line.unit }}</div>
                     <div v-if="line.conversionHint" class="text-[11px] text-sky-800 font-sans normal-case mt-0.5">
                       {{ line.conversionHint }}
                     </div>
@@ -2336,7 +2336,7 @@ watch(
               </tbody>
               <tfoot class="sticky bottom-0 bg-ink-100 border-t border-ink-200">
                 <tr>
-                  <td colspan="4" class="py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-ink-500">
+                  <td colspan="4" class="py-2.5 text-right text-xs font-medium text-ink-500">
                     Subtotal barang
                   </td>
                   <td class="num py-2.5 font-semibold text-ink-900">{{ formatIDR(rabPurchaseGoodsTotal) }}</td>
@@ -2395,19 +2395,19 @@ watch(
           <dl class="space-y-1.5">
             <div class="flex justify-between gap-4">
               <dt class="text-ink-500">Subtotal barang</dt>
-              <dd class="font-mono">{{ formatIDR(rabPurchaseGoodsTotal) }}</dd>
+              <dd class="tabular-nums">{{ formatIDR(rabPurchaseGoodsTotal) }}</dd>
             </div>
             <div v-if="rabPurchaseForm.shippingFee" class="flex justify-between gap-4">
               <dt class="text-ink-500">Ongkir</dt>
-              <dd class="font-mono">{{ formatIDR(rabPurchaseForm.shippingFee) }}</dd>
+              <dd class="tabular-nums">{{ formatIDR(rabPurchaseForm.shippingFee) }}</dd>
             </div>
             <div v-if="rabPurchaseForm.platformFee" class="flex justify-between gap-4">
               <dt class="text-ink-500">Fee platform</dt>
-              <dd class="font-mono">{{ formatIDR(rabPurchaseForm.platformFee) }}</dd>
+              <dd class="tabular-nums">{{ formatIDR(rabPurchaseForm.platformFee) }}</dd>
             </div>
             <div class="flex justify-between gap-4 border-t border-ink-200 pt-2 font-semibold">
               <dt>Total pembelian</dt>
-              <dd class="font-mono text-base">{{ formatIDR(rabPurchaseGrandTotal) }}</dd>
+              <dd class="tabular-nums text-base">{{ formatIDR(rabPurchaseGrandTotal) }}</dd>
             </div>
           </dl>
         </div>

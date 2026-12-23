@@ -141,7 +141,7 @@ watch(
     <SectionTabs :tabs="PURCHASE_TABS" />
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
-        <h1 class="text-xl font-bold">Katalog Supplier</h1>
+        <h1 class="page-title">Katalog Supplier</h1>
         <p class="text-xs text-ink-500 mt-1 truncate">
           {{ supplierName }}
           <span class="hidden sm:inline"> — sync {{ formatDateTime(lastSyncedAt) }}</span>
@@ -262,10 +262,10 @@ watch(
             <div class="min-w-0 flex-1">
               <div class="font-mono text-[11px] text-accent-700">{{ item.code }}</div>
               <div class="text-sm font-medium leading-snug mt-0.5 break-words">{{ item.name }}</div>
-              <span v-if="item.category" class="badge bg-ink-100 text-ink-600 mt-1.5">{{ item.category }}</span>
+              <span v-if="item.category" class="badge bg-ink-200 text-ink-600 mt-1.5">{{ item.category }}</span>
             </div>
             <div class="shrink-0 text-right pt-0.5">
-              <div class="font-mono font-semibold text-sm whitespace-nowrap">{{ formatIDR(item.supplierPrice) }}</div>
+              <div class="tabular-nums font-semibold text-sm whitespace-nowrap">{{ formatIDR(item.supplierPrice) }}</div>
               <div v-if="item.metersPerRoll" class="text-[11px] text-ink-400">/roll · {{ item.metersPerRoll }} m</div>
               <div v-if="priceUp(item) || priceDown(item)" class="text-[11px] mt-0.5 whitespace-nowrap">
                 <span class="text-ink-400 line-through">{{ formatIDR(item.lastPrice) }}</span>
@@ -310,7 +310,7 @@ watch(
             <tr v-for="item in paged" :key="item.ref" class="cursor-pointer hover:bg-ink-50" @click="copyName(item.name)">
               <td class="font-mono text-xs whitespace-nowrap text-accent-700">{{ item.code }}</td>
               <td>{{ item.name }}</td>
-              <td><span class="badge bg-ink-100 text-ink-600">{{ item.category }}</span></td>
+              <td><span class="badge bg-ink-200 text-ink-600">{{ item.category }}</span></td>
               <td class="num text-ink-400 hidden lg:table-cell">
                 {{ item.lastPrice != null ? formatIDR(item.lastPrice) : '—' }}
               </td>

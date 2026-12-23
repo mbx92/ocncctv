@@ -119,7 +119,7 @@ async function copyShareUrl() {
 
     <div v-if="shareInfo" class="no-print mx-auto mt-4 w-full sm:w-[210mm] max-w-full px-4 print:hidden">
       <div class="rounded-panel border border-ink-200 bg-white p-3 text-sm space-y-2">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Tautan publik</div>
+        <div class="text-xs font-medium text-ink-500">Tautan publik</div>
         <div class="flex gap-2">
           <input :value="shareInfo.url" readonly class="input font-mono text-xs" @focus="$event.target.select()" />
           <button type="button" class="btn-secondary shrink-0" @click="copyShareUrl"><ClipboardDocumentIcon class="w-4 h-4" />Salin</button>

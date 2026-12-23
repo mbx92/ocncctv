@@ -176,11 +176,11 @@ async function remove(row) {
 
         <div v-if="latest" class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm flex flex-wrap items-center gap-x-6 gap-y-1">
           <div>
-            <span class="text-xs uppercase text-ink-500">Versi terbaru</span>
-            <div class="font-semibold">{{ latest.versionName }} <span class="font-mono text-ink-500">· build {{ latest.versionCode }}</span></div>
+            <span class="text-xs text-ink-500">Versi terbaru</span>
+            <div class="font-semibold">{{ latest.versionName }} <span class="tabular-nums text-ink-500">· build {{ latest.versionCode }}</span></div>
           </div>
           <div>
-            <span class="text-xs uppercase text-ink-500">Dirilis</span>
+            <span class="text-xs text-ink-500">Dirilis</span>
             <div>{{ formatDate(latest.createdAt) }}</div>
           </div>
         </div>
@@ -263,7 +263,7 @@ async function remove(row) {
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
           <thead>
-            <tr class="text-left text-xs uppercase text-ink-500 border-b border-ink-200">
+            <tr class="text-left text-xs text-ink-500 border-b border-ink-200">
               <th class="py-2 px-3">Versi</th>
               <th class="py-2 px-3">Tanggal</th>
               <th class="py-2 px-3">Ukuran</th>
@@ -275,11 +275,11 @@ async function remove(row) {
             <tr v-for="row in releases" :key="row.id" class="border-b border-ink-100 align-top">
               <td class="py-2 px-3 whitespace-nowrap">
                 <span class="font-semibold">{{ row.versionName }}</span>
-                <span class="font-mono text-ink-500"> · {{ row.versionCode }}</span>
+                <span class="tabular-nums text-ink-500"> · {{ row.versionCode }}</span>
                 <span v-if="row.mandatory" class="ml-1 badge bg-amber-100 text-amber-800">Wajib</span>
               </td>
               <td class="py-2 px-3 whitespace-nowrap">{{ formatDate(row.createdAt) }}</td>
-              <td class="py-2 px-3 whitespace-nowrap font-mono">{{ formatBytes(row.sizeBytes) }}</td>
+              <td class="py-2 px-3 whitespace-nowrap tabular-nums">{{ formatBytes(row.sizeBytes) }}</td>
               <td class="py-2 px-3 text-ink-600 whitespace-pre-line">{{ row.notes || '—' }}</td>
               <td class="py-2 px-3 whitespace-nowrap text-right">
                 <span class="btn-actions">

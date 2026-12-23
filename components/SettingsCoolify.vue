@@ -81,8 +81,8 @@ async function copyCode() {
   <form class="panel" @submit.prevent="save">
     <div class="panel-header">
       <span class="panel-title">Coolify (blokir otomatis langganan)</span>
-      <span v-if="saved?.configured" class="badge" :class="saved.dryRun ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'">{{ saved.dryRun ? 'Mode uji' : 'Aktif' }}</span>
-      <span v-else class="badge bg-ink-100 text-ink-500">Belum diatur</span>
+      <span v-if="saved?.configured" class="badge" :class="saved.dryRun ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'">{{ saved.dryRun ? 'Mode uji' : 'Aktif' }}</span>
+      <span v-else class="badge bg-ink-200 text-ink-500">Belum diatur</span>
     </div>
     <div class="p-4 space-y-4">
       <p class="text-xs text-ink-500">Aplikasi klien yang dihubungkan ke langganan ditangguhkan otomatis saat invoicenya melewati tenggat, dan aktif lagi setelah lunas. Dicek tiap hari mulai 07.00 WIB.</p>
@@ -99,7 +99,7 @@ async function copyCode() {
 
       <div v-if="test" class="rounded-panel border p-3 text-sm" :class="test.ok ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'">
         <div class="font-medium">{{ test.ok ? 'Coolify terhubung' : 'Coolify tidak terhubung' }}</div>
-        <p v-if="test.ok" class="text-xs text-ink-500 font-mono">{{ test.version ? `versi ${test.version} · ` : '' }}{{ test.applications }} aplikasi · {{ test.latencyMs }} ms</p>
+        <p v-if="test.ok" class="text-xs text-ink-500 tabular-nums">{{ test.version ? `versi ${test.version} · ` : '' }}{{ test.applications }} aplikasi · {{ test.latencyMs }} ms</p>
         <p v-if="test.ok" class="text-xs text-ink-500 mt-1">Tes ini hanya membaca. Izin write dan deploy hanya dipakai cara Hentikan aplikasi dan Env SUSPENDED.</p>
         <p v-else class="text-xs text-red-600">{{ test.error }}</p>
       </div>
@@ -115,7 +115,7 @@ async function copyCode() {
           <label v-for="(m, key) in BLOCK_MODES" :key="key" class="rounded-lg border p-3 cursor-pointer" :class="form.mode === key ? 'border-accent-500 bg-accent-50' : 'border-ink-200 hover:border-ink-300'">
             <span class="flex items-center gap-2 text-sm font-medium">
               <input v-model="form.mode" type="radio" name="coolify-mode" :value="key" class="accent-accent-600" />{{ m.label }}
-              <span v-if="key === 'traefik'" class="badge bg-emerald-50 text-emerald-700">Disarankan</span>
+              <span v-if="key === 'traefik'" class="badge bg-emerald-100 text-emerald-700">Disarankan</span>
             </span>
             <span class="block text-xs text-ink-500 mt-1">{{ m.description }}</span>
           </label>
@@ -145,7 +145,7 @@ async function copyCode() {
       <div class="space-y-3">
         <p class="text-sm text-ink-600">Untuk aplikasi Nuxt: simpan sebagai <code class="font-mono text-xs">server/middleware/00-suspended.js</code>, lalu deploy sekali. Untuk framework lain, buat hal yang sama: bila env <code class="font-mono text-xs">SUSPENDED</code> bernilai <code class="font-mono text-xs">true</code>, balas semua permintaan dengan status 503 dan halaman pemberitahuan.</p>
         <p class="text-sm text-ink-600">Bila health check aplikasi di Coolify memakai HTTP, kecualikan alamatnya di kode ini. Kalau tidak, status 503 membuat aplikasi dianggap rusak.</p>
-        <pre class="text-xs font-mono bg-ink-900 text-ink-100 rounded-lg p-3 overflow-auto max-h-80">{{ code }}</pre>
+        <pre class="text-xs tabular-nums bg-ink-900 text-ink-100 rounded-lg p-3 overflow-auto max-h-80">{{ code }}</pre>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="showCode = false">Tutup</button>
           <button type="button" class="btn-primary" @click="copyCode"><ClipboardDocumentIcon class="w-4 h-4" />Salin kode</button>

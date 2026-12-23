@@ -226,7 +226,7 @@ onBeforeRouteLeave(async () => {
     <div class="flex items-start justify-between gap-3 flex-wrap">
       <div>
         <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-xl font-bold font-mono">{{ quote.number }} <span class="text-ink-400">v{{ quote.version }}</span></h1>
+          <h1 class="page-title">{{ quote.number }} <span class="text-ink-400">v{{ quote.version }}</span></h1>
           <span class="badge" :class="systemQuoteStatusBadge(quote.status)">{{ systemQuoteStatusLabel(quote.status) }}</span>
         </div>
         <p class="text-sm text-ink-500">{{ quote.project.customerName }}</p>
@@ -265,7 +265,7 @@ onBeforeRouteLeave(async () => {
       </div>
     </div>
 
-    <div v-if="staleRates" class="panel p-3 flex items-center justify-between gap-3 bg-amber-50 border-amber-200 text-sm text-amber-800">
+    <div v-if="staleRates" class="panel p-4 flex items-center justify-between gap-3 bg-amber-50 border-amber-200 text-sm text-amber-800">
       <span>{{ staleRates }} baris memakai tarif lama (berbeda dari Pengaturan → Harga).</span>
       <button type="button" class="btn-secondary" :disabled="busy" @click="refreshRates"><ArrowPathIcon class="w-4 h-4" />Perbarui ke tarif terbaru</button>
     </div>
@@ -288,7 +288,7 @@ onBeforeRouteLeave(async () => {
           <div class="divide-y divide-ink-100">
             <div v-for="(mod, i) in form.modules" :key="i" class="p-3 space-y-2">
               <div class="flex flex-wrap sm:flex-nowrap items-start gap-2">
-                <span class="text-xs text-ink-400 font-mono pt-2 w-5">{{ i + 1 }}</span>
+                <span class="text-xs text-ink-400 tabular-nums pt-2 w-5">{{ i + 1 }}</span>
                 <div class="flex-1 space-y-1.5 min-w-0 basis-[calc(100%-2rem)] sm:basis-auto">
                   <input v-model="mod.name" class="input font-medium" placeholder="Nama modul" :disabled="!isDraft" required />
                   <textarea v-model="mod.description" class="input text-sm" rows="1" placeholder="Deskripsi untuk klien (opsional)" :disabled="!isDraft" />

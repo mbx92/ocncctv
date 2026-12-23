@@ -7,7 +7,7 @@ const variantUi = computed(() => {
   if (state.variant === 'primary') {
     return {
       icon: CheckIcon,
-      wrap: 'bg-teal-50 text-teal-700',
+      wrap: 'bg-accent-100 text-accent-700',
       btn: 'btn-primary'
     }
   }

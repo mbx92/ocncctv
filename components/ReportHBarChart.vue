@@ -26,7 +26,7 @@ function barWidth(v) {
       <div class="flex items-center justify-between gap-2 text-sm min-w-0">
         <span class="font-medium truncate">{{ item[labelKey] }}</span>
         <span
-          class="font-mono text-xs shrink-0"
+          class="tabular-nums text-xs shrink-0"
           :class="signed && Number(item[valueKey]) < 0 ? 'text-red-600' : 'text-ink-600'"
         >
           {{ formatIDR(item[valueKey]) }}

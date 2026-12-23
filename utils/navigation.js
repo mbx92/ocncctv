@@ -91,6 +91,35 @@ export function navItemActive(item, path) {
   return hit(item.to) || (item.match || []).some(hit)
 }
 
+/** Kelompok menu yang cocok dengan kata kunci; kelompok kosong dibuang. */
+export function filterNavigation(groups, text) {
+  const query = String(text || '').trim().toLocaleLowerCase('id')
+  if (!query) return groups
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => `${group.label} ${item.label} ${item.keywords || ''}`.toLocaleLowerCase('id').includes(query))
+    }))
+    .filter((group) => group.items.length)
+}
+
+// Bilah bawah di HP; menu lain dibuka lewat tombol "Menu".
+export function bottomNavForRole(role) {
+  if (role === 'technician') {
+    return [
+      { to: '/', label: 'Beranda', icon: Squares2X2Icon },
+      { to: '/projects', label: 'Proyek saya', icon: FolderIcon },
+      { to: '/wages', label: 'Upah', icon: BanknotesIcon }
+    ]
+  }
+  return [
+    { to: '/', label: 'Beranda', icon: Squares2X2Icon },
+    { to: '/rab', label: 'RAB', icon: ClipboardDocumentListIcon },
+    { to: '/projects', label: 'Proyek', icon: FolderIcon },
+    { to: '/sales', label: 'Keuangan', icon: BanknotesIcon, match: ['/expenses', '/capital', '/reports'] }
+  ]
+}
+
 export function navigationForRole(role) {
   const current = role || 'staff'
   return navigationGroups

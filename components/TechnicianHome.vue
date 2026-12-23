@@ -13,30 +13,30 @@ const projects = computed(() => (data.value?.projects || []).slice(0, 8))
   <div class="space-y-4">
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">Halo{{ data?.technician?.name ? `, ${data.technician.name}` : '' }}</h1>
+        <h1 class="page-title">Halo{{ data?.technician?.name ? `, ${data.technician.name}` : '' }}</h1>
         <p class="text-xs text-ink-500">Proyek dan upah yang tercatat untuk kamu.</p>
       </div>
-      <button class="btn-secondary" :disabled="status === 'pending'" @click="refresh()">
+      <button class="btn-secondary whitespace-nowrap shrink-0" :disabled="status === 'pending'" @click="refresh()">
         <ArrowPathIcon class="w-4 h-4" />Muat ulang
       </button>
     </div>
 
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Proyek</div>
-        <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold">{{ summary.projectCount }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Proyek</div>
+        <div class="mt-1 text-lg sm:text-2xl tabular-nums font-semibold tracking-tight">{{ summary.projectCount }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Total upah</div>
-        <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold text-teal-700">{{ formatIDR(summary.wageTotal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Total upah</div>
+        <div class="mt-1 text-lg sm:text-2xl tabular-nums font-semibold tracking-tight">{{ formatIDR(summary.wageTotal) }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Sudah dibayar</div>
-        <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold text-green-700">{{ formatIDR(summary.paidTotal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Sudah dibayar</div>
+        <div class="mt-1 text-lg sm:text-2xl tabular-nums font-semibold tracking-tight">{{ formatIDR(summary.paidTotal) }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Belum dibayar</div>
-        <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold text-amber-800">{{ formatIDR(summary.unpaidTotal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Belum dibayar</div>
+        <div class="mt-1 text-lg sm:text-2xl tabular-nums font-semibold tracking-tight">{{ formatIDR(summary.unpaidTotal) }}</div>
       </div>
     </div>
 
@@ -61,7 +61,7 @@ const projects = computed(() => (data.value?.projects || []).slice(0, 8))
             </div>
           </div>
           <div class="text-right shrink-0">
-            <div class="font-mono text-sm">{{ formatIDR(p.wageAmount) }}</div>
+            <div class="tabular-nums text-sm">{{ formatIDR(p.wageAmount) }}</div>
             <span class="badge text-[10px]" :class="technicianPayStatus(p).class">{{ technicianPayStatus(p).label }}</span>
           </div>
         </NuxtLink>

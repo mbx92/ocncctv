@@ -36,7 +36,7 @@ function width(v) {
   <div class="space-y-3">
     <div class="flex items-center justify-between text-sm gap-2">
       <span class="text-ink-500">Revenue bersih</span>
-      <span class="font-mono font-semibold text-teal-700">{{ formatIDR(segments.rev) }}</span>
+      <span class="tabular-nums font-semibold text-teal-700">{{ formatIDR(segments.rev) }}</span>
     </div>
     <div v-if="segments.items.length" class="h-8 rounded-panel bg-ink-100 overflow-hidden flex">
       <div
@@ -53,7 +53,7 @@ function width(v) {
       <li v-for="s in segments.items" :key="s.key" class="flex items-center gap-1.5 min-w-0">
         <span class="w-2 h-2 rounded-sm shrink-0" :style="{ background: s.color }"></span>
         <span class="truncate text-ink-600">{{ s.label }}</span>
-        <span class="font-mono text-ink-500 ml-auto shrink-0">{{ formatIDR(s.value) }}</span>
+        <span class="tabular-nums text-ink-500 ml-auto shrink-0">{{ formatIDR(s.value) }}</span>
       </li>
     </ul>
     <p v-if="!segments.items.length" class="text-sm text-ink-500 text-center py-2">Tidak ada data pada rentang ini.</p>

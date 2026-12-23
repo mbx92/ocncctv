@@ -9,22 +9,22 @@ const projects = computed(() => data.value?.projects || [])
 <template>
   <div class="space-y-4">
     <div>
-      <h1 class="text-xl font-bold">Upah</h1>
+      <h1 class="page-title">Upah</h1>
       <p class="text-xs text-ink-500">Nominal dari pembagian upah proyek, plus status pembayaran dari kas.</p>
     </div>
 
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Total upah</div>
-        <div class="mt-1 text-xl font-mono font-semibold">{{ formatIDR(summary.wageTotal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Total upah</div>
+        <div class="mt-1 text-xl tabular-nums font-semibold">{{ formatIDR(summary.wageTotal) }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Sudah dibayar</div>
-        <div class="mt-1 text-xl font-mono font-semibold text-green-700">{{ formatIDR(summary.paidTotal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Sudah dibayar</div>
+        <div class="mt-1 text-xl tabular-nums font-semibold text-green-700">{{ formatIDR(summary.paidTotal) }}</div>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Belum dibayar</div>
-        <div class="mt-1 text-xl font-mono font-semibold text-amber-800">{{ formatIDR(summary.unpaidTotal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Belum dibayar</div>
+        <div class="mt-1 text-xl tabular-nums font-semibold text-amber-800">{{ formatIDR(summary.unpaidTotal) }}</div>
       </div>
     </div>
 
@@ -62,9 +62,9 @@ const projects = computed(() => data.value?.projects || [])
     </div>
 
     <div class="md:hidden space-y-2">
-      <div v-for="p in projects" :key="p.id" class="panel p-3 space-y-1">
+      <div v-for="p in projects" :key="p.id" class="panel p-4 space-y-1">
         <NuxtLink :to="`/projects/${p.id}`" class="font-medium hover:text-accent-600">{{ p.name }}</NuxtLink>
-        <div class="text-sm font-mono">{{ formatIDR(p.wageAmount) }}</div>
+        <div class="text-sm tabular-nums">{{ formatIDR(p.wageAmount) }}</div>
         <div class="text-xs text-ink-500">
           Dibayar {{ formatIDR(p.paidAmount) }} · sisa {{ formatIDR(p.unpaidAmount) }}
         </div>

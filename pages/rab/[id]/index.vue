@@ -56,7 +56,7 @@ const {
     <div class="flex items-start gap-3">
       <NuxtLink to="/rab" class="btn-secondary mt-0.5"><ArrowLeftIcon class="w-4 h-4" /></NuxtLink>
       <div class="min-w-0 flex-1">
-        <h1 class="text-xl font-bold break-words">{{ order.title }}</h1>
+        <h1 class="page-title break-words">{{ order.title }}</h1>
         <p class="text-sm text-ink-500">{{ order.customerName }} · {{ formatDate(order.date) }}</p>
       </div>
       <div class="flex flex-col items-end gap-1 shrink-0">
@@ -84,10 +84,10 @@ const {
 
     <div
       v-if="order.projectId || order.project"
-      class="panel p-3 flex items-center justify-between gap-2"
+      class="panel p-4 flex items-center justify-between gap-2"
     >
       <div class="text-sm">
-        <div class="text-xs uppercase font-semibold text-ink-400">Proyek</div>
+        <div class="text-xs font-medium text-ink-500">Proyek</div>
         <div class="font-medium">{{ order.project?.name || order.title }}</div>
       </div>
       <NuxtLink :to="`/projects/${order.projectId || order.project.id}`" class="btn-secondary">
@@ -132,7 +132,7 @@ const {
 
       <div v-else class="p-4 space-y-1 text-sm">
         <div class="flex justify-between gap-2"><span class="text-ink-500">Pelanggan</span><span>{{ order.customerName }}</span></div>
-        <div class="flex justify-between gap-2"><span class="text-ink-500">Tanggal</span><span class="font-mono">{{ formatDate(order.date) }}</span></div>
+        <div class="flex justify-between gap-2"><span class="text-ink-500">Tanggal</span><span class="tabular-nums">{{ formatDate(order.date) }}</span></div>
         <div class="flex justify-between gap-2">
           <span class="text-ink-500">Tipe</span>
           <span v-if="order.jobType" class="badge" :class="jobTypeClass(order.jobType)">{{ jobTypeLabel[order.jobType] }}</span>
@@ -174,7 +174,7 @@ const {
                   <span v-else-if="line.lineType === 'service'"> · tanpa stok</span>
                 </div>
               </div>
-              <span class="font-mono shrink-0">{{ formatIDR(lineAmount(line)) }}</span>
+              <span class="tabular-nums shrink-0">{{ formatIDR(lineAmount(line)) }}</span>
             </div>
             <p v-if="!(order.lines || []).length" class="text-sm text-ink-500">Belum ada baris.</p>
           </div>

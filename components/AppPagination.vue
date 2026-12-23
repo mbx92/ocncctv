@@ -39,7 +39,7 @@ function go(p) {
 <template>
   <div
     v-if="total > 0"
-    class="app-pagination flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3 py-2.5 border-t border-ink-200 min-w-0 overflow-x-hidden"
+    class="app-pagination flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 border-t border-ink-200 min-w-0 overflow-x-hidden"
   >
     <div class="flex items-center gap-2 min-w-0 order-2 sm:order-1">
       <p class="text-xs text-ink-500 tabular-nums whitespace-nowrap">
@@ -61,12 +61,12 @@ function go(p) {
 
     <nav
       v-if="totalPages > 1"
-      class="inline-flex items-center self-start sm:self-auto max-w-full rounded-panel border border-ink-200 bg-white overflow-x-auto overflow-y-hidden no-scrollbar divide-x divide-ink-200 order-1 sm:order-2"
+      class="inline-flex items-center self-start sm:self-auto max-w-full gap-1 overflow-x-auto overflow-y-hidden no-scrollbar order-1 sm:order-2"
       aria-label="Navigasi halaman"
     >
       <button
         type="button"
-        class="h-10 w-10 inline-flex items-center justify-center text-ink-600 hover:bg-ink-50 disabled:text-ink-300 disabled:hover:bg-transparent disabled:cursor-not-allowed touch-manipulation"
+        class="h-9 w-9 shrink-0 rounded-lg inline-flex items-center justify-center text-ink-600 hover:bg-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent disabled:cursor-not-allowed touch-manipulation"
         :disabled="page === 1"
         aria-label="Halaman sebelumnya"
         @click="go(page - 1)"
@@ -77,8 +77,8 @@ function go(p) {
         v-for="n in pageNumbers"
         :key="n"
         type="button"
-        class="h-10 min-w-10 px-2.5 text-xs font-medium tabular-nums transition-colors touch-manipulation"
-        :class="n === page ? 'bg-accent-500 text-white' : 'text-ink-600 hover:bg-ink-50'"
+        class="h-9 min-w-9 px-2 rounded-lg text-sm font-medium tabular-nums transition-colors touch-manipulation"
+        :class="n === page ? 'bg-ink-100 text-ink-900 font-semibold' : 'text-ink-600 hover:bg-ink-100'"
         :aria-current="n === page ? 'page' : undefined"
         :aria-label="`Halaman ${n}`"
         @click="go(n)"
@@ -87,7 +87,7 @@ function go(p) {
       </button>
       <button
         type="button"
-        class="h-10 w-10 inline-flex items-center justify-center text-ink-600 hover:bg-ink-50 disabled:text-ink-300 disabled:hover:bg-transparent disabled:cursor-not-allowed touch-manipulation"
+        class="h-9 w-9 shrink-0 rounded-lg inline-flex items-center justify-center text-ink-600 hover:bg-ink-100 disabled:text-ink-300 disabled:hover:bg-transparent disabled:cursor-not-allowed touch-manipulation"
         :disabled="page === totalPages"
         aria-label="Halaman berikutnya"
         @click="go(page + 1)"

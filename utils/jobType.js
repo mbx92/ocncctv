@@ -16,5 +16,5 @@ export function normalizeJobType(value) {
 }
 
 export function jobTypeClass(value) {
-  return jobTypeBadge[value] || 'bg-ink-100 text-ink-500'
+  return jobTypeBadge[value] || 'bg-ink-200 text-ink-500'
 }

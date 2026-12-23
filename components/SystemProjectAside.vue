@@ -61,13 +61,13 @@ const activeSub = computed(() => (props.project.subscriptions || []).find((x) =>
         </div>
         <div class="flex items-baseline justify-between gap-3 px-4 py-2 border-t border-ink-100">
           <dt class="text-ink-600">Perkiraan laba</dt>
-          <dd class="text-xl font-bold font-mono tabular-nums" :class="s.grossProfit >= 0 ? 'text-emerald-700' : 'text-red-600'">{{ formatIDR(s.grossProfit) }}</dd>
+          <dd class="text-xl font-bold tabular-nums" :class="s.grossProfit >= 0 ? 'text-emerald-700' : 'text-red-600'">{{ formatIDR(s.grossProfit) }}</dd>
         </div>
         <div class="flex justify-between gap-3 px-4 pb-2">
-          <dt class="text-ink-600">Margin</dt><dd class="font-mono text-sm tabular-nums text-emerald-700">{{ margin }}%</dd>
+          <dt class="text-ink-600">Margin</dt><dd class="tabular-nums text-sm tabular-nums text-emerald-700">{{ margin }}%</dd>
         </div>
         <div v-if="s.estimatedCost" class="flex justify-between gap-3 px-4 pb-2 text-xs text-ink-500">
-          <dt>Estimasi biaya tim (penawaran)</dt><dd class="font-mono tabular-nums">{{ formatIDR(s.estimatedCost) }}</dd>
+          <dt>Estimasi biaya tim (penawaran)</dt><dd class="tabular-nums">{{ formatIDR(s.estimatedCost) }}</dd>
         </div>
         <div class="px-4 pb-3">
           <button type="button" class="text-xs text-accent-700 hover:underline inline-flex items-center gap-1" @click="emit('go', 'biaya')">
@@ -78,13 +78,13 @@ const activeSub = computed(() => (props.project.subscriptions || []).find((x) =>
     </div>
 
     <div v-else class="panel p-4 space-y-1">
-      <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Nilai proyek</div>
-      <div class="text-2xl font-bold font-mono tabular-nums">{{ formatIDR(activeQuote?.total ?? project.estimatedValue ?? 0) }}</div>
+      <div class="text-xs font-medium text-ink-500">Nilai proyek</div>
+      <div class="text-2xl font-bold tabular-nums">{{ formatIDR(activeQuote?.total ?? project.estimatedValue ?? 0) }}</div>
       <div v-if="activeQuote" class="text-xs text-ink-500">{{ activeQuote.number }} v{{ activeQuote.version }} · {{ systemQuoteStatusLabel(activeQuote.status) }}</div>
       <div v-else-if="project.estimatedValue" class="text-xs text-ink-500">Perkiraan awal</div>
       <div v-else class="text-xs text-ink-500">Belum ada penawaran</div>
       <div v-if="activeQuote?.recurringTotal" class="text-sm pt-2">
-        + <span class="font-mono tabular-nums">{{ formatIDR(activeQuote.recurringTotal) }}</span> / {{ activeQuote.recurringCycle === 'yearly' ? 'tahun' : 'bulan' }} setelah serah terima
+        + <span class="tabular-nums">{{ formatIDR(activeQuote.recurringTotal) }}</span> / {{ activeQuote.recurringCycle === 'yearly' ? 'tahun' : 'bulan' }} setelah serah terima
       </div>
     </div>
 
@@ -92,7 +92,7 @@ const activeSub = computed(() => (props.project.subscriptions || []).find((x) =>
     <div v-if="contract" class="panel overflow-hidden">
       <div class="panel-header">
         <span class="panel-title">Tagihan</span>
-        <span class="badge" :class="fullyPaid ? 'bg-emerald-50 text-emerald-700' : s.overdue ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'">
+        <span class="badge" :class="fullyPaid ? 'bg-emerald-100 text-emerald-700' : s.overdue ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'">
           {{ fullyPaid ? 'Lunas' : s.overdue ? 'Lewat jatuh tempo' : 'Belum lunas' }}
         </span>
       </div>
@@ -112,12 +112,12 @@ const activeSub = computed(() => (props.project.subscriptions || []).find((x) =>
             <div class="text-sm font-semibold">{{ nextPayment.label }}<span v-if="nextPayment.trigger" class="font-normal text-ink-500"> · {{ nextPayment.trigger }}</span></div>
             <div class="text-xs" :class="nextOverdue ? 'text-red-600' : 'text-ink-500'">
               <template v-if="nextPayment.status === 'invoiced'">
-                <span class="font-mono">{{ nextPayment.invoiceNumber }}</span><span v-if="nextPayment.dueDate"> · jatuh tempo {{ formatDate(nextPayment.dueDate) }}</span>
+                <span class="tabular-nums">{{ nextPayment.invoiceNumber }}</span><span v-if="nextPayment.dueDate"> · jatuh tempo {{ formatDate(nextPayment.dueDate) }}</span>
               </template>
               <template v-else>Rencana — belum ditagihkan</template>
             </div>
           </div>
-          <span class="font-mono text-sm tabular-nums shrink-0">{{ formatIDR(nextPayment.amount) }}</span>
+          <span class="tabular-nums text-sm tabular-nums shrink-0">{{ formatIDR(nextPayment.amount) }}</span>
         </div>
         <div class="flex flex-wrap gap-2">
           <button
@@ -140,13 +140,13 @@ const activeSub = computed(() => (props.project.subscriptions || []).find((x) =>
     <div v-if="activeSub || recurringItems.length" class="panel">
       <div class="panel-header">
         <span class="panel-title">Setelah serah terima</span>
-        <span class="badge" :class="activeSub ? 'bg-emerald-50 text-emerald-700' : 'bg-ink-100 text-ink-600'">{{ activeSub ? 'Aktif' : 'Belum aktif' }}</span>
+        <span class="badge" :class="activeSub ? 'bg-emerald-100 text-emerald-700' : 'bg-ink-200 text-ink-600'">{{ activeSub ? 'Aktif' : 'Belum aktif' }}</span>
       </div>
       <template v-if="activeSub">
         <dl class="text-sm px-4 py-2 space-y-1.5">
           <div class="flex justify-between gap-3"><dt class="text-ink-600">Tarif</dt><dd class="num">{{ formatIDR(activeSub.amount) }}/{{ activeSub.cycle === 'yearly' ? 'thn' : 'bln' }}</dd></div>
           <div v-if="activeSub.nextDueDate" class="flex justify-between gap-3"><dt class="text-ink-600">Jatuh tempo berikutnya</dt><dd>{{ formatDate(activeSub.nextDueDate) }}</dd></div>
-          <div v-if="activeSub.cycle === 'yearly'" class="flex justify-between gap-3 text-xs text-ink-500"><dt>Setara per bulan</dt><dd class="font-mono">{{ formatIDR(monthlyEquivalent(activeSub.amount, 'yearly')) }}</dd></div>
+          <div v-if="activeSub.cycle === 'yearly'" class="flex justify-between gap-3 text-xs text-ink-500"><dt>Setara per bulan</dt><dd class="tabular-nums">{{ formatIDR(monthlyEquivalent(activeSub.amount, 'yearly')) }}</dd></div>
         </dl>
         <div class="px-4 pb-3">
           <NuxtLink :to="`/subscriptions/${activeSub.id}`" class="text-xs text-accent-700 hover:underline inline-flex items-center gap-1">

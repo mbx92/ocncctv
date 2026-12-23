@@ -110,7 +110,7 @@ function acquisitionLabel(m) {
     <SectionTabs :tabs="STOCK_TABS" />
     <div class="flex items-center justify-between gap-2">
       <div>
-        <h1 class="text-xl font-bold">Peralatan</h1>
+        <h1 class="page-title">Peralatan</h1>
         <p class="text-xs text-ink-500">
           Alat usaha untuk pemasangan CCTV. Yang sudah ada masuk aset/modal; beli baru tercatat pengeluaran.
         </p>
@@ -121,14 +121,14 @@ function acquisitionLabel(m) {
     </div>
 
     <div class="grid grid-cols-2 gap-2 sm:gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Aset (sudah dimiliki)</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold">{{ formatIDR(ownedTotal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Aset (sudah dimiliki)</div>
+        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight">{{ formatIDR(ownedTotal) }}</div>
         <p class="text-xs text-ink-400 mt-1">Tidak potong kas. Tampil di Modal.</p>
       </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Beli baru</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-red-600">{{ formatIDR(purchasedTotal) }}</div>
+      <div class="panel p-4">
+        <div class="text-xs font-medium text-ink-500">Beli baru</div>
+        <div class="mt-1 tabular-nums text-lg sm:text-xl font-semibold tracking-tight text-red-600">{{ formatIDR(purchasedTotal) }}</div>
         <p class="text-xs text-ink-400 mt-1">Pengeluaran, potong estimasi kas.</p>
       </div>
     </div>
@@ -146,7 +146,7 @@ function acquisitionLabel(m) {
     </div>
 
     <div class="md:hidden space-y-2">
-      <div v-for="m in paged" :key="m.id" class="panel p-3 space-y-3">
+      <div v-for="m in paged" :key="m.id" class="panel p-4 space-y-3">
         <div class="flex gap-3">
           <div class="w-14 h-14 rounded border border-ink-200 bg-ink-50 overflow-hidden shrink-0 flex items-center justify-center">
             <img v-if="m.imageKey" :src="`/api/machines/${m.id}/image`" alt="" class="w-full h-full object-cover" />
@@ -165,20 +165,20 @@ function acquisitionLabel(m) {
         </div>
         <dl class="grid grid-cols-2 gap-2 text-sm">
           <div class="rounded-panel bg-ink-50 px-2.5 py-2">
-            <dt class="text-[10px] uppercase tracking-wide text-ink-500">Qty</dt>
-            <dd class="font-mono font-medium mt-0.5">{{ machineQty(m) }}</dd>
+            <dt class="text-xs text-ink-500">Qty</dt>
+            <dd class="tabular-nums font-medium mt-0.5">{{ machineQty(m) }}</dd>
           </div>
           <div class="rounded-panel bg-ink-50 px-2.5 py-2">
-            <dt class="text-[10px] uppercase tracking-wide text-ink-500">Harga satuan</dt>
-            <dd class="font-mono font-medium mt-0.5">{{ formatIDR(m.purchasePrice) }}</dd>
+            <dt class="text-xs text-ink-500">Harga satuan</dt>
+            <dd class="tabular-nums font-medium mt-0.5">{{ formatIDR(m.purchasePrice) }}</dd>
           </div>
           <div class="rounded-panel bg-ink-50 px-2.5 py-2 col-span-2">
-            <dt class="text-[10px] uppercase tracking-wide text-ink-500">Nilai tercatat</dt>
-            <dd class="font-mono font-medium mt-0.5">{{ formatIDR(machineTotal(m)) }}</dd>
+            <dt class="text-xs text-ink-500">Nilai tercatat</dt>
+            <dd class="tabular-nums font-medium mt-0.5">{{ formatIDR(machineTotal(m)) }}</dd>
           </div>
           <div class="rounded-panel bg-ink-50 px-2.5 py-2 col-span-2">
-            <dt class="text-[10px] uppercase tracking-wide text-ink-500">Tanggal</dt>
-            <dd class="font-mono font-medium mt-0.5">{{ m.purchaseDate ? formatDate(m.purchaseDate) : '—' }}</dd>
+            <dt class="text-xs text-ink-500">Tanggal</dt>
+            <dd class="tabular-nums font-medium mt-0.5">{{ m.purchaseDate ? formatDate(m.purchaseDate) : '—' }}</dd>
           </div>
         </dl>
         <div v-if="isAdmin" class="btn-actions border-t border-ink-100 pt-2">
@@ -243,7 +243,7 @@ function acquisitionLabel(m) {
               <td class="num">{{ machineQty(m) }}</td>
               <td class="num">{{ formatIDR(m.purchasePrice) }}</td>
               <td class="num font-medium">{{ formatIDR(machineTotal(m)) }}</td>
-              <td class="whitespace-nowrap font-mono text-xs">{{ m.purchaseDate ? formatDate(m.purchaseDate) : '—' }}</td>
+              <td class="whitespace-nowrap tabular-nums text-xs">{{ m.purchaseDate ? formatDate(m.purchaseDate) : '—' }}</td>
               <td class="whitespace-nowrap text-right">
                 <div v-if="isAdmin" class="btn-actions justify-end">
                   <button class="btn-action" @click="openEdit(m)"><PencilSquareIcon class="w-3.5 h-3.5" />Edit</button>
@@ -314,7 +314,7 @@ function acquisitionLabel(m) {
         </div>
         <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 text-sm flex justify-between gap-2">
           <span class="text-ink-500">Nilai tercatat</span>
-          <span class="font-mono font-semibold">{{ formatIDR(formTotal) }}</span>
+          <span class="tabular-nums font-semibold">{{ formatIDR(formTotal) }}</span>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div class="date-field">

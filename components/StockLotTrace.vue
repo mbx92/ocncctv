@@ -29,7 +29,7 @@ function returnedQty(lot) {
               <span v-if="returnedQty(lot)"> · kembali ke stok {{ formatNumber(returnedQty(lot)) }} {{ lot.unit }}</span>
             </div>
           </div>
-          <span class="font-mono text-xs text-ink-400">{{ formatDate(lot.receivedDate) }}</span>
+          <span class="tabular-nums text-xs text-ink-400">{{ formatDate(lot.receivedDate) }}</span>
         </div>
         <ul v-if="lot.moves.length" class="space-y-1 text-xs text-ink-600">
           <li v-for="move in lot.moves" :key="move.id">
