@@ -1,314 +1,269 @@
 <script setup>
-import { ArrowPathIcon, ArrowTrendingUpIcon, ArrowTrendingDownIcon, ChartBarIcon, CheckCircleIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, ChartBarIcon, CheckIcon } from '@heroicons/vue/24/outline'
 
 const isTechnician = computed(() => useState('authUser').value?.role === 'technician')
 const { data, refresh, status } = await useFetch('/api/dashboard', {
   immediate: !isTechnician.value
 })
-
-const monthLabel = computed(() => {
-  const key = data.value?.month
-  if (!key) return ''
-  const [y, m] = key.split('-')
-  return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+const { data: monthly } = useFetch('/api/reports/monthly', {
+  query: { months: 6 },
+  immediate: !isTechnician.value,
+  lazy: true,
+  server: false
 })
 
-function deltaClass(n) {
-  if (n > 0) return 'text-green-600'
-  if (n < 0) return 'text-red-600'
-  return 'text-ink-400'
-}
-function signedPct(n) {
-  if (n == null) return '—'
-  const v = Number(n) || 0
-  return (v > 0 ? '+' : '') + v + '%'
-}
+const parseYmd = (v) => new Date(`${v}T00:00:00`)
+const longDate = (v) => (v ? parseYmd(v).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Dashboard')
+const today = computed(() => data.value?.range?.to || todayStr())
+const tomorrow = computed(() => {
+  const d = parseYmd(today.value)
+  d.setDate(d.getDate() + 1)
+  return d.toLocaleDateString('sv-SE')
+})
+const monthName = computed(() => parseYmd(today.value).toLocaleDateString('id-ID', { month: 'long' }))
+const periodLabel = computed(() => {
+  const d = parseYmd(today.value)
+  const until = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+  return `${d.getDate() > 1 ? '1 sampai ' : ''}${until}, dibanding periode sama bulan lalu`
+})
 
-const today = new Date().toLocaleDateString('sv-SE')
-const scheduleDays = computed(() => {
-  const list = data.value?.schedule || []
-  const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('sv-SE')
+const change = (n) => (n > 0 ? `naik ${n}%` : n < 0 ? `turun ${Math.abs(n)}%` : 'sama')
+const profitChange = computed(() => {
+  const n = data.value?.vsPrev?.netProfit || 0
+  return { text: change(n).replace(/^./, (c) => c.toUpperCase()), class: n > 0 ? 'bg-green-100 text-green-700' : n < 0 ? 'bg-red-100 text-red-600' : 'bg-ink-100 text-ink-600' }
+})
+
+const bars = computed(() => {
+  const list = (monthly.value || []).map((m) => ({
+    key: m.month,
+    label: parseYmd(`${m.month}-01`).toLocaleDateString('id-ID', { month: 'short' }),
+    // Bulan berjalan memakai angka yang sama dengan angka besar di sebelahnya.
+    value: m.month === data.value?.month ? data.value?.pl?.netProfit || 0 : m.netProfit,
+    current: m.month === data.value?.month
+  }))
+  const max = Math.max(...list.map((b) => Math.abs(b.value)), 1)
+  return list.map((b) => ({ ...b, height: Math.max((Math.abs(b.value) / max) * 100, 3), short: (b.value / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 }) }))
+})
+
+const strip = computed(() => {
+  const d = data.value || {}
+  const late = d.receivables?.overdueCount || 0
   return [
-    { key: today, label: 'Hari ini', items: list.filter((x) => x.date === today) },
-    { key: tomorrow, label: 'Besok', items: list.filter((x) => x.date === tomorrow) }
+    { label: 'Pendapatan', value: d.pl?.netRevenue, note: `${d.pl?.orderCount || 0} transaksi`, to: '/reports' },
+    { label: 'Kas keluar', value: d.pl?.totalCashOut, note: change(d.vsPrev?.totalCashOut || 0), to: '/expenses' },
+    { label: 'Piutang', value: d.receivables?.total, note: late ? `${late} tagihan terlambat` : 'tidak ada yang terlambat', bad: late > 0, to: '/sales?status=unpaid' },
+    { label: 'Berulang per bulan', value: d.mrr?.amount, note: `${d.mrr?.count || 0} langganan aktif`, to: '/subscriptions' }
   ]
 })
+
+const running = computed(() => data.value?.running || [])
+const projectMoney = computed(() => {
+  const value = running.value.reduce((a, p) => a + p.value, 0)
+  const remaining = running.value.reduce((a, p) => a + p.remaining, 0)
+  return { value, remaining, paid: value - remaining, percent: value ? Math.round(((value - remaining) / value) * 100) : 0 }
+})
+const paidPercent = (p) => (p.value ? Math.round(((p.value - p.remaining) / p.value) * 100) : 0)
+
+const ACTION_LIMIT = 5
 const showAllActions = ref(false)
 const actions = computed(() => {
   const list = data.value?.actions || []
-  return showAllActions.value ? list : list.slice(0, 6)
+  return showAllActions.value ? list : list.slice(0, ACTION_LIMIT)
 })
-const TONE = {
-  red: { dot: 'bg-red-500', chip: 'bg-red-50 text-red-700' },
-  amber: { dot: 'bg-amber-500', chip: 'bg-amber-50 text-amber-700' },
-  ink: { dot: 'bg-ink-300', chip: 'bg-ink-100 text-ink-600' }
-}
+const ACTION_BADGE = { red: 'bg-red-100 text-red-600', amber: 'bg-amber-100 text-amber-700', ink: 'bg-accent-100 text-accent-700' }
+
+const quoteParts = computed(() => {
+  const q = data.value?.quotes || {}
+  return [
+    { key: 'draft', label: 'Draft', count: q.draft || 0, color: 'bg-ink-300' },
+    { key: 'sent', label: 'Dikirim', count: q.sent || 0, color: 'bg-amber-400' },
+    { key: 'deal', label: 'Deal', count: q.deal || 0, color: 'bg-green-700' },
+    { key: 'lost', label: 'Batal', count: q.lost || 0, color: 'bg-red-500' }
+  ]
+})
+
 const lowStock = computed(() => [
-  ...(data.value?.lowMaterials || []).map((m) => ({ key: `m${m.id}`, name: m.name, to: '/materials', empty: m.stockStatus === 'empty', label: `${m.stockStatus === 'empty' ? 'Habis' : 'Menipis'} · ${formatNumber(m.stockQuantity)} ${m.unit || ''}` })),
-  ...(data.value?.lowPackaging || []).map((p) => ({ key: `p${p.id}`, name: p.name, to: '/products', empty: !p.stockQuantity, label: `${formatNumber(p.stockQuantity)} ${p.unit || ''}` }))
+  ...(data.value?.lowMaterials || []).map((m) => ({ key: `m${m.id}`, name: m.name, to: '/materials', empty: m.stockStatus === 'empty', label: m.stockStatus === 'empty' ? 'Habis' : `${formatNumber(m.stockQuantity)} ${m.unit || ''}` })),
+  ...(data.value?.lowPackaging || []).map((p) => ({ key: `p${p.id}`, name: p.name, to: '/products', empty: !p.stockQuantity, label: p.stockQuantity ? `${formatNumber(p.stockQuantity)} ${p.unit || ''}` : 'Habis' }))
 ])
+
+const details = computed(() => {
+  const d = data.value || {}
+  return [
+    { label: 'Omzet kotor', value: d.pl?.grossRevenue },
+    { label: 'Modal barang', value: d.pl?.cogs },
+    { label: 'Laba kotor', value: d.pl?.grossProfit, note: `margin ${d.pl?.grossProfitPercent || 0}%` },
+    { label: 'Pembelian stok', value: d.purchases?.amount, note: `${d.purchases?.count || 0} transaksi` },
+    { label: 'Estimasi kas', value: d.capital?.estimatedCash, note: `modal kas ${formatIDR(d.capital?.netCapital)}` },
+    { label: 'Aset alat', value: d.capital?.equipmentAssets }
+  ]
+})
+const linkClass = 'text-sm font-medium text-accent-500 hover:underline'
 </script>
 
 <template>
   <TechnicianHome v-if="isTechnician" />
-  <div v-else class="space-y-4">
-    <div class="flex items-start justify-between gap-2">
-        <div class="min-w-0">
-          <h1 class="text-xl font-bold">Dashboard</h1>
-          <p class="text-xs text-ink-500">
-            {{ monthLabel }} · {{ formatDate(data?.range?.from) }} – {{ formatDate(data?.range?.to) }}
-            <span class="text-ink-400"> (vs periode sama bulan lalu)</span>
-          </p>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <div class="hidden md:flex items-center gap-1.5">
-            <CatalogSyncBanner />
-            <RemindersBanner />
+  <div v-else class="space-y-3 md:space-y-4">
+    <div class="hidden md:flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-title">{{ longDate(today) }}</h1>
+        <p class="text-sm text-ink-500">{{ periodLabel }}</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <CatalogSyncBanner />
+        <RemindersBanner />
+        <button class="btn-secondary !px-2.5" aria-label="Muat ulang" title="Muat ulang" :disabled="status === 'pending'" @click="refresh()">
+          <ArrowPathIcon :class="status === 'pending' ? 'animate-spin' : ''" />
+        </button>
+        <NuxtLink to="/reports" class="btn-secondary"><ChartBarIcon />Laporan</NuxtLink>
+        <CreateMenu />
+      </div>
+    </div>
+
+    <DashboardSchedule
+      :schedule="data?.schedule || []"
+      :today="today"
+      :tomorrow="tomorrow"
+      :title="longDate(today)"
+      :pending="status === 'pending'"
+      @refresh="refresh()"
+    />
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-4">
+      <section class="panel p-4 sm:p-6 lg:col-span-2 min-w-0 flex flex-col">
+        <div class="flex items-end justify-between gap-6 lg:mb-5">
+          <div class="min-w-0">
+            <h2 class="panel-title">Laba bersih {{ monthName }}</h2>
+            <p class="mt-1 text-[2rem] leading-10 sm:text-[2.75rem] sm:leading-[3rem] font-semibold tracking-[-0.025em] whitespace-nowrap" :class="(data?.pl?.netProfit || 0) < 0 ? 'text-red-600' : ''">{{ formatIDR(data?.pl?.netProfit) }}</p>
+            <p class="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-500">
+              <span class="badge" :class="profitChange.class">{{ profitChange.text }}</span>dari periode yang sama bulan lalu
+            </p>
+            <p v-if="bars.length" class="mt-2 hidden xl:block text-xs text-ink-500">Grafik dalam juta rupiah</p>
           </div>
-          <NuxtLink to="/reports" class="btn-secondary !px-2.5" aria-label="Laporan">
-            <ChartBarIcon class="w-4 h-4" /><span class="hidden sm:inline">Laporan</span>
+          <div v-if="bars.length" class="hidden xl:flex h-36 items-end gap-2.5 shrink-0" role="img" :aria-label="`Laba bersih dalam juta rupiah: ${bars.map((b) => `${b.label} ${b.short}`).join(', ')}`">
+            <div v-for="b in bars" :key="b.key" class="flex h-full w-11 flex-col items-center justify-end text-xs text-ink-500">
+              <span class="mb-1" :class="b.current ? 'font-semibold text-ink-900' : ''">{{ b.short }}</span>
+              <span class="block w-full min-h-0 rounded-lg" :class="b.value < 0 ? 'bg-red-200' : b.current ? 'bg-accent-500 dark:bg-accent-400' : 'bg-accent-100'" :style="{ height: `${b.height * 0.72}%` }" />
+              <span class="mt-1.5">{{ b.label }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="mt-5 lg:mt-auto grid grid-cols-2 xl:grid-cols-4 gap-x-4 gap-y-4 rounded-panel bg-ink-50 p-4">
+          <NuxtLink v-for="s in strip" :key="s.label" :to="s.to" class="group min-w-0">
+            <span class="block text-xs text-ink-500">{{ s.label }}</span>
+            <span class="block mt-0.5 text-base font-semibold tracking-tight truncate group-hover:underline">{{ formatIDR(s.value) }}</span>
+            <span class="block text-xs" :class="s.bad ? 'text-red-600' : 'text-ink-500'">{{ s.note }}</span>
           </NuxtLink>
-          <button class="btn-secondary !px-2.5" aria-label="Muat ulang" :disabled="status === 'pending'" @click="refresh()">
-            <ArrowPathIcon class="w-4 h-4" /><span class="hidden sm:inline">Muat ulang</span>
-          </button>
         </div>
-      </div>
+      </section>
 
-      <!-- 4 angka utama -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        <div class="panel p-3 sm:p-4">
-          <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Pendapatan</div>
-          <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold text-teal-700">{{ formatIDR(data?.pl?.netRevenue) }}</div>
-          <div class="mt-1 flex items-center gap-1 text-xs" :class="deltaClass(data?.vsPrev?.netRevenue)">
-            <ArrowTrendingUpIcon v-if="(data?.vsPrev?.netRevenue || 0) >= 0" class="w-3.5 h-3.5" />
-            <ArrowTrendingDownIcon v-else class="w-3.5 h-3.5" />
-            {{ signedPct(data?.vsPrev?.netRevenue) }}
-            <span class="text-ink-400 font-normal">{{ data?.pl?.orderCount || 0 }} transaksi</span>
+      <section class="panel p-4 sm:p-6 min-w-0">
+        <h2 class="panel-title">Uang proyek berjalan</h2>
+        <template v-if="projectMoney.value">
+          <div class="my-4 grid place-items-center">
+            <ProgressRing :percent="projectMoney.percent" :size="136" :stroke="16" :label="`${projectMoney.percent}% sudah dibayar`">
+              <span><span class="block text-xl font-semibold tracking-tight">{{ projectMoney.percent }}%</span><span class="block text-xs text-ink-500">terbayar</span></span>
+            </ProgressRing>
           </div>
-        </div>
-        <div class="panel p-3 sm:p-4">
-          <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Laba bersih</div>
-          <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold" :class="(data?.pl?.netProfit || 0) >= 0 ? 'text-green-700' : 'text-red-600'">
-            {{ formatIDR(data?.pl?.netProfit) }}
-          </div>
-          <div class="mt-1 text-xs" :class="deltaClass(data?.vsPrev?.netProfit)">
-            {{ signedPct(data?.vsPrev?.netProfit) }}
-            <span class="text-ink-400">margin {{ data?.pl?.netProfitPercent || 0 }}%</span>
-          </div>
-        </div>
-        <div class="panel p-3 sm:p-4">
-          <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Piutang</div>
-          <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold text-ink-900">{{ formatIDR(data?.receivables?.total) }}</div>
-          <div class="mt-1 text-xs" :class="data?.receivables?.overdueCount ? 'text-red-600' : 'text-ink-500'">
-            {{ data?.receivables?.overdueCount ? `${data.receivables.overdueCount} tagihan terlambat` : 'tidak ada yang terlambat' }}
-          </div>
-        </div>
-        <div class="panel p-3 sm:p-4">
-          <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Pendapatan berulang</div>
-          <div class="mt-1 text-lg sm:text-2xl font-mono font-semibold text-accent-700">{{ formatIDR(data?.mrr?.amount) }}</div>
-          <NuxtLink to="/subscriptions" class="mt-1 block text-xs text-ink-500 hover:underline">per bulan · {{ data?.mrr?.count || 0 }} langganan aktif</NuxtLink>
-        </div>
-      </div>
+          <dl class="space-y-2 text-sm">
+            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-accent-500 dark:bg-accent-400" /><dt class="text-ink-600">Sudah dibayar</dt><dd class="ml-auto font-semibold">{{ formatIDR(projectMoney.paid) }}</dd></div>
+            <div class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-ink-300" /><dt class="text-ink-600">Belum dibayar</dt><dd class="ml-auto font-semibold">{{ formatIDR(projectMoney.remaining) }}</dd></div>
+          </dl>
+        </template>
+        <p v-else class="mt-2 text-sm text-ink-500">Belum ada proyek berjalan yang punya nilai.</p>
+      </section>
+    </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
-        <!-- Perlu tindakan -->
-        <div class="panel lg:col-span-2 min-w-0 overflow-hidden">
-          <div class="panel-header">
-            <span class="panel-title">Perlu tindakan</span>
-            <span class="text-xs text-ink-500">{{ data?.actions?.length || 0 }} hal</span>
-          </div>
-          <ul v-if="actions.length" class="divide-y divide-ink-100">
-            <li v-for="a in actions" :key="a.key" class="flex items-center gap-3 px-4 py-2.5">
-              <span class="w-2 h-2 rounded-full shrink-0" :class="TONE[a.tone].dot" />
-              <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium flex items-center gap-2 min-w-0">
-                  <span class="truncate">{{ a.title }}</span>
-                  <span class="badge shrink-0 hidden sm:inline-block" :class="TONE[a.tone].chip">{{ a.group }}</span>
-                </div>
-                <div class="text-xs text-ink-500 truncate">{{ a.body }}</div>
-              </div>
-              <span v-if="a.amount != null" class="font-mono text-sm shrink-0 hidden sm:block">{{ formatIDR(a.amount) }}</span>
-              <NuxtLink :to="a.to" class="btn-secondary !py-1 !px-2.5 text-xs shrink-0">{{ a.cta }}</NuxtLink>
-            </li>
-          </ul>
-          <div v-else class="p-6 text-sm text-ink-500 flex items-center gap-2">
-            <CheckCircleIcon class="w-5 h-5 text-emerald-600" />Tidak ada yang perlu ditindaklanjuti. Mantap.
-          </div>
-          <button
-            v-if="(data?.actions?.length || 0) > 6"
-            type="button"
-            class="w-full px-4 py-2 text-xs text-accent-700 hover:bg-ink-50 border-t border-ink-100"
-            @click="showAllActions = !showAllActions"
-          >
-            {{ showAllActions ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${data.actions.length})` }}
-          </button>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-4">
+      <section class="panel p-4 sm:p-6 lg:col-span-2 min-w-0">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="panel-title">Perlu tindakan</h2>
+          <button v-if="(data?.actions?.length || 0) > ACTION_LIMIT" type="button" :class="linkClass" @click="showAllActions = !showAllActions">{{ showAllActions ? 'Tampilkan sedikit' : `Lihat semua (${data.actions.length})` }}</button>
         </div>
-
-        <!-- Jadwal -->
-        <div class="panel min-w-0 overflow-hidden">
-          <div class="panel-header">
-            <span class="panel-title">Jadwal</span>
-            <NuxtLink to="/calendar" class="text-xs text-accent-600 hover:underline">Kalender</NuxtLink>
-          </div>
-          <div class="p-4 space-y-4">
-            <div v-for="d in scheduleDays" :key="d.key">
-              <div class="text-[10px] font-semibold uppercase tracking-wider text-ink-400 mb-1.5">{{ d.label }} · {{ formatDate(d.key) }}</div>
-              <NuxtLink v-for="e in d.items" :key="e.key" :to="e.to" class="flex gap-3 py-1.5 -mx-1 px-1 rounded hover:bg-ink-50">
-                <span class="font-mono text-xs text-ink-500 w-10 shrink-0 pt-0.5">{{ e.time || '—' }}</span>
-                <span class="min-w-0">
-                  <span class="block text-sm font-medium truncate">{{ e.title }}</span>
-                  <span class="block text-xs text-ink-500 truncate">
-                    {{ e.kind }}<span v-if="e.customer"> · {{ e.customer }}</span>
-                    <span v-if="e.technicians.length"> · {{ e.technicians.join(', ') }}</span>
-                  </span>
-                </span>
-              </NuxtLink>
-              <p v-if="!d.items.length" class="text-sm text-ink-400">Tidak ada jadwal.</p>
+        <ul v-if="actions.length" class="mt-1 -mb-2 divide-y divide-ink-200">
+          <li v-for="a in actions" :key="a.key" class="flex items-center gap-3 py-3">
+            <div class="min-w-0 flex-1 md:flex md:items-center">
+              <span class="block md:w-28 md:shrink-0"><span class="badge mb-1 md:mb-0" :class="ACTION_BADGE[a.tone]">{{ a.group }}</span></span>
+              <span class="block min-w-0">
+                <span class="block text-sm font-semibold md:truncate">{{ a.title }}</span>
+                <span class="block text-xs text-ink-500 truncate">{{ a.body }}</span>
+                <span v-if="a.amount != null" class="block md:hidden text-xs text-ink-500">{{ formatIDR(a.amount) }}</span>
+              </span>
             </div>
-          </div>
-        </div>
-      </div>
+            <span v-if="a.amount != null" class="hidden md:block text-sm font-medium shrink-0">{{ formatIDR(a.amount) }}</span>
+            <NuxtLink :to="a.to" class="btn-secondary shrink-0 md:min-w-[6rem]">{{ a.cta }}</NuxtLink>
+          </li>
+        </ul>
+        <div v-else class="grid justify-items-center gap-3 py-10 text-center text-sm font-medium"><span class="grid h-12 w-12 place-items-center rounded-full bg-green-100 text-green-700"><CheckIcon class="h-6 w-6" /></span>Tidak ada yang perlu ditindaklanjuti</div>
+      </section>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-start">
-        <!-- Proyek berjalan -->
-        <div class="panel lg:col-span-2 min-w-0 overflow-hidden">
-          <div class="panel-header">
-            <span class="panel-title">Proyek berjalan</span>
-            <div class="flex gap-3 text-xs">
-              <NuxtLink to="/projects" class="text-accent-600 hover:underline">CCTV</NuxtLink>
-              <NuxtLink to="/system-projects" class="text-accent-600 hover:underline">Sistem</NuxtLink>
+      <div class="space-y-3 md:space-y-4 min-w-0">
+        <section class="panel p-4 sm:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="panel-title">Penawaran bulan ini</h2>
+            <NuxtLink to="/rab" :class="linkClass">Buka RAB</NuxtLink>
+          </div>
+          <div v-if="data?.quotes?.count" class="mt-3 flex h-4 gap-0.5" aria-hidden="true">
+            <span v-for="q in quoteParts.filter((x) => x.count)" :key="q.key" class="rounded" :class="q.color" :style="{ flex: q.count }" />
+          </div>
+          <dl class="mt-3 grid grid-cols-4 gap-2">
+            <div v-for="q in quoteParts" :key="q.key" class="flex flex-col-reverse">
+              <dt class="flex items-center gap-1 text-xs text-ink-500"><span class="w-1.5 h-1.5 rounded-full" :class="q.color" />{{ q.label }}</dt>
+              <dd class="font-semibold">{{ q.count }}</dd>
             </div>
-          </div>
-          <ul v-if="data?.running?.length" class="md:hidden divide-y divide-ink-100">
-            <li v-for="p in data.running" :key="`m-${p.key}`">
-              <NuxtLink :to="p.to" class="block px-4 py-3 space-y-1">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="badge !text-[10px] !px-1.5 shrink-0" :class="p.type === 'Sistem' ? 'bg-accent-50 text-accent-700' : 'bg-teal-50 text-teal-700'">{{ p.type }}</span>
-                  <span class="font-medium truncate">{{ p.name }}</span>
-                </div>
-                <div class="text-xs text-ink-500 truncate">{{ p.customer || '—' }}<span v-if="p.technicians.length"> · {{ p.technicians.join(', ') }}</span></div>
-                <div v-if="p.progress != null" class="h-1.5 rounded-full bg-ink-100 overflow-hidden"><div class="h-full bg-teal-500" :style="{ width: `${p.progress}%` }" /></div>
-                <div v-if="p.value" class="flex justify-between text-xs">
-                  <span class="text-ink-500">Nilai <span class="font-mono text-ink-800">{{ formatIDR(p.value) }}</span></span>
-                  <span class="text-ink-500">Sisa <span class="font-mono" :class="p.remaining ? 'text-amber-700' : 'text-emerald-700'">{{ formatIDR(p.remaining) }}</span></span>
-                </div>
-              </NuxtLink>
-            </li>
-          </ul>
-          <div v-if="data?.running?.length" class="hidden md:block overflow-x-auto">
-            <table class="table-std">
-              <thead>
-                <tr><th>Proyek</th><th>Progres</th><th class="text-right">Nilai</th><th class="text-right">Sisa tagihan</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="p in data.running" :key="p.key">
-                  <td class="min-w-0 max-w-[16rem]">
-                    <NuxtLink :to="p.to" class="font-medium hover:underline block truncate">{{ p.name }}</NuxtLink>
-                    <div class="text-xs text-ink-500 truncate">
-                      <span class="badge !text-[10px] !px-1.5 mr-1" :class="p.type === 'Sistem' ? 'bg-accent-50 text-accent-700' : 'bg-teal-50 text-teal-700'">{{ p.type }}</span>
-                      {{ p.customer || '—' }}<span v-if="p.technicians.length"> · {{ p.technicians.join(', ') }}</span>
-                    </div>
-                  </td>
-                  <td class="w-40">
-                    <template v-if="p.progress != null">
-                      <div class="text-xs text-ink-600">{{ p.progress }}% modul</div>
-                      <div class="h-1.5 rounded-full bg-ink-100 mt-1 overflow-hidden"><div class="h-full bg-teal-500" :style="{ width: `${p.progress}%` }" /></div>
-                    </template>
-                    <span v-else class="text-xs text-ink-500">{{ p.since ? `mulai ${formatDate(p.since)}` : 'berjalan' }}</span>
-                  </td>
-                  <td class="num">{{ p.value ? formatIDR(p.value) : '—' }}</td>
-                  <td class="num" :class="p.remaining ? 'text-amber-700' : 'text-emerald-700'">{{ p.value ? formatIDR(p.remaining) : '—' }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p v-else class="p-4 text-sm text-ink-500">Tidak ada proyek yang sedang berjalan.</p>
-        </div>
+          </dl>
+          <p class="mt-3 text-xs text-ink-500">Nilai RAB {{ formatIDR(data?.quotes?.rabValue) }}<template v-if="data?.quotes?.dealRate != null">, {{ data.quotes.dealRate }}% jadi deal</template></p>
+        </section>
 
-        <div class="space-y-3 min-w-0">
-          <!-- Penawaran bulan ini -->
-          <div class="panel">
-            <div class="panel-header">
-              <span class="panel-title">Penawaran bulan ini</span>
-              <NuxtLink to="/rab" class="text-xs text-accent-600 hover:underline">RAB</NuxtLink>
-            </div>
-            <div class="p-4 space-y-3">
-              <div class="flex items-end justify-between gap-2">
-                <div>
-                  <div class="text-2xl font-bold font-mono">{{ data?.quotes?.count || 0 }}</div>
-                  <div class="text-xs text-ink-500">penawaran · RAB {{ formatIDR(data?.quotes?.rabValue) }}</div>
-                </div>
-                <div class="text-right">
-                  <div class="text-lg font-semibold font-mono" :class="data?.quotes?.dealRate != null ? 'text-emerald-700' : 'text-ink-400'">
-                    {{ data?.quotes?.dealRate != null ? `${data.quotes.dealRate}%` : '—' }}
-                  </div>
-                  <div class="text-xs text-ink-500">tingkat deal</div>
-                </div>
-              </div>
-              <div class="grid grid-cols-4 gap-1 text-center text-xs">
-                <div class="rounded bg-ink-50 py-1.5"><div class="font-mono font-semibold">{{ data?.quotes?.draft || 0 }}</div><div class="text-ink-500">Draft</div></div>
-                <div class="rounded bg-amber-50 py-1.5"><div class="font-mono font-semibold">{{ data?.quotes?.sent || 0 }}</div><div class="text-ink-500">Dikirim</div></div>
-                <div class="rounded bg-emerald-50 py-1.5"><div class="font-mono font-semibold">{{ data?.quotes?.deal || 0 }}</div><div class="text-ink-500">Deal</div></div>
-                <div class="rounded bg-red-50 py-1.5"><div class="font-mono font-semibold">{{ data?.quotes?.lost || 0 }}</div><div class="text-ink-500">Batal</div></div>
-              </div>
-            </div>
+        <section class="panel p-4 sm:p-6">
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="panel-title">Stok menipis</h2>
+            <NuxtLink to="/purchases" :class="linkClass">Beli</NuxtLink>
           </div>
-
-          <!-- Stok menipis -->
-          <div class="panel">
-            <div class="panel-header">
-              <span class="panel-title">Stok menipis</span>
-              <NuxtLink to="/purchases" class="text-xs text-accent-600 hover:underline">Pembelian</NuxtLink>
-            </div>
-            <div class="p-4 space-y-1.5 text-sm">
-              <NuxtLink v-for="s in lowStock.slice(0, 6)" :key="s.key" :to="s.to" class="flex items-center justify-between gap-2 hover:bg-ink-50 -mx-1 px-1 rounded">
+          <ul v-if="lowStock.length" class="mt-2 -mb-1">
+            <li v-for="s in lowStock.slice(0, 5)" :key="s.key">
+              <NuxtLink :to="s.to" class="flex items-center justify-between gap-2 py-1.5 text-sm hover:underline">
                 <span class="truncate">{{ s.name }}</span>
-                <span class="badge shrink-0 font-mono" :class="s.empty ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'">{{ s.label }}</span>
+                <span class="badge shrink-0" :class="s.empty ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'">{{ s.label }}</span>
               </NuxtLink>
-              <p v-if="lowStock.length > 6" class="text-xs text-ink-500">+{{ lowStock.length - 6 }} lainnya</p>
-              <p v-if="!lowStock.length" class="text-ink-500">Semua stok aman.</p>
-            </div>
-          </div>
-        </div>
+            </li>
+          </ul>
+          <p v-if="lowStock.length > 5" class="mt-2 text-xs text-ink-500">{{ lowStock.length - 5 }} barang lain</p>
+          <p v-if="!lowStock.length" class="mt-2 text-sm text-ink-500">Semua stok aman.</p>
+        </section>
       </div>
+    </div>
 
-      <!-- Rincian bulan ini -->
-      <div class="panel">
-        <div class="panel-header">
-          <span class="panel-title">Rincian bulan ini</span>
-          <NuxtLink to="/reports" class="text-xs text-accent-600 hover:underline">Laporan lengkap</NuxtLink>
-        </div>
-        <div class="dashboard-secondary-metrics grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-ink-100">
-          <div class="p-3 sm:p-4">
-            <div class="text-[10px] uppercase font-semibold text-ink-400">Omzet kotor</div>
-            <div class="font-mono font-semibold">{{ formatIDR(data?.pl?.grossRevenue) }}</div>
-          </div>
-          <div class="p-3 sm:p-4">
-            <div class="text-[10px] uppercase font-semibold text-ink-400">Modal barang</div>
-            <div class="font-mono font-semibold">{{ formatIDR(data?.pl?.cogs) }}</div>
-          </div>
-          <div class="p-3 sm:p-4">
-            <div class="text-[10px] uppercase font-semibold text-ink-400">Laba kotor</div>
-            <div class="font-mono font-semibold" :class="(data?.pl?.grossProfit || 0) >= 0 ? 'text-green-700' : 'text-red-600'">
-              {{ formatIDR(data?.pl?.grossProfit) }} <span class="text-xs text-ink-400 font-normal">{{ data?.pl?.grossProfitPercent || 0 }}%</span>
-            </div>
-          </div>
-          <div class="p-3 sm:p-4">
-            <div class="text-[10px] uppercase font-semibold text-ink-400">Pembelian stok</div>
-            <div class="font-mono font-semibold">{{ formatIDR(data?.purchases?.amount) }}</div>
-            <div class="text-xs text-ink-400">{{ data?.purchases?.count || 0 }} transaksi</div>
-          </div>
-          <div class="p-3 sm:p-4">
-            <div class="text-[10px] uppercase font-semibold text-ink-400">Kas keluar</div>
-            <div class="font-mono font-semibold text-red-600">{{ formatIDR(data?.pl?.totalCashOut) }}</div>
-            <div class="text-xs truncate" :class="deltaClass(-(data?.vsPrev?.totalCashOut || 0))" :title="`Termasuk perlengkapan ${formatIDR(data?.pl?.materialPurchases)}`">{{ signedPct(data?.vsPrev?.totalCashOut) }} <span class="text-ink-400">vs bln lalu</span></div>
-          </div>
-          <div class="p-3 sm:p-4">
-            <div class="text-[10px] uppercase font-semibold text-ink-400">Estimasi kas</div>
-            <div class="font-mono font-semibold">{{ formatIDR(data?.capital?.estimatedCash) }}</div>
-            <div class="text-xs text-ink-400 truncate" :title="`Modal kas ${formatIDR(data?.capital?.netCapital)} · Aset alat ${formatIDR(data?.capital?.equipmentAssets)}`">aset alat {{ formatIDR(data?.capital?.equipmentAssets) }}</div>
-          </div>
-        </div>
+    <section>
+      <div class="flex items-center justify-between gap-3 px-1 py-1.5">
+        <h2 class="panel-title">Proyek berjalan</h2>
+        <div class="flex gap-4"><NuxtLink to="/projects" :class="linkClass">CCTV</NuxtLink><NuxtLink to="/system-projects" :class="linkClass">Sistem</NuxtLink></div>
       </div>
+      <div v-if="running.length" class="mt-1 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 md:gap-4">
+        <NuxtLink v-for="p in running" :key="p.key" :to="p.to" class="panel p-4 flex items-center gap-3 min-w-0 hover:border-ink-300">
+          <ProgressRing :percent="paidPercent(p)" :size="48" :stroke="7" :label="`${paidPercent(p)}% sudah dibayar`" />
+          <span class="min-w-0">
+            <span class="block text-sm font-semibold truncate">{{ p.name }}</span>
+            <span class="block text-xs text-ink-500 truncate">{{ p.customer || p.type }}<template v-if="p.progress != null">, modul {{ p.progress }}%</template></span>
+            <span class="block text-xs font-medium" :class="p.value && p.remaining === p.value ? 'text-red-600' : 'text-ink-700'">{{ !p.value ? 'Nilai belum diisi' : p.remaining === p.value ? `Belum dibayar, ${formatIDR(p.value)}` : p.remaining ? `Sisa ${formatIDR(p.remaining)}` : 'Lunas' }}</span>
+          </span>
+        </NuxtLink>
+      </div>
+      <p v-else class="panel mt-1 p-4 text-sm text-ink-500">Tidak ada proyek yang sedang berjalan.</p>
+    </section>
+
+    <section class="panel p-4 sm:p-6">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="panel-title">Rincian bulan ini</h2>
+        <NuxtLink to="/reports" :class="linkClass">Laporan lengkap</NuxtLink>
+      </div>
+      <dl class="mt-3 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div v-for="d in details" :key="d.label" class="min-w-0">
+          <dt class="text-xs text-ink-500">{{ d.label }}</dt>
+          <dd class="mt-0.5 font-semibold tracking-tight truncate" :class="(d.value || 0) < 0 ? 'text-red-600' : ''">{{ formatIDR(d.value) }}</dd>
+          <dd v-if="d.note" class="text-xs text-ink-500 truncate">{{ d.note }}</dd>
+        </div>
+      </dl>
+    </section>
   </div>
 </template>

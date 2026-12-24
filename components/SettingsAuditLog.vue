@@ -1,7 +1,12 @@
 <script setup>
+import { formatWhen } from '~/utils/coolifyMonitor.js'
+import { plainText } from '~/utils/dateText.js'
+
 const { data: logs } = await useFetch('/api/audit-logs')
 
 const entityLabel = {
+  device_access: 'Akses perangkat',
+  device_handover: 'Serah terima akses',
   coolify: 'Server Coolify',
   auth: 'Login',
   material: 'Perlengkapan',
@@ -23,9 +28,9 @@ const entityLabel = {
 const actionBadge = {
   create: 'bg-green-100 text-green-700',
   update: 'bg-accent-100 text-accent-700',
-  delete: 'bg-red-100 text-red-700',
-  login: 'bg-teal-500/10 text-teal-600',
-  login_failed: 'bg-amber-100 text-amber-700',
+  delete: 'bg-amber-100 text-amber-700',
+  login: 'bg-ink-50 text-ink-600',
+  login_failed: 'bg-red-100 text-red-700',
   login_blocked: 'bg-red-100 text-red-700'
 }
 const actionLabel = {
@@ -37,107 +42,64 @@ const actionLabel = {
   login_blocked: 'Diblokir'
 }
 
+const KINDS = [{ value: 'all', label: 'Semua' }, { value: 'data', label: 'Data' }, { value: 'login', label: 'Login' }]
+const kind = ref('all')
+const user = ref('')
 const entityFilter = ref('')
-const filteredLogs = computed(() => {
-  if (!entityFilter.value) return logs.value || []
-  return (logs.value || []).filter((l) => l.entity === entityFilter.value)
-})
+const isLogin = (l) => String(l.action).startsWith('login')
+const users = computed(() => [...new Set((logs.value || []).map((l) => l.username).filter(Boolean))].sort())
+const entities = computed(() => [...new Set((logs.value || []).map((l) => l.entity))].map((e) => ({ value: e, label: entityLabel[e] || e })).sort((a, b) => a.label.localeCompare(b.label)))
+const filteredLogs = computed(() =>
+  (logs.value || []).filter(
+    (l) =>
+      (kind.value === 'all' || isLogin(l) === (kind.value === 'login')) &&
+      (!user.value || l.username === user.value) &&
+      (!entityFilter.value || l.entity === entityFilter.value)
+  )
+)
 const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(
   filteredLogs,
   25
 )
-watch(entityFilter, reset)
+watch([entityFilter, kind, user], reset)
 
 const failedLoginCount = computed(
   () => (logs.value || []).filter((l) => l.action === 'login_failed' || l.action === 'login_blocked').length
 )
-
-function formatTime(value) {
-  return new Date(value).toLocaleString('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between flex-wrap gap-2">
-      <p class="text-xs text-ink-500">
-        200 aktivitas terakhir di seluruh sistem — perubahan data dan percobaan login.
-      </p>
-      <AppSelect v-model="entityFilter" class="w-full sm:w-44" :options="[{ value: '', label: 'Semua kategori' }, ...Object.entries(entityLabel).map(([key, label]) => ({ value: key, label }))]" search-placeholder="Cari kategori…" />
-    </div>
-
-    <div
-      v-if="failedLoginCount"
-      class="panel p-3 flex items-center justify-between gap-2 border-l-4 border-l-amber-500"
-    >
-      <span class="text-sm text-ink-600">Percobaan login gagal / diblokir dalam log ini</span>
-      <span class="font-mono font-semibold text-amber-600">{{ failedLoginCount }}</span>
-    </div>
-
-    <div class="md:hidden space-y-2">
-      <div v-for="l in paged" :key="l.id" class="panel p-3 space-y-1">
-        <div class="flex items-start justify-between gap-2">
-          <span class="badge shrink-0" :class="actionBadge[l.action]">{{ actionLabel[l.action] || l.action }}</span>
-          <span class="font-mono text-xs text-ink-500">{{ formatTime(l.createdAt) }}</span>
-        </div>
-        <div class="text-sm break-words">{{ l.summary }}</div>
-        <div class="text-xs text-ink-400">
-          {{ l.username }} · {{ entityLabel[l.entity] || l.entity }}
-        </div>
-      </div>
-      <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">Belum ada aktivitas tercatat.</p>
-      <div v-else class="panel">
-        <AppPagination
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-        />
+  <div class="space-y-3 md:space-y-4">
+    <p v-if="failedLoginCount" class="note-box bg-red-100 text-red-700">{{ failedLoginCount }} percobaan login gagal dalam 200 aktivitas terakhir.</p>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="tab-bar" role="group" aria-label="Jenis aktivitas"><button v-for="k in KINDS" :key="k.value" type="button" class="tab" :class="kind === k.value ? 'tab--active' : ''" :aria-pressed="kind === k.value" @click="kind = k.value">{{ k.label }}</button></div>
+      <div class="flex gap-2 max-sm:w-full">
+        <AppSelect v-model="entityFilter" class="flex-1 sm:w-44" :options="[{ value: '', label: 'Semua bagian' }, ...entities]" search-placeholder="Cari bagian…" />
+        <AppSelect v-model="user" class="flex-1 sm:w-40" :options="[{ value: '', label: 'Semua user' }, ...users.map((u) => ({ value: u, label: u }))]" search-placeholder="Cari user…" />
       </div>
     </div>
-
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
-          <thead>
-            <tr>
-              <th>Waktu</th>
-              <th>User</th>
-              <th>Aksi</th>
-              <th>Kategori</th>
-              <th>Ringkasan</th>
-            </tr>
-          </thead>
+    <section class="panel overflow-hidden">
+      <p v-if="!total" class="px-4 py-10 text-center text-sm text-ink-500">Tidak ada aktivitas yang cocok.</p>
+      <template v-else>
+        <ul class="divide-y divide-ink-200 px-4 md:hidden">
+          <li v-for="l in paged" :key="l.id" class="flex items-start justify-between gap-3 py-3.5">
+            <div class="min-w-0"><p class="text-sm font-medium break-words">{{ plainText(l.summary) }}</p><p class="mt-0.5 text-xs text-ink-500">{{ formatWhen(l.createdAt) }}, {{ l.username }}</p></div>
+            <span class="badge shrink-0" :class="actionBadge[l.action]">{{ actionLabel[l.action] || l.action }}</span>
+          </li>
+        </ul>
+        <table class="table-std table-roomy hidden md:table">
+          <thead><tr><th>Kegiatan</th><th>Waktu</th><th>User</th><th>Aksi</th></tr></thead>
           <tbody>
             <tr v-for="l in paged" :key="l.id">
-              <td class="whitespace-nowrap font-mono text-xs text-ink-500">{{ formatTime(l.createdAt) }}</td>
-              <td class="font-medium">{{ l.username }}</td>
+              <td><p class="break-words">{{ plainText(l.summary) }}</p><p class="text-xs text-ink-500">{{ entityLabel[l.entity] || l.entity }}</p></td>
+              <td class="whitespace-nowrap">{{ formatWhen(l.createdAt) }}</td>
+              <td>{{ l.username }}</td>
               <td><span class="badge whitespace-nowrap" :class="actionBadge[l.action]">{{ actionLabel[l.action] || l.action }}</span></td>
-              <td class="text-ink-500">{{ entityLabel[l.entity] || l.entity }}</td>
-              <td>{{ l.summary }}</td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="5" class="text-center text-ink-500 py-6">Belum ada aktivitas tercatat.</td>
             </tr>
           </tbody>
         </table>
-      </div>
-      <AppPagination
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :total="total"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-      />
-    </div>
+        <AppPagination v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
+      </template>
+    </section>
   </div>
 </template>

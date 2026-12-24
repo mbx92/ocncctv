@@ -27,19 +27,17 @@ class ServerUrlNotifier extends Notifier<String> {
 
 final serverUrlProvider = NotifierProvider<ServerUrlNotifier, String>(ServerUrlNotifier.new);
 
-class ThemeNotifier extends Notifier<OcnTokens> {
+class AppearanceNotifier extends Notifier<AppearanceMode> {
   @override
-  OcnTokens build() => ref.read(localSettingsProvider).themeName == OcnTokens.professional.name
-      ? OcnTokens.professional
-      : OcnTokens.workshop;
+  AppearanceMode build() => AppearanceMode.parse(ref.read(localSettingsProvider).themeName);
 
-  Future<void> set(OcnTokens tokens) async {
-    await ref.read(localSettingsProvider).setThemeName(tokens.name);
-    state = tokens;
+  Future<void> set(AppearanceMode mode) async {
+    state = mode;
+    await ref.read(localSettingsProvider).setThemeName(mode.name);
   }
 }
 
-final themeProvider = NotifierProvider<ThemeNotifier, OcnTokens>(ThemeNotifier.new);
+final appearanceProvider = NotifierProvider<AppearanceNotifier, AppearanceMode>(AppearanceNotifier.new);
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   return ApiClient.create(

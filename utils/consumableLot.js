@@ -4,9 +4,9 @@ export const CONSUMABLE_LOT_NAME = 'Consumable & Material'
 export const CONSUMABLE_LOT_UNIT = 'Lot'
 export const CONSUMABLE_LOT_SALE_DEFAULT = 50000
 export const CONSUMABLE_LOT_SALE_PRESETS = [
-  { id: 50000, label: '50 rb' },
-  { id: 100000, label: '100 rb' },
-  { id: 150000, label: '150 rb' }
+  { id: 50000, name: 'Kecil', label: '50 rb' },
+  { id: 100000, name: 'Sedang', label: '100 rb' },
+  { id: 150000, name: 'Besar', label: '150 rb' }
 ]
 
 export function parseConsumableLotSale(value, fallback = CONSUMABLE_LOT_SALE_DEFAULT) {

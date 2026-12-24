@@ -1,6 +1,6 @@
 import { and, gte, lte } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
-import { loadSalesWithHpp, marginPercent } from '../../utils/salesAggregate.js'
+import { loadSalesWithHpp, marginPercent, receivedFromSales } from '../../utils/salesAggregate.js'
 import { isOperatingExpenseCategory } from '../../utils/expensePl.js'
 import { toDateStr } from '../../utils/dates.js'
 import { loadServiceRevenueSummary } from '../../utils/serviceRevenue.js'
@@ -52,6 +52,8 @@ export default defineEventHandler(async (event) => {
     grossRevenue,
     discounts,
     netRevenue,
+    // Uang yang sudah masuk dari pendapatan periode ini (DP dihitung).
+    received: receivedFromSales(sales) + service.total,
     cogs,
     grossProfit,
     grossProfitPercent: marginPercent(grossProfit, netRevenue),

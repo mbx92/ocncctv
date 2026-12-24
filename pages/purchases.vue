@@ -1,6 +1,7 @@
 <script setup>
-import { PURCHASE_TABS } from '~/utils/navigation.js'
-import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, XMarkIcon, ClipboardDocumentIcon } from '@heroicons/vue/24/outline'
+import { AdjustmentsHorizontalIcon, CheckIcon, ClipboardDocumentIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, TruckIcon } from '@heroicons/vue/24/outline'
+import { PERIOD_OPTIONS, inPeriod } from '~/utils/period.js'
+import { shortDate } from '~/utils/dateText.js'
 import { sanitizeText } from '~/utils/sanitizeText.js'
 import { purchasePriceOf, purchaseUnitOf, purchaseStockMultiplier } from '~/utils/cableRoll.js'
 
@@ -24,8 +25,47 @@ const cleanPurchases = computed(() =>
   }))
 )
 
-const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(cleanPurchases, 10)
-watch(purchases, reset)
+const today = todayStr()
+const search = ref('')
+const supplierFilter = ref('')
+const period = ref('')
+const dateFrom = ref('')
+const dateTo = ref('')
+const showFilters = ref(false)
+const supplierOptions = computed(() => [
+  { value: '', label: 'Semua supplier' },
+  ...[...new Set(cleanPurchases.value.map((p) => p.supplier).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'))
+])
+const filtered = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return cleanPurchases.value.filter((p) =>
+    (!supplierFilter.value || p.supplier === supplierFilter.value) &&
+    inPeriod(p.date, period.value, { today, from: dateFrom.value, to: dateTo.value }) &&
+    (!q || [p.supplier, p.projectName, p.notes, ...p.lines.map((l) => l.itemName)].some((v) => String(v || '').toLowerCase().includes(q))))
+})
+const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(filtered, 10)
+watch([search, supplierFilter, period, dateFrom, dateTo], reset)
+const { purchaseTabs, refreshSummary } = useStockSummary()
+const tabs = computed(() => purchaseTabs.value.map((t) => (t.countKey ? { ...t, count: cleanPurchases.value.length } : t)))
+watch(cleanPurchases, () => refreshSummary())
+
+const fees = (p) => (p.shippingFee || 0) + (p.platformFee || 0)
+const feeText = (p) => [p.shippingFee && `ongkir ${formatIDR(p.shippingFee)}`, p.platformFee && `biaya platform ${formatIDR(p.platformFee)}`].filter(Boolean).join(', ')
+const lineTitle = (l) => `${l.itemName}, ${formatNumber(l.quantity)} ${l.unit}`.trim()
+function lineNote(p, l) {
+  return [
+    `${formatIDR(l.unitPrice)}${l.unit ? ` per ${l.unit}` : ''}`,
+    p.projectName && Number(l.stockQuantity) > 0 && `${formatNumber(l.stockQuantity)} masuk stok`,
+    l.lotCode
+  ].filter(Boolean).join(', ')
+}
+function rowActions(p) {
+  return [
+    { label: 'Ubah pembelian', icon: PencilSquareIcon, onClick: () => openEdit(p) },
+    { label: 'Salin nama barang', icon: ClipboardDocumentIcon, disabled: !p.lines?.length, onClick: () => copyPurchaseItems(p) },
+    { label: 'Hapus pembelian', icon: TrashIcon, danger: true, onClick: () => remove(p) }
+  ]
+}
 
 const showForm = ref(false)
 const showSuppliers = ref(false)
@@ -34,13 +74,6 @@ const editing = ref(null)
 const form = ref({})
 const errorMsg = ref('')
 const saving = ref(false)
-
-const supplierForm = ref({ name: '', notes: '' })
-const supplierError = ref('')
-const savingSupplier = ref(false)
-const categoryForm = ref({ name: '' })
-const categoryError = ref('')
-const savingCategory = ref(false)
 
 const knownSupplierNames = computed(() => new Set((suppliers.value || []).map((s) => s.name)))
 const orphanSupplier = computed(() => {
@@ -125,7 +158,7 @@ function purchaseItemsText(p) {
       if (!name) return ''
       const qty = formatNumber(l.quantity)
       const unit = String(l.unit || '').trim()
-      return `${name} — ${qty}${unit ? ` ${unit}` : ''}`
+      return `${name}, ${qty}${unit ? ` ${unit}` : ''}`
     })
     .filter(Boolean)
     .join('\n')
@@ -155,66 +188,37 @@ function onQtyInput(line) {
 function usedQty(line) {
   return Math.max(purchaseQty(line.quantity) - purchaseQty(line.stockQuantity), 0)
 }
-function openSuppliers() {
-  supplierForm.value = { name: '', notes: '' }
-  supplierError.value = ''
-  showSuppliers.value = true
+async function onSupplierCreated(created) {
+  await refreshSuppliers()
+  form.value.supplier = created.name
 }
-async function saveSupplier() {
-  supplierError.value = ''
-  savingSupplier.value = true
-  try {
-    const created = await $fetch('/api/suppliers', { method: 'POST', body: supplierForm.value })
-    await refreshSuppliers()
-    form.value.supplier = created.name
-    supplierForm.value = { name: '', notes: '' }
-    useToast().success(`Supplier "${created.name}" ditambahkan.`)
-  } catch (e) {
-    supplierError.value = e.data?.statusMessage || 'Gagal menambah supplier'
-  } finally {
-    savingSupplier.value = false
-  }
+async function onSupplierRemoved(row) {
+  await refreshSuppliers()
+  if (form.value.supplier === row.name) form.value.supplier = suppliers.value?.[0]?.name || ''
 }
-async function removeSupplier(s) {
-  if (!(await useConfirm().confirm(`Hapus supplier "${s.name}"? Pembelian lama tetap tersimpan.`))) return
-  try {
-    await $fetch(`/api/suppliers/${s.id}`, { method: 'DELETE' })
-    await refreshSuppliers()
-    if (form.value.supplier === s.name) form.value.supplier = suppliers.value?.[0]?.name || ''
-  } catch (e) {
-    useToast().error(e.data?.statusMessage || 'Gagal menghapus')
-  }
+async function onCategoryCreated(created) {
+  await refreshCategories()
+  form.value.category = created.key
+}
+async function onCategoryRemoved(row) {
+  await refreshCategories()
+  if (form.value.category === row.key) form.value.category = 'other'
 }
 
-function openCategories() {
-  categoryForm.value = { name: '' }
-  categoryError.value = ''
-  showCategories.value = true
+// "2 roll dipakai di proyek, 600 m masuk stok"
+function stockNote(line) {
+  const item = selectedItem(line)
+  const used = usedQty(line)
+  const stock = purchaseQty(line.stockQuantity) * purchaseStockMultiplier(item)
+  return [
+    used && `${formatNumber(used)} ${itemPurchaseUnit(item)} ${form.value.projectId ? 'dipakai di proyek' : 'tidak masuk stok'}`,
+    stock && `${formatNumber(stock)} ${item?.unit || itemPurchaseUnit(item)} masuk stok ${line.itemType === 'packaging' ? 'Produk' : 'Perlengkapan'}`
+  ].filter(Boolean).join(', ')
 }
-async function saveCategory() {
-  categoryError.value = ''
-  savingCategory.value = true
-  try {
-    const created = await $fetch('/api/expense-categories', { method: 'POST', body: categoryForm.value })
-    await refreshCategories()
-    form.value.category = created.key
-    categoryForm.value = { name: '' }
-    useToast().success(`Kategori "${created.name}" ditambahkan.`)
-  } catch (e) {
-    categoryError.value = e.data?.statusMessage || 'Gagal menambah kategori'
-  } finally {
-    savingCategory.value = false
-  }
-}
-async function removeCategory(c) {
-  if (!(await useConfirm().confirm(`Hapus kategori "${c.name}"?`))) return
-  try {
-    await $fetch(`/api/expense-categories/${c.id}`, { method: 'DELETE' })
-    await refreshCategories()
-    if (form.value.category === c.key) form.value.category = 'other'
-  } catch (e) {
-    useToast().error(e.data?.statusMessage || 'Gagal menghapus')
-  }
+function setType(line, type) {
+  if (line.itemType === type) return
+  line.itemType = type
+  onTypeChange(line)
 }
 
 function itemsFor(line) {
@@ -283,376 +287,216 @@ async function remove(p) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
+
+function clearFilters() {
+  search.value = supplierFilter.value = period.value = ''
+}
 </script>
 
 <template>
-  <div class="space-y-4">
-    <SectionTabs :tabs="PURCHASE_TABS" />
-    <div class="flex items-center justify-between gap-2">
-      <h1 class="text-xl font-bold">Pembelian Supplier</h1>
-      <button class="btn-primary" @click="openAdd">
-        <PlusIcon class="w-4 h-4" aria-hidden="true" /><span class="hidden sm:inline">Catat Pembelian</span><span class="sm:hidden">Catat</span>
-      </button>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-title">Pembelian</h1>
+        <p class="mt-0.5 text-sm text-ink-500">Barang masuk menambah stok dan mengurangi kas</p>
+      </div>
+      <button class="btn-primary shrink-0" @click="openAdd"><PlusIcon />Catat<span class="hidden sm:inline -ml-1">pembelian</span></button>
     </div>
-    <p class="text-xs text-ink-500">
-      Beli untuk proyek: kas terpotong, barang terpakai tidak masuk gudang. Sisa isi di kolom masuk stok — jenis Produk masuk stok Produk.
-      Tanpa proyek, seluruh qty masuk stok (beli persediaan). Tombol Salin menyalin semua nama barang di transaksi itu.
-    </p>
 
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
+    <div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      <SectionTabs :tabs="tabs" class="order-last lg:order-first" />
+      <div class="flex flex-wrap gap-2 md:flex-nowrap">
+        <div class="relative flex-1 min-w-0 md:order-last lg:w-56 lg:flex-none">
+          <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+          <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Barang" aria-label="Cari pembelian" />
+        </div>
+        <button type="button" class="btn-secondary !px-2.5 md:hidden" aria-label="Filter" :aria-expanded="showFilters" :class="supplierFilter || period ? '!border-accent-500 !text-accent-500' : ''" @click="showFilters = !showFilters"><AdjustmentsHorizontalIcon /></button>
+        <AppSelect v-model="supplierFilter" class="w-full md:!block md:w-44" :class="showFilters ? '' : 'hidden'" :options="supplierOptions" search-placeholder="Cari supplier…" aria-label="Filter supplier" />
+        <AppSelect v-model="period" class="w-full md:!block md:w-44" :class="showFilters ? '' : 'hidden'" :options="PERIOD_OPTIONS" aria-label="Filter tanggal" />
+      </div>
+    </div>
+    <div v-if="period === 'range'" class="grid grid-cols-2 gap-2 max-w-sm lg:ml-auto">
+      <div class="date-field"><label class="label">Dari</label><DateInput v-model="dateFrom" /></div>
+      <div class="date-field"><label class="label">Sampai</label><DateInput v-model="dateTo" /></div>
+    </div>
+
+    <EmptyState v-if="!total" :icon="TruckIcon" :filtered="cleanPurchases.length > 0" title="Belum ada pembelian" none="Tidak ada pembelian yang cocok" text="Pembelian menambah stok dan tercatat di pengeluaran." action="Catat pembelian" @action="openAdd" @reset="clearFilters" />
+
+    <div v-else class="panel overflow-hidden">
+      <!-- Tabel (desktop) -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="table-std table-roomy">
           <thead>
             <tr>
+              <th>Barang</th>
               <th>Tanggal</th>
               <th>Supplier</th>
-              <th>Barang</th>
+              <th>Proyek</th>
+              <th class="text-right">Ongkir dan biaya</th>
               <th class="text-right">Total</th>
-              <th></th>
+              <th><span class="sr-only">Aksi</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="p in paged" :key="p.id">
-              <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(p.date) }}</td>
-              <td class="font-medium">
-                {{ p.supplier }}
-                <div v-if="p.projectName" class="text-xs text-ink-500">Proyek {{ p.projectName }}</div>
-                <div v-if="p.notes" class="text-xs text-ink-400">{{ p.notes }}</div>
-              </td>
-              <td class="text-sm text-ink-600">
-                <div v-for="l in p.lines" :key="l.id">
-                  {{ l.itemName }} — {{ formatNumber(l.quantity) }} {{ l.unit }}
-                  <span v-if="l.lotCode" class="font-mono text-ink-400"> · {{ l.lotCode }}</span>
-                  <span v-if="Number(l.stockQuantity) > 0" class="text-ink-400">
-                    · stok +{{ formatNumber(l.stockQuantity) }}
-                  </span>
+            <tr v-for="p in paged" :key="p.id" class="hover:bg-ink-50/60">
+              <td class="min-w-[14rem]">
+                <div v-for="l in p.lines" :key="l.id" class="[&+div]:mt-2">
+                  <p class="font-medium">{{ lineTitle(l) }}</p>
+                  <p class="text-xs text-ink-500">{{ lineNote(p, l) }}</p>
                 </div>
+                <span v-if="!p.lines.length" class="text-ink-500">Tanpa barang</span>
               </td>
-              <td class="num">
-                <div>{{ formatIDR(p.totalAmount) }}</div>
-                <div v-if="(p.shippingFee || 0) + (p.platformFee || 0)" class="text-xs font-sans font-normal text-ink-400">
-                  <span v-if="p.shippingFee">ongkir {{ formatIDR(p.shippingFee) }}</span>
-                  <span v-if="p.shippingFee && p.platformFee"> · </span>
-                  <span v-if="p.platformFee">fee {{ formatIDR(p.platformFee) }}</span>
-                </div>
-              </td>
-              <td class="text-right">
-                <div class="btn-actions justify-end">
-                  <button type="button" class="btn-action" :disabled="!p.lines?.length" @click="copyPurchaseItems(p)">
-                    <ClipboardDocumentIcon class="w-3.5 h-3.5" />Salin
-                  </button>
-                  <button type="button" class="btn-action" @click="openEdit(p)">
-                    <PencilSquareIcon class="w-3.5 h-3.5" />Edit
-                  </button>
-                  <button type="button" class="btn-action-danger" @click="remove(p)">
-                    <TrashIcon class="w-3.5 h-3.5" />Hapus
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="5" class="text-center text-ink-500 py-6">Belum ada pembelian.</td>
+              <td class="whitespace-nowrap">{{ shortDate(p.date, today) }}</td>
+              <td>{{ p.supplier || '–' }}<div v-if="p.notes" class="text-xs text-ink-500 break-words">{{ p.notes }}</div></td>
+              <td>{{ p.projectName || 'Untuk stok' }}</td>
+              <td class="num" :title="feeText(p) || undefined">{{ formatIDR(fees(p)) }}</td>
+              <td class="num font-medium">{{ formatIDR(p.totalAmount) }}</td>
+              <td class="!py-1 text-right"><RowMenu :items="rowActions(p)" :label="`Aksi pembelian ${p.supplier} ${shortDate(p.date, today)}`" /></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <AppPagination
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :total="total"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-      />
+
+      <!-- Daftar (HP) -->
+      <ul class="md:hidden divide-y divide-ink-200 px-4">
+        <li v-for="p in paged" :key="p.id" class="py-3.5">
+          <div class="flex items-start gap-3">
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div v-for="l in p.lines" :key="l.id">
+                <p class="text-sm font-semibold break-words">{{ lineTitle(l) }}</p>
+                <p class="text-xs text-ink-500">{{ lineNote(p, l) }}</p>
+              </div>
+            </div>
+            <p class="shrink-0 text-sm font-semibold">{{ formatIDR(p.totalAmount) }}</p>
+          </div>
+          <div class="mt-1 flex items-center justify-between gap-2">
+            <p class="min-w-0 text-xs text-ink-600">
+              {{ [shortDate(p.date, today), p.supplier, p.projectName || 'untuk stok', feeText(p)].filter(Boolean).join(' / ') }}
+              <span v-if="p.notes" class="block text-ink-500">{{ p.notes }}</span>
+            </p>
+            <RowMenu class="-my-2 -mr-2" :items="rowActions(p)" :label="`Aksi pembelian ${p.supplier} ${shortDate(p.date, today)}`" />
+          </div>
+        </li>
+      </ul>
+      <AppPagination v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
     </div>
 
-    <div class="md:hidden space-y-2">
-      <div v-for="p in paged" :key="p.id" class="panel p-3 space-y-1">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <div class="font-medium">{{ p.supplier }}</div>
-            <div v-if="p.projectName" class="text-xs text-ink-500">Proyek {{ p.projectName }}</div>
-            <div class="text-xs font-mono text-ink-500">{{ formatDate(p.date) }}</div>
-          </div>
-          <div class="font-mono font-semibold text-right">{{ formatIDR(p.totalAmount) }}</div>
-        </div>
-        <div
-          v-if="(p.shippingFee || 0) + (p.platformFee || 0)"
-          class="text-xs text-ink-400"
-        >
-          <span v-if="p.shippingFee">Ongkir {{ formatIDR(p.shippingFee) }}</span>
-          <span v-if="p.shippingFee && p.platformFee"> · </span>
-          <span v-if="p.platformFee">Fee {{ formatIDR(p.platformFee) }}</span>
-        </div>
-        <div class="text-xs text-ink-500 space-y-0.5">
-          <div v-for="l in p.lines" :key="l.id">
-            {{ l.itemName }} — {{ formatNumber(l.quantity) }} {{ l.unit }}
-            <span v-if="l.lotCode" class="font-mono"> · {{ l.lotCode }}</span>
-            <span v-if="Number(l.stockQuantity) > 0"> · stok +{{ formatNumber(l.stockQuantity) }}</span>
-          </div>
-        </div>
-        <div class="btn-actions pt-1">
-          <button type="button" class="btn-action" :disabled="!p.lines?.length" @click="copyPurchaseItems(p)">
-            <ClipboardDocumentIcon class="w-3.5 h-3.5" />Salin
-          </button>
-          <button type="button" class="btn-action" @click="openEdit(p)">
-            <PencilSquareIcon class="w-3.5 h-3.5" />Edit
-          </button>
-          <button type="button" class="btn-action-danger" @click="remove(p)">
-            <TrashIcon class="w-3.5 h-3.5" />Hapus
-          </button>
-        </div>
-      </div>
-      <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">Belum ada pembelian.</p>
-    </div>
-
-    <AppModal v-if="showForm" :title="editing ? 'Edit Pembelian Supplier' : 'Catat Pembelian Supplier'" size="lg" @close="closeForm">
-      <form class="space-y-3" @submit.prevent="save">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <AppModal v-if="showForm" :title="editing ? 'Ubah pembelian' : 'Catat pembelian'" size="lg" @close="closeForm">
+      <form class="space-y-4" @submit.prevent="save">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="date-field">
             <label class="label">Tanggal</label>
             <DateInput v-model="form.date" required />
           </div>
           <div class="min-w-0">
-            <label class="label">Supplier</label>
-            <div class="flex gap-2 min-w-0">
-              <AppSelect class="flex-1" v-model="form.supplier" :options="[...(orphanSupplier ? [{ value: orphanSupplier, label: orphanSupplier }] : []), ...(suppliers || []).map((s) => ({ value: s.name, label: s.name }))]" placeholder="Pilih supplier..." search-placeholder="Cari supplier…" required />
-              <button type="button" class="btn-secondary shrink-0" title="Kelola supplier" @click="openSuppliers">
-                <PlusIcon class="w-4 h-4" />
-              </button>
+            <div class="flex items-baseline justify-between gap-2">
+              <label class="label">Supplier</label>
+              <button type="button" class="link-action" aria-label="Kelola supplier" @click="showSuppliers = true">Kelola</button>
             </div>
+            <AppSelect v-model="form.supplier" :options="[...(orphanSupplier ? [orphanSupplier] : []), ...(suppliers || []).map((s) => s.name)]" placeholder="Pilih supplier" search-placeholder="Cari supplier…" required aria-label="Supplier" />
           </div>
-          <div class="sm:col-span-2 min-w-0">
-            <label class="label">Proyek (opsional)</label>
-            <AppSelect v-model="form.projectId" :options="[{ value: '', label: 'Tanpa proyek — seluruh qty masuk stok' }, ...(projects || []).map((proj) => ({ value: proj.id, label: proj.name }))]" search-placeholder="Cari proyek…" @change="onProjectChange" />
+          <div class="min-w-0">
+            <label class="label">Proyek</label>
+            <AppSelect v-model="form.projectId" :options="[{ value: '', label: 'Tanpa proyek, semua untuk stok' }, ...(projects || []).map((proj) => ({ value: proj.id, label: proj.name, hint: proj.customerName }))]" search-placeholder="Cari proyek…" aria-label="Proyek" @change="onProjectChange" />
+            <p class="mt-1 text-xs text-ink-500">Kosongkan bila semua untuk stok</p>
           </div>
-          <div class="sm:col-span-2 min-w-0">
-            <label class="label">Kategori pengeluaran</label>
-            <div class="flex gap-2 min-w-0">
-              <AppSelect class="flex-1" v-model="form.category" :options="(categories || []).map((c) => ({ value: c.key, label: c.name }))" placeholder="Pilih kategori" search-placeholder="Cari kategori…" required />
-              <button type="button" class="btn-secondary shrink-0" title="Kelola kategori" @click="openCategories">
-                <PlusIcon class="w-4 h-4" />
-              </button>
+          <div class="min-w-0">
+            <div class="flex items-baseline justify-between gap-2">
+              <label class="label">Kategori</label>
+              <button type="button" class="link-action" aria-label="Kelola kategori" @click="showCategories = true">Kelola</button>
             </div>
+            <AppSelect v-model="form.category" :options="(categories || []).map((c) => ({ value: c.key, label: c.name }))" placeholder="Pilih kategori" search-placeholder="Cari kategori…" required aria-label="Kategori" />
           </div>
         </div>
-        <div>
-          <label class="label">Catatan</label>
-          <input v-model="form.notes" class="input" placeholder="opsional - no. invoice / ekspedisi" />
+        <label class="block">
+          <span class="label">Catatan</span>
+          <input v-model="form.notes" class="input" placeholder="Nomor nota atau ekspedisi" />
+        </label>
+
+        <div class="flex items-center justify-between">
+          <h3 class="font-semibold">Barang</h3>
+          <button type="button" class="btn-secondary" @click="form.lines.push(emptyLine())"><PlusIcon />Baris</button>
+        </div>
+        <div v-for="(line, i) in form.lines" :key="i" class="rounded-panel border border-ink-200 p-4 space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+            <div>
+              <span class="label">Jenis</span>
+              <div class="tab-bar !w-full" role="group" aria-label="Jenis barang">
+                <button v-for="t in [{ id: 'packaging', label: 'Produk' }, { id: 'material', label: 'Perlengkapan' }]" :key="t.id" type="button" class="tab flex-1 justify-center" :class="line.itemType === t.id ? 'tab--active' : ''" :aria-pressed="line.itemType === t.id" @click="setType(line, t.id)">{{ t.label }}</button>
+              </div>
+            </div>
+            <div class="min-w-0">
+              <span class="label">Barang</span>
+              <AppSelect
+                v-if="line.itemType === 'material'"
+                v-model="line.materialId"
+                :options="(materials || []).map((m) => ({ value: m.id, label: m.name, hint: m.unit }))"
+                placeholder="Pilih perlengkapan"
+                searchable
+                search-placeholder="Cari perlengkapan…"
+                required
+                aria-label="Barang"
+                @change="onItemChange(line)"
+              />
+              <AppSelect
+                v-else
+                v-model="line.packagingId"
+                :options="(packagingItems || []).map((pk) => ({ value: pk.id, label: pk.name, hint: pk.unit }))"
+                placeholder="Pilih produk"
+                searchable
+                search-placeholder="Cari produk…"
+                required
+                aria-label="Barang"
+                @change="onItemChange(line)"
+              />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <label class="block min-w-0">
+              <span class="label">Beli, {{ itemPurchaseUnit(selectedItem(line)) }}</span>
+              <input v-model.number="line.quantity" type="number" min="1" step="1" inputmode="numeric" class="input-num w-full" required @input="onQtyInput(line)" />
+            </label>
+            <label class="block min-w-0">
+              <span class="label">Masuk stok</span>
+              <input v-model.number="line.stockQuantity" type="number" min="0" step="1" inputmode="numeric" class="input-num w-full" @input="line.stockQuantity = purchaseQty(line.stockQuantity)" />
+            </label>
+            <div class="min-w-0 col-span-2 sm:col-span-1">
+              <span class="label">Harga per {{ itemPurchaseUnit(selectedItem(line)) }}</span>
+              <IdrInput v-model="line.unitPrice" required input-class="w-full" />
+            </div>
+          </div>
+          <div class="flex items-baseline justify-between gap-3 text-sm">
+            <p class="min-w-0 text-ink-500">{{ stockNote(line) }}</p>
+            <p class="shrink-0 font-semibold">{{ formatIDR(lineTotal(line)) }}</p>
+          </div>
+          <button v-if="form.lines.length > 1" type="button" class="text-sm font-medium text-red-600 hover:text-red-700" @click="form.lines.splice(i, 1)">Hapus baris</button>
         </div>
 
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <span class="label !mb-0">Barang</span>
-            <button type="button" class="btn-secondary" @click="form.lines.push(emptyLine())">
-              <PlusIcon class="w-3.5 h-3.5" />Baris
-            </button>
-          </div>
-          <div v-for="(line, i) in form.lines" :key="i" class="border border-ink-200 rounded-panel p-3 space-y-2">
-            <div class="flex items-start gap-2">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1">
-                <div>
-                  <label class="label">Jenis</label>
-                  <AppSelect v-model="line.itemType" :options="[{ value: 'material', label: 'Perlengkapan' }, { value: 'packaging', label: 'Produk' }]" @change="onTypeChange(line)" />
-                </div>
-                <div>
-                  <label class="label">Item</label>
-                  <AppSelect
-                    v-if="line.itemType === 'material'"
-                    v-model="line.materialId"
-                    :options="(materials || []).map((m) => ({ value: m.id, label: m.name, hint: m.unit }))"
-                    placeholder="Pilih perlengkapan..."
-                    searchable
-                    search-placeholder="Cari perlengkapan…"
-                    required
-                    @change="onItemChange(line)"
-                  />
-                  <AppSelect
-                    v-else
-                    v-model="line.packagingId"
-                    :options="(packagingItems || []).map((pk) => ({ value: pk.id, label: pk.name, hint: pk.unit }))"
-                    placeholder="Pilih produk..."
-                    searchable
-                    search-placeholder="Cari produk…"
-                    required
-                    @change="onItemChange(line)"
-                  />
-                </div>
-              </div>
-              <button
-                type="button"
-                class="text-red-500 hover:text-red-700 p-1 mt-5 shrink-0"
-                title="Hapus baris"
-                @click="form.lines.splice(i, 1)"
-              >
-                <XMarkIcon class="w-5 h-5" />
-              </button>
-            </div>
-            <div class="grid grid-cols-12 gap-2">
-              <div class="col-span-6 sm:col-span-3 min-w-0">
-                <label class="label">Qty beli ({{ itemPurchaseUnit(selectedItem(line)) }})</label>
-                <input
-                  v-model.number="line.quantity"
-                  type="number"
-                  min="1"
-                  step="1"
-                  class="input-num w-full"
-                  required
-                  @input="onQtyInput(line)"
-                />
-              </div>
-              <div class="col-span-6 sm:col-span-3 min-w-0">
-                <label class="label">Masuk stok</label>
-                <input
-                  v-model.number="line.stockQuantity"
-                  type="number"
-                  min="0"
-                  step="1"
-                  class="input-num w-full"
-                  @input="line.stockQuantity = purchaseQty(line.stockQuantity)"
-                />
-                <p class="text-[11px] text-ink-400 mt-0.5">
-                  <template v-if="purchaseStockMultiplier(selectedItem(line)) > 1">
-                    Masuk stok {{ formatNumber(purchaseQty(line.stockQuantity) * purchaseStockMultiplier(selectedItem(line))) }}
-                    {{ selectedItem(line).unit }}
-                    <span v-if="usedQty(line)">
-                      · beli {{ formatNumber(line.quantity) }} {{ itemPurchaseUnit(selectedItem(line)) }}
-                    </span>
-                  </template>
-                  <template v-else>
-                    {{
-                      line.itemType === 'packaging'
-                        ? 'Sisa ke Produk'
-                        : 'Sisa ke Perlengkapan'
-                    }}{{ usedQty(line) ? ` · terpakai ${formatNumber(usedQty(line))}` : '' }}
-                  </template>
-                </p>
-              </div>
-              <div class="col-span-6 sm:col-span-3 min-w-0">
-                <label class="label">Harga / unit</label>
-                <IdrInput v-model="line.unitPrice" required input-class="w-full" />
-              </div>
-              <div class="col-span-6 sm:col-span-3 min-w-0">
-                <label class="label">Subtotal</label>
-                <div class="input-display">{{ formatIDR(lineTotal(line)) }}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-2 gap-3 sm:gap-4">
           <div>
-            <label class="label">Ongkir</label>
+            <span class="label">Ongkir</span>
             <IdrInput v-model="form.shippingFee" input-class="w-full" />
           </div>
           <div>
-            <label class="label">Fee platform</label>
+            <span class="label">Biaya platform</span>
             <IdrInput v-model="form.platformFee" input-class="w-full" />
           </div>
         </div>
-        <p class="text-xs text-ink-400 -mt-1">
-          Marketplace / ekspedisi. Jumlah ini masuk pengeluaran dan dibagi ke harga satuan barang.
-        </p>
-
-        <div class="space-y-1 pt-1 border-t border-ink-200 text-sm">
-          <div class="flex items-center justify-between text-ink-500">
-            <span>Subtotal barang</span>
-            <span class="font-mono">{{ formatIDR(goodsTotal) }}</span>
-          </div>
-          <div class="flex items-center justify-between text-ink-500">
-            <span>Ongkir</span>
-            <span class="font-mono">{{ formatIDR(shippingFee) }}</span>
-          </div>
-          <div class="flex items-center justify-between text-ink-500">
-            <span>Fee platform</span>
-            <span class="font-mono">{{ formatIDR(platformFee) }}</span>
-          </div>
-          <div class="flex items-center justify-between pt-1">
-            <span class="text-ink-600 font-medium">Total pengeluaran</span>
-            <span class="font-mono text-lg font-bold">{{ formatIDR(grandTotal) }}</span>
-          </div>
-        </div>
+        <dl class="sum-box">
+          <div><dt>Subtotal barang</dt><dd>{{ formatIDR(goodsTotal) }}</dd></div>
+          <div><dt>Ongkir dan biaya platform</dt><dd>{{ formatIDR(shippingFee + platformFee) }}</dd></div>
+          <div class="sum-box__total"><dt>Total pengeluaran</dt><dd>{{ formatIDR(grandTotal) }}</dd></div>
+        </dl>
+        <p class="text-xs text-ink-500">Ongkir dan biaya platform dibagi ke harga satuan barang.</p>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="closeForm"><XMarkIcon class="w-4 h-4" />Batal</button>
-          <button type="submit" class="btn-primary" :disabled="saving">
-            <CheckIcon class="w-4 h-4" />{{
-              saving ? 'Menyimpan...' : editing ? 'Simpan Perubahan' : 'Simpan Pembelian'
-            }}
-          </button>
+          <button type="button" class="btn-secondary" @click="closeForm">Batal</button>
+          <button type="submit" class="btn-primary flex-1 sm:flex-none" :disabled="saving"><CheckIcon />{{ saving ? 'Menyimpan…' : editing ? 'Simpan perubahan' : 'Simpan pembelian' }}</button>
         </div>
       </form>
     </AppModal>
 
-    <AppModal v-if="showSuppliers" title="Supplier" nested @close="showSuppliers = false">
-      <div class="space-y-4">
-        <form class="space-y-3" @submit.prevent="saveSupplier">
-          <div>
-            <label class="label">Nama supplier baru</label>
-            <input v-model="supplierForm.name" class="input" required placeholder="Tokopedia - 3DZaiku" />
-          </div>
-          <div>
-            <label class="label">Catatan</label>
-            <input v-model="supplierForm.notes" class="input" placeholder="opsional" />
-          </div>
-          <p v-if="supplierError" class="text-sm text-red-600">{{ supplierError }}</p>
-          <div class="flex justify-end">
-            <button type="submit" class="btn-primary" :disabled="savingSupplier">
-              <CheckIcon class="w-4 h-4" />{{ savingSupplier ? 'Menyimpan...' : 'Tambah' }}
-            </button>
-          </div>
-        </form>
-
-        <div>
-          <div class="label">Daftar supplier</div>
-          <ul v-if="suppliers?.length" class="border border-ink-200 rounded-panel divide-y divide-ink-100 max-h-56 overflow-y-auto">
-            <li v-for="s in suppliers" :key="s.id" class="flex items-center gap-2 px-3 py-2">
-              <div class="min-w-0 flex-1">
-                <div class="font-medium text-sm truncate">{{ s.name }}</div>
-                <div v-if="s.notes" class="text-xs text-ink-400 truncate">{{ s.notes }}</div>
-              </div>
-              <button type="button" class="btn-action-danger" @click="removeSupplier(s)">
-                <TrashIcon class="w-3.5 h-3.5" />
-              </button>
-            </li>
-          </ul>
-          <p v-else class="text-sm text-ink-500 py-3 text-center">Belum ada supplier. Tambahkan lewat form di atas.</p>
-        </div>
-      </div>
-    </AppModal>
-
-    <AppModal v-if="showCategories" title="Kategori Pengeluaran" nested @close="showCategories = false">
-      <div class="space-y-4">
-        <form class="space-y-3" @submit.prevent="saveCategory">
-          <div>
-            <label class="label">Nama kategori baru</label>
-            <input v-model="categoryForm.name" class="input" required placeholder="Produk / Iklan / Ongkir" />
-          </div>
-          <p v-if="categoryError" class="text-sm text-red-600">{{ categoryError }}</p>
-          <div class="flex justify-end">
-            <button type="submit" class="btn-primary" :disabled="savingCategory">
-              <CheckIcon class="w-4 h-4" />{{ savingCategory ? 'Menyimpan...' : 'Tambah' }}
-            </button>
-          </div>
-        </form>
-        <div>
-          <div class="label">Daftar kategori</div>
-          <ul v-if="categories?.length" class="border border-ink-200 rounded-panel divide-y divide-ink-100 max-h-56 overflow-y-auto">
-            <li v-for="c in categories" :key="c.id" class="flex items-center gap-2 px-3 py-2">
-              <span class="text-sm font-medium">{{ c.name }}</span>
-              <span v-if="c.isSystem" class="text-xs text-ink-400">bawaan</span>
-              <button
-                v-if="!c.isSystem"
-                type="button"
-                class="btn-action-danger ml-auto"
-                @click="removeCategory(c)"
-              >
-                <TrashIcon class="w-3.5 h-3.5" />
-              </button>
-            </li>
-          </ul>
-        </div>
-      </div>
-    </AppModal>
+    <SupplierManageModal v-if="showSuppliers" nested @close="showSuppliers = false" @created="onSupplierCreated" @removed="onSupplierRemoved" />
+    <ExpenseCategoryModal v-if="showCategories" nested @close="showCategories = false" @created="onCategoryCreated" @removed="onCategoryRemoved" />
   </div>
 </template>

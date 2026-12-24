@@ -1,6 +1,6 @@
 <script setup>
 import { ChevronDownIcon } from '@heroicons/vue/24/outline'
-import { navigationForRole, navItemActive } from '~/utils/navigation.js'
+import { filterNavigation, navigationForRole, navItemActive } from '~/utils/navigation.js'
 
 const props = defineProps({ query: { type: String, default: '' } })
 defineEmits(['navigate'])
@@ -8,17 +8,8 @@ const route = useRoute()
 const authUser = useState('authUser')
 const groups = computed(() => navigationForRole(authUser.value?.role))
 const { synced: catalogSynced } = useCatalogNotice()
-const visibleGroups = computed(() => {
-  const query = props.query.trim().toLocaleLowerCase('id')
-  return groups.value
-    .map((group) => ({
-      ...group,
-      items: group.items.filter(
-        (item) => !query || `${group.label} ${item.label} ${item.keywords || ''}`.toLocaleLowerCase('id').includes(query)
-      )
-    }))
-    .filter((group) => group.items.length)
-})
+// Pengaturan sudah ada di sebelah nama akun; di daftar hanya muncul saat dicari.
+const visibleGroups = computed(() => filterNavigation(groups.value, props.query).filter((g) => g.id !== 'sistem' || props.query.trim()))
 
 function groupHasActive(group) {
   return group.items.some((item) => navItemActive(item, route.path))
@@ -56,30 +47,31 @@ function toggle(id) {
 
 function linkClass(item) {
   return [
-    'app-nav-link flex items-center gap-2.5 pl-4 pr-3 py-2 text-sm border-l-2 transition-colors',
+    'app-nav-link flex items-center gap-2.5 h-9 px-3 rounded-panel text-sm transition-colors',
     navItemActive(item, route.path)
-      ? 'app-nav-link--active !border-accent-500 !text-white bg-ink-800'
-      : 'border-transparent text-ink-300 hover:text-white hover:bg-ink-800'
+      ? 'app-nav-link--active bg-white text-ink-900 font-semibold [&_svg]:text-accent-500'
+      : 'text-ink-600 hover:text-ink-900 hover:bg-ink-200/60'
   ]
 }
 </script>
 
 <template>
-  <nav class="app-nav flex flex-col py-1">
-    <section v-for="group in visibleGroups" :key="group.id" class="mb-0.5">
+  <nav class="app-nav flex flex-col gap-1 px-4 py-2">
+    <section v-for="group in visibleGroups" :key="group.id">
       <button
+        v-if="group.id !== 'utama'"
         type="button"
-        class="app-nav-group w-full flex items-center gap-2 px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-ink-500 hover:text-ink-200"
+        class="app-nav-group group/nav w-full flex items-center gap-2 px-3 pt-3 pb-1.5 text-xs text-ink-500 hover:text-ink-900"
         :aria-expanded="Boolean(query.trim()) || expanded[group.id]"
         @click="toggle(group.id)"
       >
         <span class="flex-1 text-left truncate">{{ group.label }}</span>
         <ChevronDownIcon
-          class="w-3.5 h-3.5 shrink-0 transition-transform duration-150"
-          :class="query.trim() || expanded[group.id] ? '' : '-rotate-90'"
+          class="w-3.5 h-3.5 shrink-0 transition duration-150"
+          :class="query.trim() || expanded[group.id] ? 'opacity-0 group-hover/nav:opacity-100 group-focus-visible/nav:opacity-100' : '-rotate-90'"
         />
       </button>
-      <div v-show="query.trim() || expanded[group.id]" class="flex flex-col pb-1">
+      <div v-show="group.id === 'utama' || query.trim() || expanded[group.id]" class="flex flex-col">
         <NuxtLink v-for="item in group.items" :key="item.to" :to="item.to" :class="linkClass(item)" @click="$emit('navigate')">
           <span class="relative shrink-0">
             <component :is="item.icon" class="w-5 h-5" />

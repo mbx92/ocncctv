@@ -1,6 +1,9 @@
 <script setup>
-import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, XMarkIcon } from '@heroicons/vue/24/outline'
-import { roleLabel, roleBadge } from '~/utils/roles.js'
+import { CheckIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { roleBadge, roleHint, roleLabel } from '~/utils/roles.js'
+
+// Dipanggil tombol di kepala halaman; harus sebelum await pertama.
+defineExpose({ openAdd })
 
 const { data: users, refresh } = await useFetch('/api/users')
 const { data: technicians } = await useFetch('/api/technicians')
@@ -15,6 +18,8 @@ const showForm = ref(false)
 const editing = ref(null)
 const form = ref({})
 const errorMsg = ref('')
+const saving = ref(false)
+const ROLES = ['staff', 'admin', 'technician']
 
 function emptyForm() {
   return { username: '', password: '', role: 'staff', technicianId: '' }
@@ -62,7 +67,12 @@ watch(
 )
 
 async function save() {
+  if (form.value.role === 'technician' && !form.value.technicianId) {
+    errorMsg.value = 'Pilih teknisinya dulu.'
+    return
+  }
   errorMsg.value = ''
+  saving.value = true
   try {
     const body = {
       username: form.value.username,
@@ -79,10 +89,13 @@ async function save() {
     await refresh()
   } catch (e) {
     errorMsg.value = e.data?.statusMessage || 'Gagal menyimpan'
+  } finally {
+    saving.value = false
   }
 }
 async function remove(u) {
   if (!(await useConfirm().confirm(`Hapus user "${u.username}"?`))) return
+  showForm.value = false
   try {
     await $fetch(`/api/users/${u.id}`, { method: 'DELETE' })
     await refresh()
@@ -93,91 +106,51 @@ async function remove(u) {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between gap-2">
-      <p class="text-xs text-ink-500">
-        Admin: akses penuh. Staff: operasional. Teknisi: hanya melihat proyek dan upah sendiri.
-      </p>
-      <button class="btn-primary shrink-0" @click="openAdd">
-        <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Tambah User</span><span class="sm:hidden">Tambah</span>
-      </button>
-    </div>
+  <div class="space-y-3 md:space-y-4">
+    <section class="panel overflow-hidden">
+      <p v-if="!total" class="px-4 py-10 text-center text-sm text-ink-500">Belum ada user.</p>
+      <ul v-else class="divide-y divide-ink-200 px-4 md:hidden">
+        <li v-for="u in paged" :key="u.id">
+          <button type="button" class="flex w-full items-start justify-between gap-3 py-3.5 text-left" @click="openEdit(u)">
+            <span class="min-w-0"><span class="block text-sm font-semibold break-words">{{ u.username }}</span><span class="block text-xs text-ink-500">{{ u.id === authUser?.id ? 'Akun ini' : u.technicianName || roleHint[u.role] }}, dibuat {{ formatDate(u.createdAt) }}</span></span>
+            <span class="badge shrink-0" :class="roleBadge[u.role] || roleBadge.staff">{{ roleLabel[u.role] || u.role }}</span>
+          </button>
+        </li>
+      </ul>
+      <table v-if="total" class="table-std table-roomy hidden md:table">
+        <thead><tr><th>Username</th><th>Peran</th><th>Teknisi</th><th>Dibuat</th><th><span class="sr-only">Aksi</span></th></tr></thead>
+        <tbody>
+          <tr v-for="u in paged" :key="u.id">
+            <td><p class="font-medium">{{ u.username }}</p><p class="text-xs text-ink-500">{{ u.id === authUser?.id ? 'Akun ini' : roleHint[u.role] }}</p></td>
+            <td><span class="badge" :class="roleBadge[u.role] || roleBadge.staff">{{ roleLabel[u.role] || u.role }}</span></td>
+            <td>{{ u.technicianName || '–' }}</td>
+            <td>{{ formatDate(u.createdAt) }}</td>
+            <td class="!py-1.5 text-right"><button type="button" class="btn-secondary" :aria-label="`Ubah ${u.username}`" @click="openEdit(u)">Ubah</button></td>
+          </tr>
+        </tbody>
+      </table>
+      <AppPagination v-if="total" v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :range-start="rangeStart" :range-end="rangeEnd" :total="total" />
+    </section>
+    <p class="note-box bg-accent-100 text-accent-700">Admin punya akses penuh. Staff mengurus operasional. Teknisi hanya melihat proyek dan upahnya sendiri.</p>
 
-    <div class="panel">
-      <div class="overflow-x-auto">
-        <table class="table-std">
-          <thead>
-            <tr>
-              <th>Username</th>
-              <th>Role</th>
-              <th>Teknisi</th>
-              <th>Dibuat</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="u in paged" :key="u.id">
-              <td class="font-medium">
-                {{ u.username }}
-                <span v-if="u.id === authUser?.id" class="text-xs text-ink-400">(kamu)</span>
-              </td>
-              <td>
-                <span class="badge" :class="roleBadge[u.role] || roleBadge.staff">{{ roleLabel[u.role] || u.role }}</span>
-              </td>
-              <td class="text-sm text-ink-600">{{ u.technicianName || '—' }}</td>
-              <td class="text-sm text-ink-500">{{ formatDate(u.createdAt) }}</td>
-              <td class="whitespace-nowrap text-right">
-                <div class="btn-actions justify-end">
-                  <button class="btn-action" @click="openEdit(u)"><PencilSquareIcon class="w-3.5 h-3.5" />Edit</button>
-                  <button
-                    class="btn-action-danger"
-                    :disabled="u.id === authUser?.id"
-                    @click="remove(u)"
-                  >
-                    <TrashIcon class="w-3.5 h-3.5" />Hapus
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="5" class="text-center text-ink-500 py-6">Belum ada user.</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <AppPagination
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-        :total="total"
-      />
-    </div>
-
-    <AppModal v-if="showForm" :title="editing ? 'Edit User' : 'Tambah User'" @close="showForm = false">
-      <form class="space-y-3" @submit.prevent="save">
+    <AppModal v-if="showForm" :title="editing ? 'Ubah user' : 'Tambah user'" @close="showForm = false">
+      <form class="space-y-4" @submit.prevent="save">
+        <div><label class="label" for="user-name">Username</label><input id="user-name" v-model="form.username" class="input" required autocomplete="off" /></div>
+        <div><label class="label" for="user-pass">{{ editing ? 'Password baru' : 'Password' }}</label><input id="user-pass" v-model="form.password" type="password" class="input" :required="!editing" :placeholder="editing ? 'Kosongkan jika tidak diganti' : 'Minimal 6 karakter'" autocomplete="new-password" /></div>
         <div>
-          <label class="label">Username</label>
-          <input v-model="form.username" class="input" required placeholder="staff1" />
-        </div>
-        <div>
-          <label class="label">{{ editing ? 'Password baru (kosongkan jika tidak diganti)' : 'Password' }}</label>
-          <input v-model="form.password" type="password" class="input" :required="!editing" placeholder="Minimal 6 karakter" />
-        </div>
-        <div>
-          <label class="label">Role</label>
-          <AppSelect v-model="form.role" :options="[{ value: 'staff', label: 'Staff' }, { value: 'admin', label: 'Admin' }, { value: 'technician', label: 'Teknisi' }]" />
+          <div class="label">Peran</div>
+          <div class="tab-bar !w-full" role="group" aria-label="Peran"><button v-for="r in ROLES" :key="r" type="button" class="tab flex-1 justify-center" :class="form.role === r ? 'tab--active' : ''" :aria-pressed="form.role === r" @click="form.role = r">{{ roleLabel[r] }}</button></div>
         </div>
         <div v-if="form.role === 'technician'">
           <label class="label">Teknisi</label>
           <AppSelect v-model="form.technicianId" :options="technicianOptions.map((t) => ({ value: String(t.id), label: t.name }))" placeholder="Pilih teknisi" search-placeholder="Cari teknisi…" required />
-          <p class="text-xs text-ink-500 mt-1">Satu teknisi hanya bisa punya satu akun login.</p>
+          <p class="mt-1 text-xs text-ink-500">Satu teknisi hanya bisa punya satu akun.</p>
         </div>
-        <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="showForm = false"><XMarkIcon class="w-4 h-4" />Batal</button>
-          <button type="submit" class="btn-primary"><CheckIcon class="w-4 h-4" />Simpan</button>
+        <p v-if="errorMsg" class="text-sm text-red-600" role="alert">{{ errorMsg }}</p>
+        <div class="flex gap-2 pt-1">
+          <button v-if="editing && editing.id !== authUser?.id" type="button" class="btn-danger mr-auto" @click="remove(editing)"><TrashIcon />Hapus</button>
+          <button type="button" class="btn-secondary ml-auto" @click="showForm = false">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="saving"><CheckIcon />{{ saving ? 'Menyimpan…' : 'Simpan' }}</button>
         </div>
       </form>
     </AppModal>

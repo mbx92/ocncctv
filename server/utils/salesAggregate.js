@@ -54,7 +54,10 @@ export async function loadSalesWithHpp({ dateFrom, dateTo } = {}) {
       salePricePerUnit: schema.sales.salePricePerUnit,
       channel: schema.sales.channel,
       marketplaceFeePercent: schema.sales.marketplaceFeePercent,
-      discountAmount: schema.sales.discountAmount
+      discountAmount: schema.sales.discountAmount,
+      downPaymentAmount: schema.sales.downPaymentAmount,
+      paymentStatus: schema.sales.paymentStatus,
+      customerName: sql`coalesce(${schema.customOrders.customerName}, ${schema.products.customerName})`.as('customerName')
     })
     .from(schema.sales)
     .leftJoin(schema.products, eq(schema.sales.productId, schema.products.id))
@@ -76,6 +79,15 @@ export async function loadSalesWithHpp({ dateFrom, dateTo } = {}) {
       }
     })
   )
+}
+
+/** Uang yang sudah masuk dari penjualan: lunas penuh, belum lunas sebesar DP-nya. */
+export function receivedFromSales(sales) {
+  return sales.reduce((sum, s) => {
+    const net = Math.max(Number(s.netRevenue) || 0, 0)
+    if (s.paymentStatus !== 'unpaid') return sum + net
+    return sum + Math.min(Math.max(Number(s.downPaymentAmount) || 0, 0), net)
+  }, 0)
 }
 
 export function marginPercent(margin, revenue) {

@@ -10,14 +10,15 @@ const model = defineModel({ type: String, default: 'install' })
 
 <template>
   <div>
-    <label class="label">Tipe pekerjaan</label>
-    <div class="inline-flex w-full rounded-panel border border-ink-200 overflow-hidden h-10">
+    <span class="label">Tipe pekerjaan</span>
+    <div class="tab-bar !w-full" role="group" aria-label="Tipe pekerjaan">
       <button
         v-for="t in JOB_TYPES"
         :key="t"
         type="button"
-        class="flex-1 px-3 text-sm font-medium transition-colors disabled:opacity-50"
-        :class="model === t ? 'bg-accent-500 text-white' : 'bg-white text-ink-600 hover:bg-ink-50'"
+        class="tab flex-1 justify-center disabled:opacity-50"
+        :class="model === t ? 'tab--active' : ''"
+        :aria-pressed="model === t"
         :disabled="disabled"
         @click="model = t"
       >

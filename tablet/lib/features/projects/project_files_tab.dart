@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/app_update.dart' show formatBytes, platformBridgeProvider;
@@ -25,14 +26,16 @@ class ProjectFile {
     required this.size,
     required this.contentType,
     this.createdAt,
+    this.base = '/api/files',
   });
 
-  factory ProjectFile.fromJson(Map<String, dynamic> j) => ProjectFile(
+  factory ProjectFile.fromJson(Map<String, dynamic> j, {String base = '/api/files'}) => ProjectFile(
     id: _int(j['id']),
     filename: '${j['filename'] ?? 'file'}',
     size: _int(j['sizeBytes']),
     contentType: '${j['contentType'] ?? 'application/octet-stream'}',
     createdAt: DateTime.tryParse('${j['createdAt'] ?? ''}'),
+    base: base,
   );
 
   final int id;
@@ -41,18 +44,23 @@ class ProjectFile {
   final String contentType;
   final DateTime? createdAt;
 
+  /// Alamat API isi file; teknisi memakai jalur miliknya sendiri.
+  final String base;
+
+  String get url => '$base/$id';
+
   bool get isImage => contentType.startsWith('image/');
   bool get isPdf => contentType == 'application/pdf';
 
   IconData get icon => isImage
-      ? Icons.image_outlined
+      ? HeroiconsOutline.photo
       : isPdf
-      ? Icons.picture_as_pdf_outlined
+      ? HeroiconsOutline.documentText
       : contentType.startsWith('model/')
-      ? Icons.view_in_ar_outlined
+      ? HeroiconsOutline.cubeTransparent
       : contentType.contains('zip')
-      ? Icons.folder_zip_outlined
-      : Icons.insert_drive_file_outlined;
+      ? HeroiconsOutline.archiveBoxArrowDown
+      : HeroiconsOutline.document;
 }
 
 class ProjectFileRepository {
@@ -66,12 +74,9 @@ class ProjectFileRepository {
   }
 
   /// Isi file lewat server (cookie sesi ikut terkirim).
-  Future<Uint8List> bytes(int fileId) async {
+  Future<Uint8List> bytes(String url) async {
     try {
-      final res = await api.dio.get<List<int>>(
-        '/api/files/$fileId',
-        options: Options(responseType: ResponseType.bytes),
-      );
+      final res = await api.dio.get<List<int>>(url, options: Options(responseType: ResponseType.bytes));
       return Uint8List.fromList(res.data ?? const []);
     } on DioException catch (e) {
       throw ApiClient.toApiException(e);
@@ -86,7 +91,7 @@ class ProjectFileRepository {
     await file.parent.create(recursive: true);
     if (await file.exists() && await file.length() == f.size) return file.path;
     try {
-      await api.dio.download('/api/files/${f.id}', file.path);
+      await api.dio.download(f.url, file.path);
     } on DioException catch (e) {
       throw ApiClient.toApiException(e);
     }
@@ -102,8 +107,8 @@ final projectFilesProvider = FutureProvider.autoDispose.family<List<ProjectFile>
   (ref, id) => ref.watch(projectFileRepositoryProvider).list(id),
 );
 
-final _fileBytesProvider = FutureProvider.autoDispose.family<Uint8List, int>(
-  (ref, id) => ref.watch(projectFileRepositoryProvider).bytes(id),
+final _fileBytesProvider = FutureProvider.autoDispose.family<Uint8List, String>(
+  (ref, url) => ref.watch(projectFileRepositoryProvider).bytes(url),
 );
 
 /// Tab File di detail proyek: galeri foto + daftar dokumen.
@@ -112,8 +117,47 @@ class ProjectFilesTab extends ConsumerWidget {
 
   final int projectId;
 
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(projectFilesProvider(projectId));
+    return switch (async) {
+      AsyncValue(:final error?) when !async.hasValue => ErrorView(
+        error: error,
+        onRetry: () => ref.invalidate(projectFilesProvider(projectId)),
+      ),
+      AsyncValue(:final value?) =>
+        value.isEmpty
+            ? const Panel(
+                child: EmptyState(
+                  icon: HeroiconsOutline.folderOpen,
+                  title: 'Belum ada file di proyek ini',
+                  text: 'Unggah foto dan dokumen dari versi web, di tab File proyek ini.',
+                ),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Panel(
+                    title: 'File proyek',
+                    child: ProjectFileList(files: value),
+                  ),
+                  const SizedBox(height: 16),
+                  const NoteBox('Foto dan dokumen diunggah dari versi web, di tab File.'),
+                ],
+              ),
+      _ => const LoadingView(),
+    };
+  }
+}
+
+/// Foto dalam galeri, dokumen dalam daftar.
+class ProjectFileList extends ConsumerWidget {
+  const ProjectFileList({super.key, required this.files});
+
+  final List<ProjectFile> files;
+
   Future<void> _open(BuildContext context, WidgetRef ref, ProjectFile f) async {
-    showMessage(context, 'Membuka ${f.filename}…', info: true);
+    showMessage(context, 'Membuka ${f.filename}', info: true);
     try {
       final path = await ref.read(projectFileRepositoryProvider).download(f);
       await ref.read(platformBridgeProvider).openFile(path, f.contentType);
@@ -125,91 +169,45 @@ class ProjectFilesTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
-    final async = ref.watch(projectFilesProvider(projectId));
-    return switch (async) {
-      AsyncValue(:final error?) when !async.hasValue => ErrorView(
-        error: error,
-        onRetry: () => ref.invalidate(projectFilesProvider(projectId)),
-      ),
-      AsyncValue(:final value?) => () {
-        final images = value.where((f) => f.isImage).toList();
-        final docs = value.where((f) => !f.isImage).toList();
-        if (value.isEmpty) {
-          return Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.folder_open_outlined, size: 40, color: t.textMuted),
-                const SizedBox(height: 10),
-                Text('Belum ada file di proyek ini.', style: AppFonts.sans(size: 14, color: t.textMuted)),
-                const SizedBox(height: 4),
-                Text(
-                  'Unggah foto & dokumen dari versi web (tab File).',
-                  style: AppFonts.sans(size: 12, color: t.textMuted),
+    final images = files.where((f) => f.isImage).toList();
+    final docs = files.where((f) => !f.isImage).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (images.isNotEmpty) ...[
+          Text('${images.length} foto', style: AppFonts.sans(color: t.textMuted)),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final (i, f) in images.indexed)
+                _Thumb(
+                  key: ValueKey('file-${f.id}'),
+                  file: f,
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _ImageViewer(images: images, initial: i),
+                  ),
                 ),
-              ],
+            ],
+          ),
+          if (docs.isNotEmpty) const SizedBox(height: 20),
+        ],
+        if (docs.isNotEmpty) ...[
+          Text('${docs.length} dokumen', style: AppFonts.sans(color: t.textMuted)),
+          for (final (i, f) in docs.indexed)
+            ListLine(
+              key: ValueKey('file-${f.id}'),
+              leading: Icon(f.icon, color: t.primaryText),
+              title: f.filename,
+              subtitle: [formatBytes(f.size), if (f.createdAt != null) formatDate(f.createdAt!.toLocal())].join(', '),
+              trailing: LinkAction('Buka', onTap: () => _open(context, ref, f)),
+              last: i == docs.length - 1,
             ),
-          );
-        }
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            if (images.isNotEmpty) ...[
-              SmallLabel('Foto (${images.length})'),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  for (final (i, f) in images.indexed)
-                    _Thumb(
-                      key: ValueKey('file-${f.id}'),
-                      file: f,
-                      onTap: () => showDialog<void>(
-                        context: context,
-                        builder: (_) => _ImageViewer(images: images, initial: i),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 20),
-            ],
-            if (docs.isNotEmpty) ...[
-              SmallLabel('Dokumen (${docs.length})'),
-              const SizedBox(height: 10),
-              Panel(
-                padding: EdgeInsets.zero,
-                child: Column(
-                  children: [
-                    for (final (i, f) in docs.indexed) ...[
-                      if (i > 0) const Divider(),
-                      Material(
-                        type: MaterialType.transparency,
-                        child: ListTile(
-                          key: ValueKey('file-${f.id}'),
-                          leading: Icon(f.icon, color: t.primaryText),
-                          title: Text(f.filename, style: AppFonts.sans(size: 14, color: t.text)),
-                          subtitle: Text(
-                            [
-                              formatBytes(f.size),
-                              if (f.createdAt != null) formatDate(f.createdAt!.toLocal()),
-                            ].join(' · '),
-                            style: AppFonts.sans(size: 12, color: t.textMuted),
-                          ),
-                          trailing: const Icon(Icons.open_in_new, size: 18),
-                          onTap: () => _open(context, ref, f),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ],
-        );
-      }(),
-      _ => const LoadingView(),
-    };
+        ],
+      ],
+    );
   }
 }
 
@@ -222,7 +220,7 @@ class _Thumb extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
-    final bytes = ref.watch(_fileBytesProvider(file.id));
+    final bytes = ref.watch(_fileBytesProvider(file.url));
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(t.radiusPanel),
@@ -230,19 +228,15 @@ class _Thumb extends ConsumerWidget {
         width: 150,
         height: 150,
         clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: t.surfaceMuted,
-          borderRadius: BorderRadius.circular(t.radiusPanel),
-          border: Border.all(color: t.border),
-        ),
+        decoration: BoxDecoration(color: t.surfaceMuted, borderRadius: BorderRadius.circular(t.radiusPanel)),
         child: switch (bytes) {
           AsyncValue(:final value?) => Image.memory(
             value,
             fit: BoxFit.cover,
             gaplessPlayback: true,
-            errorBuilder: (_, _, _) => Icon(Icons.broken_image_outlined, color: t.textMuted),
+            errorBuilder: (_, _, _) => Icon(HeroiconsOutline.photo, color: t.textMuted),
           ),
-          AsyncValue(hasError: true) => Icon(Icons.broken_image_outlined, color: t.textMuted),
+          AsyncValue(hasError: true) => Icon(HeroiconsOutline.photo, color: t.textMuted),
           _ => const Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
         },
       ),
@@ -282,19 +276,17 @@ class _ImageViewerState extends ConsumerState<_ImageViewer> {
             itemCount: widget.images.length,
             onPageChanged: (i) => setState(() => _index = i),
             itemBuilder: (_, i) => Consumer(
-              builder: (context, ref, _) => switch (ref.watch(_fileBytesProvider(widget.images[i].id))) {
+              builder: (context, ref, _) => switch (ref.watch(_fileBytesProvider(widget.images[i].url))) {
                 AsyncValue(:final value?) => InteractiveViewer(
                   maxScale: 5,
                   child: Center(
                     child: Image.memory(
                       value,
-                      errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, color: Colors.white54),
+                      errorBuilder: (_, _, _) => const Icon(HeroiconsOutline.photo, color: Colors.white54),
                     ),
                   ),
                 ),
-                AsyncValue(hasError: true) => const Center(
-                  child: Icon(Icons.broken_image_outlined, color: Colors.white54),
-                ),
+                AsyncValue(hasError: true) => const Center(child: Icon(HeroiconsOutline.photo, color: Colors.white54)),
                 _ => const Center(child: CircularProgressIndicator()),
               },
             ),
@@ -307,7 +299,7 @@ class _ImageViewerState extends ConsumerState<_ImageViewer> {
               children: [
                 Expanded(
                   child: Text(
-                    '${f.filename}  ·  ${_index + 1}/${widget.images.length}',
+                    '${f.filename}, ${_index + 1} dari ${widget.images.length}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppFonts.sans(size: 14, color: Palette.white),
@@ -316,7 +308,7 @@ class _ImageViewerState extends ConsumerState<_ImageViewer> {
                 IconButton(
                   tooltip: 'Tutup',
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close, color: Palette.white),
+                  icon: const Icon(HeroiconsOutline.xMark, color: Palette.white),
                 ),
               ],
             ),

@@ -16,7 +16,7 @@ String? _str(Object? v) {
 /// Jenis jadwal — `server/utils/calendarEvent.js`.
 enum EventKind {
   survey('Cek lokasi', Tone.amber),
-  meeting('Meeting', Tone.sky),
+  meeting('Meeting', Tone.violet),
   followup('Follow-up', Tone.accent),
   other('Lainnya', Tone.gray);
 
@@ -36,6 +36,7 @@ class CalendarEvent {
     required this.date,
     required this.kind,
     required this.title,
+    this.time,
     this.customerName,
     this.notes,
     this.customOrderId,
@@ -47,6 +48,7 @@ class CalendarEvent {
     date: parseYmd(j['date']) ?? DateTime.now(),
     kind: EventKind.parse(j['kind']),
     title: '${j['title'] ?? ''}',
+    time: _str(j['time']),
     customerName: _str(j['customerName']),
     notes: _str(j['notes']),
     customOrderId: j['customOrderId'] == null ? null : _int(j['customOrderId']),
@@ -57,6 +59,9 @@ class CalendarEvent {
   final DateTime date;
   final EventKind kind;
   final String title;
+
+  /// "HH:mm", kosong bila sepanjang hari.
+  final String? time;
   final String? customerName;
   final String? notes;
   final int? customOrderId;
@@ -68,6 +73,7 @@ class EventInput {
     required this.date,
     required this.kind,
     required this.title,
+    this.time,
     this.customerName = '',
     this.notes = '',
   });
@@ -75,11 +81,15 @@ class EventInput {
   final DateTime date;
   final EventKind kind;
   final String title;
+
+  /// "HH:mm", null bila sepanjang hari.
+  final String? time;
   final String customerName;
   final String notes;
 
   Map<String, Object?> toJson() => {
     'date': toYmd(date),
+    'time': time,
     'kind': kind.name,
     'title': title.trim(),
     'customerName': customerName.trim(),
@@ -95,13 +105,16 @@ class AgendaItem {
   final CalendarEvent? event;
   final ProjectSummary? project;
 
-  /// "Rencana" · "Mulai" · "Selesai"
+  /// Rencana, Mulai, atau Selesai.
   final String? projectLabel;
 
   bool get isEvent => event != null;
   String get title => event?.title ?? project!.name;
+
+  /// "14.00 Cek lokasi"
+  String get timedTitle => event?.time == null ? title : '${event!.time!.replaceAll(':', '.')} $title';
   String? get customerName => event?.customerName ?? project?.customerName;
-  Tone get tone => event?.kind.tone ?? project!.status.tone;
+  Tone get tone => event?.kind.tone ?? (projectLabel == 'Selesai' ? Tone.green : Tone.sky);
   String get badge => event?.kind.label ?? projectLabel!;
 }
 
@@ -130,7 +143,7 @@ enum AgendaFilter {
 
 DateTime dayOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
-/// Kelompokkan jadwal + proyek per tanggal (jadwal dulu, lalu proyek, urut nama).
+/// Kelompokkan jadwal + proyek per tanggal (urut jam, lalu jadwal, lalu proyek).
 Map<DateTime, List<AgendaItem>> buildAgenda(
   List<CalendarEvent> events,
   List<ProjectSummary> projects, {
@@ -151,12 +164,20 @@ Map<DateTime, List<AgendaItem>> buildAgenda(
   }
   for (final list in map.values) {
     list.sort((a, b) {
+      final time = (a.event?.time ?? '99').compareTo(b.event?.time ?? '99');
+      if (time != 0) return time;
       if (a.isEvent != b.isEvent) return a.isEvent ? -1 : 1;
       return a.title.toLowerCase().compareTo(b.title.toLowerCase());
     });
   }
   return map;
 }
+
+/// Proyek yang belum punya tanggal rencana maupun mulai.
+List<ProjectSummary> unscheduledProjects(List<ProjectSummary> projects) => [
+  for (final p in projects)
+    if (p.status != ProjectStatus.done && projectDate(p) == null) p,
+];
 
 class CalendarRepository {
   CalendarRepository(this.api);

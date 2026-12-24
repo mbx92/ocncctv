@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart' show IconData, Icons;
+import 'package:flutter/material.dart' show IconData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/format.dart';
@@ -10,9 +11,9 @@ import 'rab_data.dart';
 
 /// Jenis baris RAB — sama dengan `rabLineTypeLabel` di web.
 enum LineType {
-  catalog('Barang', Tone.sky, Icons.videocam_outlined),
-  product('Stok', Tone.teal, Icons.inventory_2_outlined),
-  service('Jasa', Tone.accent, Icons.handyman_outlined);
+  catalog('Barang', Tone.sky, HeroiconsOutline.videoCamera),
+  product('Stok', Tone.teal, HeroiconsOutline.cube),
+  service('Jasa', Tone.accent, HeroiconsOutline.wrenchScrewdriver);
 
   const LineType(this.label, this.tone, this.icon);
 

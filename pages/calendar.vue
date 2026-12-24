@@ -1,6 +1,7 @@
 <script setup>
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, TrashIcon, CheckIcon, XMarkIcon } from '@heroicons/vue/24/outline'
-import { productStatusLabel, productStatusClass, normalizeProductStatus } from '~/utils/productStatus.js'
+import { NuxtLink } from '#components'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { normalizeProductStatus } from '~/utils/productStatus.js'
 import {
   CALENDAR_EVENT_KINDS,
   calendarEventKindLabel,
@@ -23,9 +24,10 @@ const MONTHS_LONG = [
   'November',
   'Desember'
 ]
+const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
 const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
 
-const { data: products } = await useFetch('/api/products')
+const { data: products, refresh: refreshProducts } = await useFetch('/api/products')
 const { data: visits, refresh: refreshVisits } = await useFetch('/api/calendar-events')
 const today = todayStr()
 const now = new Date()
@@ -65,29 +67,37 @@ function projectEvent(p) {
   return null
 }
 
-function statusTone(status) {
-  const s = normalizeProductStatus(status)
-  if (s === 'done') return 'bg-green-100 text-green-800'
-  if (s === 'in_progress') return 'bg-sky-100 text-sky-800'
-  if (s === 'pending') return 'bg-violet-100 text-violet-800'
-  return 'bg-amber-100 text-amber-800'
-}
-
-function statusDot(status) {
-  const s = normalizeProductStatus(status)
-  if (s === 'done') return 'bg-green-500'
-  if (s === 'in_progress') return 'bg-sky-500'
-  if (s === 'pending') return 'bg-violet-500'
-  return 'bg-amber-400'
-}
-
+// Proyek biru, proyek selesai hijau; jadwal lain memakai warna jenisnya.
+const isDone = (item) => item.source === 'project' && item.calendarKind === 'Selesai'
 function itemTone(item) {
-  return item.source === 'visit' ? calendarEventKindClass(item.kind) : statusTone(item.status)
+  if (item.source === 'visit') return calendarEventKindClass(item.kind)
+  return isDone(item) ? 'bg-green-100 text-green-700' : 'bg-accent-100 text-accent-700'
 }
-
 function itemDot(item) {
-  return item.source === 'visit' ? calendarEventKindDot(item.kind) : statusDot(item.status)
+  if (item.source === 'visit') return calendarEventKindDot(item.kind)
+  return isDone(item) ? 'bg-green-500' : 'bg-accent-500'
 }
+function itemTag(item) {
+  if (item.source === 'visit') return item.calendarKind
+  return isDone(item) ? 'Selesai' : 'Proyek'
+}
+const LEGEND = [
+  { label: 'Cek lokasi', dot: calendarEventKindDot('survey') },
+  { label: 'Proyek', dot: 'bg-accent-500' },
+  { label: 'Meeting', dot: calendarEventKindDot('meeting') },
+  { label: 'Follow-up', dot: calendarEventKindDot('followup') },
+  { label: 'Lainnya', dot: calendarEventKindDot('other') },
+  { label: 'Selesai', dot: 'bg-green-500' }
+]
+const FILTERS = [
+  { value: '', label: 'Semua jadwal' },
+  { value: 'visit', label: 'Kunjungan dan meeting' },
+  { value: 'waiting', label: 'Proyek menunggu' },
+  { value: 'pending', label: 'Proyek pending' },
+  { value: 'in_progress', label: 'Proyek berjalan' },
+  { value: 'done', label: 'Proyek selesai' }
+]
+const clock = (time) => String(time || '').slice(0, 5).replace(':', '.')
 
 function visitItem(v) {
   const kind = normalizeCalendarEventKind(v.kind)
@@ -134,9 +144,30 @@ const visibleVisits = computed(() => {
   return (visits.value || []).map(visitItem).filter((v) => v.date)
 })
 
-const unscheduled = computed(() =>
-  statusFilter.value === 'visit' ? [] : visibleProjects.value.filter((p) => !projectEvent(p))
-)
+const unscheduled = computed(() => (products.value || []).filter((p) => !projectEvent(p)))
+
+const scheduling = ref(null)
+const scheduleDate = ref('')
+function openSchedule(p) {
+  scheduling.value = p
+  scheduleDate.value = selectedDate.value < today ? today : selectedDate.value
+  errorMsg.value = ''
+}
+async function saveSchedule() {
+  saving.value = true
+  errorMsg.value = ''
+  try {
+    await $fetch(`/api/products/${scheduling.value.id}/schedule`, { method: 'PUT', body: { plannedStartDate: scheduleDate.value } })
+    await refreshProducts()
+    goTo(scheduleDate.value)
+    scheduling.value = null
+    useToast().success('Proyek masuk kalender.')
+  } catch (e) {
+    errorMsg.value = e.data?.statusMessage || 'Gagal menyimpan tanggal'
+  } finally {
+    saving.value = false
+  }
+}
 
 const eventsByDate = computed(() => {
   const { year, month } = cursor.value
@@ -170,28 +201,28 @@ const eventsByDate = computed(() => {
 
 const monthCells = computed(() => {
   const { year, month } = cursor.value
-  const first = new Date(year, month, 1)
-  const lead = (first.getDay() + 6) % 7
+  const lead = (new Date(year, month, 1).getDay() + 6) % 7
   const days = new Date(year, month + 1, 0).getDate()
-  const cells = []
-  for (let i = 0; i < lead; i++) cells.push({ date: null, weekend: i >= 5 })
-  for (let d = 1; d <= days; d++) {
-    const date = ymd(year, month, d)
-    const weekday = (lead + d - 1) % 7
-    cells.push({
+  const count = Math.ceil((lead + days) / 7) * 7
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(year, month, i - lead + 1)
+    const date = ymd(d.getFullYear(), d.getMonth(), d.getDate())
+    return {
       date,
-      weekend: weekday >= 5,
+      day: d.getDate(),
+      outside: d.getMonth() !== month,
+      sunday: i % 7 === 6,
       items: eventsByDate.value[date] || [],
       today: date === today,
       selected: date === selectedDate.value
-    })
-  }
-  while (cells.length % 7) {
-    const weekday = cells.length % 7
-    cells.push({ date: null, weekend: weekday >= 5 })
-  }
-  return cells
+    }
+  })
 })
+const dayTitle = (date) => {
+  const [y, m, d] = date.split('-').map(Number)
+  const text = `${DAYS[new Date(y, m - 1, d).getDay()]}, ${d} ${MONTHS_LONG[m - 1]}`
+  return y === now.getFullYear() ? text : `${text} ${y}`
+}
 
 const selectedItems = computed(() => eventsByDate.value[selectedDate.value] || [])
 
@@ -218,8 +249,10 @@ function goToday() {
   selectedDate.value = today
 }
 
-function selectDay(date) {
-  if (date) selectedDate.value = date
+function goTo(date) {
+  const [y, m] = date.split('-').map(Number)
+  cursor.value = { year: y, month: m - 1 }
+  selectedDate.value = date
 }
 
 function openAdd(date = selectedDate.value) {
@@ -260,7 +293,7 @@ async function saveVisit() {
     } else {
       await $fetch('/api/calendar-events', { method: 'POST', body: form.value })
     }
-    selectedDate.value = form.value.date
+    goTo(form.value.date)
     showForm.value = false
     await refreshVisits()
     useToast().success(editing.value ? 'Jadwal diperbarui.' : 'Jadwal tersimpan.')
@@ -317,295 +350,150 @@ async function createRabFromVisit() {
     acting.value = ''
   }
 }
+
+useOpenFromQuery(() => openAdd())
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
-        <h1 class="text-xl font-bold">Kalender</h1>
-        <p class="text-xs text-ink-500 mt-0.5">
-          Jadwal cek lokasi dan meeting sebelum RAB, plus tanggal proyek.
-        </p>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-title">Kalender</h1>
+        <p class="mt-0.5 text-sm text-ink-500"><span class="sm:hidden">{{ monthCount }} jadwal bulan ini</span><span class="hidden sm:inline">Jadwal cek lokasi, meeting, dan tanggal proyek</span></p>
       </div>
-      <div class="flex gap-1 overflow-x-auto no-scrollbar">
-        <button
-          type="button"
-          class="shrink-0 h-9 px-3 rounded-full text-xs font-semibold border"
-          :class="statusFilter === '' ? 'bg-ink-900 text-white border-ink-900' : 'bg-white text-ink-600 border-ink-200'"
-          @click="statusFilter = ''"
-        >
-          Semua
-        </button>
-        <button
-          type="button"
-          class="shrink-0 h-9 px-3 rounded-full text-xs font-semibold border"
-          :class="statusFilter === 'visit' ? 'bg-orange-600 text-white border-orange-600' : 'bg-white text-ink-600 border-ink-200'"
-          @click="statusFilter = 'visit'"
-        >
-          Jadwal
-        </button>
-        <button
-          type="button"
-          class="shrink-0 h-9 px-3 rounded-full text-xs font-semibold border"
-          :class="statusFilter === 'waiting' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-ink-600 border-ink-200'"
-          @click="statusFilter = 'waiting'"
-        >
-          Menunggu
-        </button>
-        <button
-          type="button"
-          class="shrink-0 h-9 px-3 rounded-full text-xs font-semibold border"
-          :class="statusFilter === 'pending' ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-ink-600 border-ink-200'"
-          @click="statusFilter = 'pending'"
-        >
-          Pending
-        </button>
-        <button
-          type="button"
-          class="shrink-0 h-9 px-3 rounded-full text-xs font-semibold border"
-          :class="statusFilter === 'in_progress' ? 'bg-sky-600 text-white border-sky-600' : 'bg-white text-ink-600 border-ink-200'"
-          @click="statusFilter = 'in_progress'"
-        >
-          Berjalan
-        </button>
-        <button
-          type="button"
-          class="shrink-0 h-9 px-3 rounded-full text-xs font-semibold border"
-          :class="statusFilter === 'done' ? 'bg-green-700 text-white border-green-700' : 'bg-white text-ink-600 border-ink-200'"
-          @click="statusFilter = 'done'"
-        >
-          Selesai
-        </button>
+      <div class="flex shrink-0 gap-2">
+        <button type="button" class="btn-secondary hidden sm:inline-flex" @click="goToday">Hari ini</button>
+        <button type="button" class="btn-primary" @click="openAdd()"><PlusIcon />Tambah<span class="hidden sm:inline -ml-1">jadwal</span></button>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_20rem] gap-4">
-      <div class="panel overflow-hidden min-w-0">
-        <div class="flex items-center gap-2 px-3 sm:px-4 py-3 border-b border-ink-200">
-          <button type="button" class="btn-secondary px-2.5" aria-label="Bulan sebelumnya" @click="shiftMonth(-1)">
-            <ChevronLeftIcon class="w-4 h-4" />
-          </button>
-          <div class="flex-1 text-center min-w-0">
-            <div class="font-semibold leading-tight">{{ monthLabel }}</div>
-            <div class="text-[11px] text-ink-400 mt-0.5">{{ monthCount }} jadwal</div>
+    <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_22.5rem] gap-3 md:gap-4 items-start">
+      <div class="min-w-0 space-y-3">
+        <section class="panel p-3 sm:p-6" aria-label="Kalender bulanan">
+          <div class="mb-2 flex flex-wrap items-center gap-x-1 gap-y-2 px-2 pt-1 sm:px-0 sm:pt-0">
+            <h2 class="panel-title mr-1">{{ monthLabel }}</h2>
+            <button type="button" class="grid h-9 w-9 place-items-center rounded-lg text-ink-600 hover:bg-ink-100" aria-label="Bulan sebelumnya" @click="shiftMonth(-1)"><ChevronLeftIcon class="h-4 w-4" /></button>
+            <button type="button" class="grid h-9 w-9 place-items-center rounded-lg text-ink-600 hover:bg-ink-100" aria-label="Bulan berikutnya" @click="shiftMonth(1)"><ChevronRightIcon class="h-4 w-4" /></button>
+            <button type="button" class="link-action ml-auto h-9 px-1 sm:hidden" @click="goToday">Hari ini</button>
+            <span class="ml-auto hidden text-sm text-ink-500 sm:inline">{{ monthCount }} jadwal</span>
+            <AppSelect v-model="statusFilter" class="w-full sm:w-52" :options="FILTERS" aria-label="Tampilkan" />
           </div>
-          <button type="button" class="btn-secondary px-2.5" aria-label="Bulan berikutnya" @click="shiftMonth(1)">
-            <ChevronRightIcon class="w-4 h-4" />
-          </button>
-          <button type="button" class="btn-secondary hidden sm:inline-flex" @click="goToday">Hari ini</button>
-        </div>
-        <div class="sm:hidden px-3 py-2 border-b border-ink-100">
-          <button type="button" class="btn-secondary w-full" @click="goToday">Hari ini</button>
-        </div>
-
-        <div class="grid grid-cols-7 bg-ink-50 border-b border-ink-200">
-          <div
-            v-for="day in WEEKDAYS"
-            :key="day"
-            class="py-2 text-center text-[10px] sm:text-xs font-semibold tracking-wide text-ink-500"
-          >
-            {{ day }}
-          </div>
-        </div>
-
-        <div class="grid grid-cols-7 gap-px bg-ink-200">
-          <div
-            v-for="(cell, i) in monthCells"
-            :key="i"
-            class="min-h-[3.25rem] sm:min-h-[6.75rem]"
-            :class="cell.date ? 'bg-white' : 'bg-ink-50'"
-          >
+          <div class="grid grid-cols-7 gap-0.5 sm:gap-1.5">
+            <div v-for="day in WEEKDAYS" :key="day" class="py-1.5 text-center sm:text-left sm:px-2 text-xs" :class="day === 'Min' ? 'text-red-600' : 'text-ink-500'">{{ day }}</div>
             <button
-              v-if="cell.date"
+              v-for="cell in monthCells"
+              :key="cell.date"
               type="button"
-              class="w-full h-full p-1 sm:p-1.5 text-left flex flex-col gap-1"
-              :class="cell.selected ? 'bg-accent-50' : cell.weekend ? 'bg-ink-50/80' : 'hover:bg-ink-50'"
-              @click="selectDay(cell.date)"
+              class="flex min-w-0 flex-col items-center gap-1 rounded-panel p-1 text-left min-h-[3.25rem] sm:min-h-[6.75rem] sm:items-stretch sm:p-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-400"
+              :class="cell.selected ? 'bg-ink-900 text-white dark:bg-accent-500' : cell.outside ? 'text-ink-400 hover:bg-ink-50' : 'sm:bg-ink-50 hover:bg-ink-100'"
+              :aria-label="`${dayTitle(cell.date)}, ${cell.items.length} jadwal`"
+              :aria-pressed="cell.selected"
+              :aria-current="cell.today ? 'date' : undefined"
+              @click="cell.outside ? goTo(cell.date) : (selectedDate = cell.date)"
             >
-              <div class="flex items-center justify-between">
-                <span
-                  class="inline-flex items-center justify-center w-6 h-6 text-xs font-medium tabular-nums rounded-full"
-                  :class="
-                    cell.today
-                      ? 'bg-accent-500 text-white'
-                      : cell.selected
-                        ? 'text-accent-800 font-semibold'
-                        : cell.weekend
-                          ? 'text-ink-400'
-                          : 'text-ink-700'
-                  "
-                >
-                  {{ Number(cell.date.slice(8)) }}
-                </span>
-                <span v-if="cell.items.length" class="sm:hidden text-[10px] font-mono text-ink-400">
-                  {{ cell.items.length }}
-                </span>
-              </div>
-
-              <div class="hidden sm:flex flex-col gap-0.5 min-h-0">
-                <span
-                  v-for="item in cell.items.slice(0, 3)"
-                  :key="item.id"
-                  class="block truncate rounded px-1 py-0.5 text-[11px] leading-snug font-medium"
-                  :class="itemTone(item)"
-                >
-                  <span v-if="item.time" class="font-mono opacity-70">{{ item.time }}</span>
-                  {{ item.name }}
-                </span>
-                <span v-if="cell.items.length > 3" class="text-[10px] text-ink-400 px-1">
-                  +{{ cell.items.length - 3 }}
-                </span>
-              </div>
-
-              <div v-if="cell.items.length" class="sm:hidden flex gap-0.5 mt-auto pb-0.5">
-                <span
-                  v-for="item in cell.items.slice(0, 3)"
-                  :key="item.id"
-                  class="w-1.5 h-1.5 rounded-full"
-                  :class="itemDot(item)"
-                />
-              </div>
+              <span class="mt-1 text-sm sm:mt-0" :class="[cell.outside ? '' : 'font-semibold', cell.selected ? '' : cell.today ? 'text-accent-500 underline decoration-2 underline-offset-4' : cell.sunday && !cell.outside ? 'text-red-600' : '']">{{ cell.day }}</span>
+              <span class="hidden min-w-0 flex-col gap-1 sm:flex">
+                <span v-for="item in cell.items.slice(0, cell.items.length > 3 ? 2 : 3)" :key="item.id" class="block truncate rounded-md px-1.5 text-xs font-medium leading-5" :class="itemTone(item)">{{ item.name }}</span>
+                <span v-if="cell.items.length > 3" class="block truncate px-1.5 text-xs" :class="cell.selected ? 'text-ink-300' : 'text-ink-500'">{{ cell.items.length - 2 }} jadwal lagi</span>
+              </span>
+              <span v-if="cell.items.length" class="flex gap-1 sm:hidden" aria-hidden="true">
+                <span v-for="item in cell.items.slice(0, 3)" :key="item.id" class="h-1.5 w-1.5 rounded-full" :class="[itemDot(item), cell.selected ? 'brightness-125' : '']" />
+              </span>
             </button>
           </div>
-        </div>
+        </section>
+        <ul class="flex flex-wrap gap-x-4 gap-y-1.5 px-1 text-xs text-ink-600" aria-label="Arti warna">
+          <li v-for="l in LEGEND" :key="l.label" class="flex items-center gap-1.5"><span class="h-2 w-2 rounded-full" :class="l.dot" />{{ l.label }}</li>
+        </ul>
       </div>
 
-      <div class="space-y-4 min-w-0">
-        <div class="panel overflow-hidden">
-          <div class="panel-header">
-            <div>
-              <div class="panel-title !normal-case !tracking-normal">{{ formatDate(selectedDate) }}</div>
-              <div class="text-[11px] text-ink-400 mt-0.5">
-                {{ selectedItems.length ? selectedItems.length + ' jadwal' : 'Tidak ada jadwal' }}
-              </div>
-            </div>
-            <button type="button" class="btn-secondary !h-8 !min-h-8 px-2.5 text-xs" @click="openAdd(selectedDate)">
-              <PlusIcon class="w-3.5 h-3.5" />Tambah
-            </button>
+      <div class="min-w-0 space-y-3 md:space-y-4">
+        <section class="panel p-5">
+          <div class="flex items-baseline justify-between gap-3">
+            <h2 class="panel-title">{{ dayTitle(selectedDate) }}</h2>
+            <span class="shrink-0 text-sm text-ink-500">{{ selectedItems.length ? `${selectedItems.length} jadwal` : '' }}</span>
           </div>
-          <div v-if="selectedItems.length" class="divide-y divide-ink-100">
-            <template v-for="item in selectedItems" :key="item.id">
-              <NuxtLink
-                v-if="item.source === 'project'"
-                :to="`/projects/${item.projectId}`"
-                class="flex items-start gap-3 px-4 py-3 hover:bg-ink-50 w-full text-left"
-              >
-                <span class="mt-1.5 w-2 h-2 rounded-full shrink-0" :class="itemDot(item)" />
-                <div class="min-w-0 flex-1">
-                  <div class="font-medium text-sm break-words leading-snug">{{ item.name }}</div>
-                  <div class="text-xs text-ink-500 mt-0.5">
-                    {{ item.calendarKind }}{{ item.customerName ? ` · ${item.customerName}` : '' }}
-                  </div>
-                </div>
-                <span class="badge shrink-0" :class="productStatusClass(item.status)">
-                  {{ productStatusLabel[item.status] || item.status }}
-                </span>
-              </NuxtLink>
-              <button
-                v-else
-                type="button"
-                class="flex items-start gap-3 px-4 py-3 hover:bg-ink-50 w-full text-left"
+          <ul v-if="selectedItems.length" class="mt-1 divide-y divide-ink-200">
+            <li v-for="item in selectedItems" :key="item.id">
+              <component
+                :is="item.source === 'project' ? NuxtLink : 'button'"
+                v-bind="item.source === 'project' ? { to: `/projects/${item.projectId}` } : { type: 'button' }"
+                class="group flex w-full items-center gap-3 py-3 text-left"
                 @click="openEdit(item)"
               >
-                <span class="mt-1.5 w-2 h-2 rounded-full shrink-0" :class="itemDot(item)" />
-                <div class="min-w-0 flex-1">
-                  <div class="font-medium text-sm break-words leading-snug">{{ item.name }}</div>
-                  <div class="text-xs text-ink-500 mt-0.5">
-                    <span v-if="item.time" class="font-mono font-semibold text-ink-700">{{ item.time }} · </span>
-                    {{ item.calendarKind }}{{ item.customerName ? ` · ${item.customerName}` : '' }}
-                  </div>
-                </div>
-                <span class="badge shrink-0" :class="calendarEventKindClass(item.kind)">
-                  {{ item.customOrderId ? 'RAB' : item.calendarKind }}
+                <span class="min-w-0 flex-1">
+                  <span class="block text-sm font-semibold break-words group-hover:text-accent-600">{{ clock(item.time) }} {{ item.name }}</span>
+                  <span v-if="item.customerName || item.customOrderId" class="block text-xs text-ink-500 break-words">{{ [item.customerName, item.customOrderId && 'sudah ada RAB'].filter(Boolean).join(', ') }}</span>
                 </span>
-              </button>
-            </template>
-          </div>
-          <p v-else class="px-4 py-8 text-sm text-ink-400 text-center">Belum ada jadwal di tanggal ini.</p>
-        </div>
+                <span class="badge shrink-0" :class="itemTone(item)">{{ itemTag(item) }}</span>
+              </component>
+            </li>
+          </ul>
+          <p v-else class="py-5 text-sm text-ink-500">Belum ada jadwal di tanggal ini.</p>
+          <button type="button" class="link-add" @click="openAdd(selectedDate)"><PlusIcon />Tambah di tanggal ini</button>
+        </section>
 
-        <div v-if="unscheduled.length" class="panel overflow-hidden">
-          <div class="panel-header">
-            <div>
-              <div class="panel-title">Proyek belum dijadwalkan</div>
-              <div class="text-[11px] text-ink-400 mt-0.5">{{ unscheduled.length }} proyek</div>
-            </div>
+        <section v-if="unscheduled.length" class="panel p-5">
+          <div class="flex items-baseline justify-between gap-3">
+            <h2 class="panel-title">Belum dijadwalkan</h2>
+            <span class="shrink-0 text-sm text-ink-500">{{ unscheduled.length }} proyek</span>
           </div>
-          <div class="divide-y divide-ink-100 max-h-64 overflow-y-auto">
-            <NuxtLink
-              v-for="p in unscheduled"
-              :key="p.id"
-              :to="`/projects/${p.id}`"
-              class="flex items-center justify-between gap-2 px-4 py-2.5 hover:bg-ink-50"
-            >
-              <span class="text-sm font-medium truncate">{{ p.name }}</span>
-              <span class="badge shrink-0" :class="productStatusClass(p.status)">
-                {{ productStatusLabel[p.status] || p.status }}
-              </span>
-            </NuxtLink>
-          </div>
-        </div>
+          <ul class="mt-1 max-h-80 divide-y divide-ink-200 overflow-y-auto">
+            <li v-for="p in unscheduled" :key="p.id" class="flex items-center gap-3 py-3">
+              <NuxtLink :to="`/projects/${p.id}`" class="min-w-0 flex-1 hover:text-accent-600">
+                <span class="block text-sm font-semibold break-words">{{ p.name }}</span>
+                <span v-if="p.customerName" class="block text-xs text-ink-500 break-words">{{ p.customerName }}</span>
+              </NuxtLink>
+              <button v-if="['waiting', 'pending'].includes(normalizeProductStatus(p.status))" type="button" class="btn-secondary shrink-0" :aria-label="`Jadwalkan ${p.name}`" @click="openSchedule(p)">Jadwalkan</button>
+            </li>
+          </ul>
+        </section>
       </div>
     </div>
 
-    <AppModal :title="editing ? 'Ubah jadwal' : 'Tambah jadwal'" v-if="showForm" @close="showForm = false">
-      <form class="space-y-3" @submit.prevent="saveVisit">
-        <div class="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3">
-          <div>
-            <label class="label">Tanggal</label>
-            <DateInput v-model="form.date" required />
-          </div>
-          <div>
-            <label class="label">Jam</label>
-            <DateInput v-model="form.time" type="time" placeholder="opsional" />
-          </div>
-        </div>
+    <AppModal v-if="scheduling" title="Jadwalkan proyek" :subtitle="scheduling.name" @close="scheduling = null">
+      <form class="space-y-4" @submit.prevent="saveSchedule">
         <div>
-          <label class="label">Jenis</label>
-          <AppSelect v-model="form.kind" :options="CALENDAR_EVENT_KINDS.map((k) => ({ value: k, label: calendarEventKindLabel[k] }))" />
+          <span class="label">Rencana mulai</span>
+          <DateInput v-model="scheduleDate" required />
         </div>
-        <div>
-          <label class="label">Nama pelanggan</label>
-          <input v-model="form.customerName" class="input" placeholder="opsional, wajib jika buat RAB" />
-        </div>
-        <div>
-          <label class="label">Judul</label>
-          <input v-model="form.title" class="input" required placeholder="bebas, mis. survey rumah Pak Budi" />
-        </div>
-        <div>
-          <label class="label">Catatan</label>
-          <textarea v-model="form.notes" class="input min-h-[4.5rem]" placeholder="alamat, yang perlu dicek, dll." />
-        </div>
-        <p class="text-xs text-ink-400">Pengingat muncul di hari H dan sehari sebelumnya, jika notifikasi diaktifkan.</p>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
-        <div class="flex flex-wrap justify-end gap-2 pt-1">
-          <button v-if="editing" type="button" class="btn-action-danger mr-auto" :disabled="!!acting" @click="removeVisit">
-            <TrashIcon class="w-4 h-4" />Hapus
-          </button>
-          <button type="button" class="btn-secondary" @click="showForm = false">
-            <XMarkIcon class="w-4 h-4" />Batal
-          </button>
-          <button
-            v-if="editing?.customOrderId"
-            type="button"
-            class="btn-secondary"
-            @click="navigateTo(`/rab/${editing.customOrderId}`)"
-          >
-            Buka RAB
-          </button>
-          <button
-            v-else-if="editing"
-            type="button"
-            class="btn-secondary"
-            :disabled="!!acting || saving"
-            @click="createRabFromVisit"
-          >
-            {{ acting === 'rab' ? 'Membuat…' : 'Buat RAB' }}
-          </button>
-          <button type="submit" class="btn-primary" :disabled="saving || !!acting">
-            <CheckIcon class="w-4 h-4" />{{ saving ? 'Menyimpan…' : 'Simpan' }}
-          </button>
+        <div class="flex gap-2 sm:justify-end max-sm:[&>*]:flex-1">
+          <button type="button" class="btn-secondary" @click="scheduling = null">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="saving || !scheduleDate"><CheckIcon />{{ saving ? 'Menyimpan…' : 'Simpan jadwal' }}</button>
+        </div>
+      </form>
+    </AppModal>
+
+    <AppModal v-if="showForm" :title="editing ? 'Ubah jadwal' : 'Tambah jadwal'" :subtitle="form.date ? dayTitle(form.date) : ''" @close="showForm = false">
+      <form class="space-y-4" @submit.prevent="saveVisit">
+        <div class="tab-bar" role="radiogroup" aria-label="Jenis jadwal">
+          <button v-for="k in CALENDAR_EVENT_KINDS" :key="k" type="button" role="radio" class="tab" :class="form.kind === k ? 'tab--active' : ''" :aria-checked="form.kind === k" @click="form.kind = k">{{ calendarEventKindLabel[k] }}</button>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div class="min-w-0"><span class="label">Tanggal</span><DateInput v-model="form.date" required /></div>
+          <div class="min-w-0"><span class="label">Jam</span><DateInput v-model="form.time" type="time" placeholder="Opsional" /></div>
+        </div>
+        <label class="block">
+          <span class="label">Nama pelanggan</span>
+          <input v-model="form.customerName" class="input" placeholder="Opsional, wajib untuk membuat RAB" />
+        </label>
+        <label class="block">
+          <span class="label">Judul</span>
+          <input v-model="form.title" class="input" required placeholder="Cek lokasi 8 titik" />
+        </label>
+        <label class="block">
+          <span class="label">Catatan</span>
+          <textarea v-model="form.notes" class="input" placeholder="Alamat, kontak, atau hal yang perlu dibawa" />
+        </label>
+        <p class="text-xs text-ink-500">Pengingat muncul sehari sebelumnya dan di hari itu, jika notifikasi diaktifkan.</p>
+        <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
+        <div class="flex flex-wrap gap-2 sm:justify-end">
+          <button v-if="editing" type="button" class="btn-danger sm:mr-auto" :disabled="!!acting" @click="removeVisit"><TrashIcon />Hapus</button>
+          <NuxtLink v-if="editing?.customOrderId" :to="`/rab/${editing.customOrderId}`" class="btn-secondary max-sm:flex-1">Buka RAB</NuxtLink>
+          <button v-else-if="editing" type="button" class="btn-secondary max-sm:flex-1" :disabled="!!acting || saving" @click="createRabFromVisit">{{ acting === 'rab' ? 'Membuat…' : 'Buat RAB' }}</button>
+          <button v-if="!editing" type="button" class="btn-secondary max-sm:flex-1" @click="showForm = false">Batal</button>
+          <button type="submit" class="btn-primary max-sm:flex-1" :disabled="saving || !!acting"><CheckIcon />{{ saving ? 'Menyimpan…' : 'Simpan jadwal' }}</button>
         </div>
       </form>
     </AppModal>

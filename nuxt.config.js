@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { THEME_SCRIPT } from './utils/theme.js'
 
 export default defineNuxtConfig({
   compatibilityDate: '2024-11-01',
@@ -14,7 +15,7 @@ export default defineNuxtConfig({
   // Proyek Flutter tablet tinggal di repo yang sama — jangan di-scan/watch Nuxt.
   ignore: ['tablet/**'],
   modules: ['@nuxtjs/tailwindcss', '@vite-pwa/nuxt'],
-  css: ['~/assets/css/main.css'],
+  css: ['@fontsource-variable/mona-sans/wght.css', '~/assets/css/main.css'],
   devServer: {
     host: '0.0.0.0',
     port: 3000
@@ -41,9 +42,9 @@ export default defineNuxtConfig({
       apiKey: process.env.ERP_SYNC_API_KEY || ''
     },
     public: {
-      // Global toast UI — posisi default 'top' (aman untuk PWA / keyboard).
+      // Global toast UI: posisi default bawah tengah.
       toast: {
-        position: 'top',
+        position: 'bottom',
         duration: 3000,
         errorDuration: 5000
       }
@@ -51,18 +52,19 @@ export default defineNuxtConfig({
   },
   app: {
     head: {
-      title: 'OCN — CCTV & Networking',
+      title: 'OCN, CCTV & Networking',
+      htmlAttrs: { lang: 'id' },
+      script: [{ innerHTML: THEME_SCRIPT, tagPriority: 'critical' }],
       meta: [
         {
           name: 'viewport',
           content:
             'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content'
         },
-        { name: 'theme-color', content: '#1f2429' },
         // Standalone tanpa chrome browser (Android + iOS modern)
         { name: 'mobile-web-app-capable', content: 'yes' },
         { name: 'apple-mobile-web-app-capable', content: 'yes' },
-        { name: 'apple-mobile-web-app-status-bar-style', content: 'black-translucent' },
+        { name: 'apple-mobile-web-app-status-bar-style', content: 'default' },
         { name: 'apple-mobile-web-app-title', content: 'OCN' }
       ],
       link: [
@@ -92,18 +94,19 @@ export default defineNuxtConfig({
     // harus di-bundle lewat strategi buildSW (dulu injectManifest + srcDir).
     strategies: 'buildSW',
     filename: 'sw.js',
-    registerType: 'autoUpdate',
+    // 'prompt': pengguna menyimpan pekerjaannya dulu, baru memuat ulang (PwaPrompt.vue).
+    registerType: 'prompt',
     injectRegister: 'auto',
     buildSW: {
       swSrc: 'service-worker/sw.js',
       globPatterns: ['**/*.{js,css,html,png,svg,ico,woff2}']
     },
     manifest: {
-      name: 'OCN — CCTV & Networking',
+      name: 'OCN, CCTV & Networking',
       short_name: 'OCN',
       description: 'Pencatatan RAB, Proyek, dan penjualan CCTV & Networking',
-      theme_color: '#1f2429',
-      background_color: '#15181c',
+      theme_color: '#edf0f2',
+      background_color: '#edf0f2',
       display: 'standalone',
       display_override: ['standalone', 'browser'],
       orientation: 'any',

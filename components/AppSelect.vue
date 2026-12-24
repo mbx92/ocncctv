@@ -170,6 +170,14 @@ onUnmounted(() => {
   window.removeEventListener('resize', place)
   window.removeEventListener('scroll', onScroll, true)
 })
+
+// Beberapa pilihan wajib bisa kosong sekaligus: buka yang pertama saja, bukan bertumpuk.
+function onInvalid(e) {
+  const first = e.target.form?.querySelector('input:invalid, select:invalid, textarea:invalid')
+  if (first && first !== e.target) return
+  trigger.value?.focus()
+  show()
+}
 </script>
 
 <template>
@@ -200,7 +208,7 @@ onUnmounted(() => {
       class="absolute inset-x-0 bottom-0 h-px opacity-0 pointer-events-none"
       :value="selected ? 'x' : ''"
       required
-      @invalid.prevent="show()"
+      @invalid.prevent="onInvalid"
     />
     <Teleport to="body">
       <div

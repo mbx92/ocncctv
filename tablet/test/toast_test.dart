@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ocn_tablet/core/theme/app_theme.dart';
 import 'package:ocn_tablet/widgets/common.dart';
 import 'package:ocn_tablet/widgets/toast.dart';
 
 /// Host toast + satu tombol per pesan, tanpa seluruh aplikasi.
 Future<void> pumpHost(WidgetTester tester) async {
-  AppFonts.useGoogleFonts = false;
   ToastHost.animateProgress = false;
   await tester.pumpWidget(
     MaterialApp(

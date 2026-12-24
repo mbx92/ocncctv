@@ -1,13 +1,14 @@
 <script setup>
-import { PlusIcon, PencilSquareIcon, TrashIcon, CheckIcon, XMarkIcon, ArrowTopRightOnSquareIcon, DocumentTextIcon, CalculatorIcon } from '@heroicons/vue/24/outline'
+import { PencilSquareIcon, TrashIcon, CheckIcon } from '@heroicons/vue/24/outline'
 import {
   RETURN_KINDS, returnKindLabel, SHARE_BASES, HOSTING_OPTIONS, DEFAULT_SCHEME,
   normalizeScheme, schemeText, schemePayment, buyoutPrice
 } from '~/utils/systemInvestment.js'
+import { shortDate } from '~/utils/dateText.js'
 
 // Ringkasan proyek investasi: modal (biaya kas + nilai kerja tim), hasil dari partner,
 // balik modal, skema kesepakatan, dan daftar setoran.
-const props = defineProps({ project: { type: Object, required: true } })
+const props = defineProps({ project: { type: Object, required: true }, today: { type: String, required: true } })
 const emit = defineEmits(['changed', 'edit', 'go'])
 
 const s = computed(() => props.project.investment?.summary || {})
@@ -17,9 +18,6 @@ const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const form = ref(null)
 const saving = ref(false)
 
-function today() {
-  return new Date().toISOString().slice(0, 10)
-}
 // Skema tersimpan (isian template), bila ada.
 const scheme = computed(() => normalizeScheme(props.project.partnerScheme))
 const buyout = computed(() => buyoutPrice(scheme.value, s.value))
@@ -30,7 +28,7 @@ function openAdd() {
   const sc = scheme.value
   form.value = {
     id: null,
-    date: today(),
+    date: props.today,
     amount: sc ? sc.minMonthly || last?.amount || 0 : last?.amount || 0,
     kind: sc ? (sc.minMonthly > 0 ? 'fixed' : 'profit_share') : last?.kind || 'profit_share',
     period: '',
@@ -48,7 +46,7 @@ watch(calc, (c) => {
   if (!c || !form.value) return
   form.value.amount = c.amount
   form.value.kind = c.kind
-  form.value.notes = c.note
+  form.value.notes = c.note.replace(' → minimum ', ', dipakai minimum ')
 })
 
 async function save() {
@@ -59,7 +57,7 @@ async function save() {
     else await $fetch(`/api/system-projects/${props.project.id}/returns`, { method: 'POST', body })
     form.value = null
     emit('changed')
-    useToast().success(id ? 'Hasil diperbarui.' : 'Hasil dicatat — masuk Laporan & kas.')
+    useToast().success(id ? 'Hasil diperbarui.' : 'Hasil dicatat, masuk Laporan dan kas.')
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menyimpan')
   } finally {
@@ -116,240 +114,159 @@ async function saveScheme() {
   }
 }
 
+const baseWord = computed(() => (scheme.value?.shareBase === 'profit' ? 'laba' : 'omzet'))
+const pctText = (n) => formatNumber(n, n % 1 ? 2 : 0).replace(/,(\d)0$/, ',$1')
+const terms = computed(() => {
+  const sc = scheme.value
+  if (!sc) return []
+  return [
+    ['Setoran minimum', sc.minMonthly ? formatIDR(sc.minMonthly) : 'Tidak ada', sc.minMonthly ? 'per bulan' : ''],
+    ['Bagi hasil', sc.sharePercent ? `${pctText(sc.sharePercent)}% ${baseWord.value}` : 'Tidak ada', sc.sharePercent && sc.minMonthly ? 'diambil yang lebih besar' : ''],
+    ['Jatuh tempo', `Tanggal ${sc.dueDay}`, 'bulan berikutnya'],
+    ['Harga beli putus', sc.buyoutMultiplier ? formatIDR(buyout.value) : 'Tidak ada', sc.buyoutMultiplier ? 'bila hari ini' : '']
+  ]
+})
+const payback = computed(() => {
+  const v = s.value
+  return [
+    ['Rata-rata setoran', v.avgMonthly ? formatIDR(v.avgMonthly) : '–'],
+    v.net >= 0 ? ['Untung bersih', formatIDR(v.net)] : ['Masih kurang', formatIDR(-v.net)],
+    ['Perkiraan', v.paidBack ? 'Sudah balik modal' : v.monthsToPayback ? `${v.monthsToPayback} bulan lagi` : 'Belum bisa dihitung']
+  ]
+})
+const cashCosts = computed(() => props.project.execution?.expenses || [])
+const info = computed(() => {
+  const p = props.project
+  return [
+    ['Kontak', p.customerContact], ['Alamat', p.customerAddress], ['Jenis', p.kind], ['PIC internal', p.picName], ['Tim', p.team],
+    ['Perjanjian', p.contractNumber], ['Mulai', p.startedAt && formatDate(p.startedAt)],
+    p.handoverAt ? ['Serah terima', formatDate(p.handoverAt)] : ['Target selesai', p.targetHandoverAt && formatDate(p.targetHandoverAt)],
+    ['Langkah berikutnya', [p.nextAction, p.nextActionDate && shortDate(p.nextActionDate, props.today)].filter(Boolean).join(', ')]
+  ].filter(([, v]) => v)
+})
+const kindBadge = (k) => (k === 'fixed' ? 'bg-accent-100 text-accent-700' : k === 'buyout' ? 'bg-violet-100 text-violet-700' : 'bg-emerald-100 text-emerald-700')
+const returnTitle = (r) => r.period || returnKindLabel(r.kind)
+const returnActions = (r) => [{ label: 'Ubah', icon: PencilSquareIcon, onClick: () => openEdit(r) }, isAdmin.value && { label: 'Hapus', icon: TrashIcon, danger: true, onClick: () => remove(r) }]
+
 defineExpose({ openAdd })
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500">Modal kas</div>
-        <div class="font-bold font-mono tabular-nums">{{ formatIDR(s.cashInvested) }}</div>
-        <button type="button" class="text-[11px] text-accent-700 hover:underline" @click="emit('go', 'biaya')">dari tab Biaya</button>
-      </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500">Nilai kerja tim</div>
-        <div class="font-bold font-mono tabular-nums text-ink-600">{{ formatIDR(s.laborValue) }}</div>
-        <div class="text-[11px] text-ink-500">non-kas · total {{ formatIDR(s.totalInvested) }}</div>
-      </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500">Hasil diterima</div>
-        <div class="font-bold font-mono tabular-nums text-teal-700">{{ formatIDR(s.returned) }}</div>
-        <div class="text-[11px] text-ink-500">{{ s.count }} setoran</div>
-      </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500">Balik modal kas</div>
-        <div class="font-bold font-mono tabular-nums" :class="s.paidBack ? 'text-emerald-700' : ''">{{ s.paybackPercent }}%</div>
-        <div class="text-[11px]" :class="s.net >= 0 ? 'text-emerald-700' : 'text-ink-500'">
-          <template v-if="s.paidBack">untung bersih {{ formatIDR(s.net) }}</template>
-          <template v-else-if="s.monthsToPayback">± {{ s.monthsToPayback }} bln lagi (rata-rata {{ formatIDR(s.avgMonthly) }}/bln)</template>
-          <template v-else>kurang {{ formatIDR(-s.net) }}</template>
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-4 items-start">
+    <div class="lg:col-span-2 space-y-3 md:space-y-4 min-w-0">
+      <section class="panel p-4 md:p-6">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="panel-title">Skema dengan partner</h2>
+          <button type="button" class="link-action" @click="openScheme">{{ scheme ? 'Atur skema' : 'Susun skema' }}</button>
         </div>
-      </div>
-    </div>
+        <dl v-if="terms.length" class="mt-3 grid grid-cols-2 lg:grid-cols-4 gap-4 border-b border-ink-200 pb-4">
+          <div v-for="[k, v, note] in terms" :key="k" class="min-w-0"><dt class="text-xs text-ink-500">{{ k }}</dt><dd class="mt-0.5 text-sm font-semibold">{{ v }}<span v-if="note" class="block text-xs font-normal text-ink-500">{{ note }}</span></dd></div>
+        </dl>
+        <p v-if="project.partnerTerms" class="mt-3 whitespace-pre-line break-words text-sm text-ink-600">{{ project.partnerTerms }}</p>
+        <p v-else class="mt-3 text-sm text-ink-500">Kesepakatannya belum dicatat. Susun skema untuk mengisi setoran minimum, bagi hasil, dan harga beli putus.</p>
+        <button v-if="project.partnerTerms" type="button" class="link-action mt-3" @click="emit('edit')">Ubah teks</button>
+      </section>
 
-    <div class="panel p-3">
-      <div class="h-2 rounded-full bg-ink-100 overflow-hidden">
-        <div class="h-full" :class="s.paidBack ? 'bg-emerald-600' : 'bg-teal-600'" :style="{ width: `${Math.min(s.paybackPercent || 0, 100)}%` }" />
-      </div>
-      <div class="mt-1.5 flex justify-between text-xs text-ink-500">
-        <span>Kembali {{ formatIDR(s.returned) }}</span>
-        <span>dari modal kas {{ formatIDR(s.cashInvested) }}</span>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-header">
-        <div>
-          <span class="panel-title">Skema dengan partner</span>
-          <p class="text-xs text-ink-500">{{ project.customerName }}<span v-if="project.customerContact"> · {{ project.customerContact }}</span></p>
-        </div>
-        <div class="flex gap-2">
-          <button type="button" class="btn-secondary" @click="openScheme"><DocumentTextIcon class="w-4 h-4" />{{ scheme ? 'Atur skema' : 'Pakai template' }}</button>
-          <button type="button" class="btn-secondary" title="Ubah teks skema" @click="emit('edit')"><PencilSquareIcon class="w-4 h-4" /><span class="hidden sm:inline">Ubah teks</span></button>
-        </div>
-      </div>
-      <div v-if="scheme" class="grid grid-cols-2 lg:grid-cols-4 gap-px bg-ink-100 border-b border-ink-100">
-        <div class="bg-white p-3">
-          <div class="text-[11px] text-ink-500">Setoran minimum</div>
-          <div class="text-sm font-semibold font-mono tabular-nums">{{ scheme.minMonthly ? formatIDR(scheme.minMonthly) : '—' }}<span v-if="scheme.minMonthly" class="text-xs font-normal text-ink-500">/bln</span></div>
-        </div>
-        <div class="bg-white p-3">
-          <div class="text-[11px] text-ink-500">Bagi hasil</div>
-          <div class="text-sm font-semibold">{{ scheme.sharePercent ? `${scheme.sharePercent}% ${scheme.shareBase === 'profit' ? 'laba' : 'omzet'}` : '—' }}</div>
-        </div>
-        <div class="bg-white p-3">
-          <div class="text-[11px] text-ink-500">Jatuh tempo</div>
-          <div class="text-sm font-semibold">Tgl {{ scheme.dueDay }} bulan berikutnya</div>
-        </div>
-        <div class="bg-white p-3">
-          <div class="text-[11px] text-ink-500">Harga beli putus saat ini</div>
-          <div class="text-sm font-semibold font-mono tabular-nums">{{ scheme.buyoutMultiplier ? formatIDR(buyout) : '—' }}</div>
-        </div>
-      </div>
-      <div class="p-4 text-sm">
-        <p v-if="project.partnerTerms" class="whitespace-pre-line text-ink-800">{{ project.partnerTerms }}</p>
-        <p v-else class="text-ink-500">
-          Belum dicatat. Klik <strong>Pakai template</strong> untuk menyusun skema yang disarankan (setoran minimum atau % omzet — mana lebih besar, beli putus, kepemilikan kode) dengan nilai Anda sendiri.
-        </p>
-      </div>
-    </div>
-
-    <div class="panel">
-      <div class="panel-header">
-        <div>
-          <span class="panel-title">Hasil dari partner</span>
-          <p class="text-xs text-ink-500">Dicatat sebagai pendapatan &amp; kas masuk pada tanggal diterima.</p>
-        </div>
-        <button type="button" class="btn-primary" @click="openAdd"><PlusIcon class="w-4 h-4" />Catat hasil</button>
-      </div>
-      <div class="overflow-x-auto">
-        <table class="table-std">
-          <thead>
-            <tr>
-              <th>Tanggal</th>
-              <th>Jenis</th>
-              <th>Periode / catatan</th>
-              <th class="text-right">Nominal</th>
-              <th></th>
-            </tr>
-          </thead>
+      <div class="flex items-baseline justify-between gap-3 px-1 pt-1"><h2 class="panel-title">Hasil dari partner</h2><span v-if="returns.length" class="text-sm text-ink-500">{{ returns.length }} setoran, {{ formatIDR(s.returned) }}</span></div>
+      <p v-if="!returns.length" class="panel px-4 py-10 text-center text-sm text-ink-500">Belum ada hasil yang diterima.</p>
+      <div v-else class="panel overflow-hidden">
+        <table class="hidden md:table table-std table-roomy">
+          <thead><tr><th>Periode</th><th>Diterima</th><th>Jenis</th><th class="text-right">Nominal</th><th><span class="sr-only">Aksi</span></th></tr></thead>
           <tbody>
             <tr v-for="r in returns" :key="r.id">
-              <td class="whitespace-nowrap">{{ formatDate(r.date) }}</td>
-              <td><span class="badge bg-teal-50 text-teal-700">{{ returnKindLabel(r.kind) }}</span></td>
-              <td class="text-sm">
-                <span v-if="r.period">{{ r.period }}</span>
-                <div v-if="r.notes" class="text-xs text-ink-500">{{ r.notes }}</div>
-                <span v-if="!r.period && !r.notes" class="text-ink-400">—</span>
-              </td>
-              <td class="num">{{ formatIDR(r.amount) }}</td>
-              <td class="text-right whitespace-nowrap">
-                <div class="btn-actions justify-end">
-                  <button type="button" class="btn-action" title="Ubah" @click="openEdit(r)"><PencilSquareIcon class="w-3.5 h-3.5" /></button>
-                  <button v-if="isAdmin" type="button" class="btn-action-danger" title="Hapus" @click="remove(r)"><TrashIcon class="w-3.5 h-3.5" /></button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="!returns.length">
-              <td colspan="5" class="text-center text-ink-500 py-6">Belum ada hasil yang diterima.</td>
+              <td><span class="font-medium">{{ returnTitle(r) }}</span><p v-if="r.notes" class="text-xs text-ink-500">{{ r.notes }}</p></td>
+              <td class="whitespace-nowrap">{{ shortDate(r.date, today) }}</td>
+              <td><span class="badge" :class="kindBadge(r.kind)">{{ returnKindLabel(r.kind) }}</span></td>
+              <td class="num font-medium">{{ formatIDR(r.amount) }}</td>
+              <td class="text-right"><RowMenu :items="returnActions(r)" :label="`Aksi ${returnTitle(r)}`" /></td>
             </tr>
           </tbody>
-          <tfoot v-if="returns.length">
-            <tr class="font-semibold bg-ink-50">
-              <td colspan="3" class="px-3 py-2">Total</td>
-              <td class="num px-3 py-2 text-emerald-700">{{ formatIDR(s.returned) }}</td>
-              <td class="px-3 py-2"></td>
-            </tr>
-          </tfoot>
         </table>
+        <ul class="md:hidden divide-y divide-ink-200 px-4">
+          <li v-for="r in returns" :key="r.id" class="flex items-start gap-2 py-3.5">
+            <div class="min-w-0 flex-1"><p class="text-sm font-semibold break-words">{{ returnTitle(r) }}</p><p v-if="r.notes" class="text-xs text-ink-500">{{ r.notes }}</p><p class="mt-1.5 text-xs text-ink-600">{{ shortDate(r.date, today) }}</p></div>
+            <div class="shrink-0 text-right"><p class="text-sm font-medium">{{ formatIDR(r.amount) }}</p><span class="badge mt-1" :class="kindBadge(r.kind)">{{ returnKindLabel(r.kind) }}</span></div>
+            <RowMenu class="-mr-2 -mt-1.5" :items="returnActions(r)" :label="`Aksi ${returnTitle(r)}`" />
+          </li>
+        </ul>
       </div>
+      <p class="px-1 text-xs text-ink-500">Tiap hasil dicatat sebagai pendapatan dan kas masuk pada tanggal diterima.</p>
     </div>
 
-    <p class="text-xs text-ink-500 flex items-start gap-1.5">
-      <ArrowTopRightOnSquareIcon class="w-3.5 h-3.5 mt-0.5 shrink-0" />
-      Modal kas diambil dari pengeluaran yang ditautkan ke proyek ini (server, domain, lisensi, jasa pihak ketiga). Nilai kerja tim diisi manual lewat Ubah proyek.
-    </p>
+    <div class="space-y-3 md:space-y-4 min-w-0">
+      <section class="panel p-4 md:p-6">
+        <h2 class="panel-title">Kapan balik modal</h2>
+        <dl class="mt-3 space-y-2.5 text-sm"><div v-for="[k, v] in payback" :key="k" class="flex justify-between gap-3"><dt class="text-ink-500">{{ k }}</dt><dd class="text-right font-medium">{{ v }}</dd></div></dl>
+      </section>
+      <section class="panel p-4 md:p-6">
+        <div class="flex items-center justify-between gap-3"><h2 class="panel-title">Modal kas</h2><button type="button" class="link-action" @click="emit('go', 'biaya')">Buka biaya</button></div>
+        <dl v-if="cashCosts.length" class="mt-3 space-y-2.5 text-sm">
+          <div v-for="e in cashCosts.slice(0, 5)" :key="e.id" class="flex justify-between gap-3"><dt class="min-w-0 break-words text-ink-500">{{ e.description }}</dt><dd class="shrink-0 font-medium">{{ formatIDR(e.amount) }}</dd></div>
+          <div v-if="cashCosts.length > 5" class="flex justify-between gap-3"><dt class="text-ink-500">{{ cashCosts.length - 5 }} biaya lain</dt><dd class="font-medium">{{ formatIDR(cashCosts.slice(5).reduce((t, e) => t + e.amount, 0)) }}</dd></div>
+        </dl>
+        <p v-else class="mt-2 text-sm text-ink-500">Belum ada biaya yang ditautkan ke proyek ini.</p>
+      </section>
+      <section v-if="info.length" class="panel p-4 md:p-6">
+        <div class="flex items-center justify-between gap-3"><h2 class="panel-title">Info proyek</h2><button type="button" class="link-action" @click="emit('edit')">Ubah</button></div>
+        <dl class="mt-3 space-y-2.5 text-sm"><div v-for="[k, v] in info" :key="k" class="flex justify-between gap-3"><dt class="shrink-0 text-ink-500">{{ k }}</dt><dd class="min-w-0 break-words text-right font-medium">{{ v }}</dd></div></dl>
+      </section>
+      <section v-for="box in [['Kebutuhan', project.description], ['Catatan internal', project.notes]].filter(([, v]) => v)" :key="box[0]" class="panel p-4 md:p-6"><h2 class="panel-title">{{ box[0] }}</h2><p class="mt-2 whitespace-pre-line break-words text-sm text-ink-600">{{ box[1] }}</p></section>
+      <p class="note-box bg-accent-100 text-accent-700">Nilai kerja tim dicatat sebagai informasi, tidak ikut hitungan balik modal.</p>
+    </div>
 
-    <AppModal v-if="form" :title="form.id ? 'Ubah hasil' : 'Catat hasil dari partner'" @close="form = null">
-      <form class="space-y-3" @submit.prevent="save">
-        <div v-if="hasShare && form.kind !== 'buyout'" class="rounded-panel bg-ink-50 p-3 space-y-1.5">
-          <label class="label flex items-center gap-1.5"><CalculatorIcon class="w-4 h-4" />{{ scheme.shareBase === 'profit' ? 'Laba bersih' : 'Omzet' }} partner periode ini (opsional)</label>
-          <IdrInput v-model="form.base" />
-          <p class="text-xs text-ink-500">
-            <template v-if="calc">{{ calc.note }} → setoran <strong class="text-ink-800">{{ formatIDR(calc.amount) }}</strong></template>
-            <template v-else>Isi untuk menghitung otomatis: {{ scheme.sharePercent }}%<template v-if="scheme.minMonthly">, minimal {{ formatIDR(scheme.minMonthly) }}</template>.</template>
-          </p>
+    <AppModal v-if="form" :title="form.id ? 'Ubah hasil' : 'Catat hasil dari partner'" :subtitle="`${project.name}, ${project.customerName}`" @close="form = null">
+      <form class="space-y-4" @submit.prevent="save">
+        <template v-if="hasShare && form.kind !== 'buyout'">
+          <label class="block"><span class="label">{{ scheme.shareBase === 'profit' ? 'Laba bersih' : 'Omzet' }} partner periode ini</span><IdrInput v-model="form.base" /><span class="mt-1 block text-xs text-ink-500">Opsional, untuk menghitung setoran otomatis.</span></label>
+          <dl v-if="calc" class="sum-box">
+            <div><dt>{{ pctText(scheme.sharePercent) }}% dari {{ baseWord }}</dt><dd>{{ formatIDR(calc.share) }}</dd></div>
+            <div v-if="scheme.minMonthly"><dt>Setoran minimum</dt><dd>{{ formatIDR(scheme.minMonthly) }}</dd></div>
+            <div class="sum-box__total"><dt>Setoran</dt><dd class="text-emerald-700">{{ formatIDR(calc.amount) }}</dd></div>
+          </dl>
+        </template>
+        <div class="grid grid-cols-2 gap-4">
+          <div class="min-w-0"><span class="label">Jenis</span><AppSelect v-model="form.kind" :options="RETURN_KINDS" required aria-label="Jenis" /></div>
+          <label class="block min-w-0"><span class="label">Nominal</span><IdrInput v-model="form.amount" required /></label>
+          <div class="date-field min-w-0"><span class="label">Tanggal diterima</span><DateInput v-model="form.date" required /></div>
+          <label class="block min-w-0"><span class="label">Periode</span><input v-model="form.period" class="input" :placeholder="periodHint" /></label>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="label">Tanggal diterima</label><DateInput v-model="form.date" required /></div>
-          <div><label class="label">Jenis</label><AppSelect v-model="form.kind" :options="RETURN_KINDS" /></div>
-          <div><label class="label">Nominal</label><IdrInput v-model="form.amount" required /></div>
-          <div><label class="label">Periode (opsional)</label><input v-model="form.period" class="input" :placeholder="periodHint || 'mis. Des 2026'" /></div>
-        </div>
-        <div><label class="label">Catatan (opsional)</label><input v-model="form.notes" class="input" placeholder="mis. 5% dari omzet Rp 24 jt" /></div>
+        <label class="block"><span class="label">Catatan</span><input v-model="form.notes" class="input" placeholder="Opsional" /></label>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="form = null"><XMarkIcon class="w-4 h-4" />Batal</button>
-          <button type="submit" class="btn-primary" :disabled="saving || !form.amount"><CheckIcon class="w-4 h-4" />Simpan</button>
+          <button type="button" class="btn-secondary" @click="form = null">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="saving || !form.amount"><CheckIcon />Simpan</button>
         </div>
       </form>
     </AppModal>
 
-    <AppModal v-if="schemeForm" title="Template skema investasi" size="lg" @close="schemeForm = null">
+    <AppModal v-if="schemeForm" title="Skema investasi" :subtitle="`${project.name}, ${project.customerName}`" size="lg" @close="schemeForm = null">
       <form class="space-y-4" @submit.prevent="saveScheme">
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label class="label">Setoran minimum / bln</label>
-            <IdrInput v-model="schemeForm.minMonthly" />
-            <p class="text-[11px] text-ink-500 mt-1">0 = tanpa minimum</p>
-          </div>
-          <div>
-            <label class="label">Bagi hasil (%)</label>
-            <input v-model.number="schemeForm.sharePercent" type="number" min="0" max="100" step="0.5" class="input text-right" />
-            <p class="text-[11px] text-ink-500 mt-1">0 = setoran tetap saja</p>
-          </div>
-          <div>
-            <label class="label">Dihitung dari</label>
-            <AppSelect v-model="schemeForm.shareBase" :options="SHARE_BASES" />
-          </div>
-          <div>
-            <label class="label">Jatuh tempo (tanggal)</label>
-            <input v-model.number="schemeForm.dueDay" type="number" min="1" max="28" class="input text-right" />
-          </div>
-          <div class="sm:col-span-2">
-            <label class="label">Biaya server &amp; domain</label>
-            <AppSelect v-model="schemeForm.hostingBy" :options="HOSTING_OPTIONS" />
-          </div>
-          <div>
-            <label class="label">Beli putus (× total modal)</label>
-            <input v-model.number="schemeForm.buyoutMultiplier" type="number" min="0" max="20" step="0.25" class="input text-right" />
-            <p class="text-[11px] text-ink-500 mt-1">0 = tanpa opsi beli putus</p>
-          </div>
-          <div>
-            <label class="label">Jangka waktu (tahun)</label>
-            <input v-model.number="schemeForm.contractYears" type="number" min="0" max="50" class="input text-right" />
-          </div>
-          <div>
-            <label class="label">Tangguhkan bila telat (bln)</label>
-            <input v-model.number="schemeForm.lateMonths" type="number" min="0" max="24" class="input text-right" />
-          </div>
+        <div class="grid grid-cols-2 gap-4">
+          <label class="block min-w-0"><span class="label">Setoran minimum per bulan</span><IdrInput v-model="schemeForm.minMonthly" /><span class="mt-1 block text-xs text-ink-500">0 berarti tanpa minimum</span></label>
+          <label class="block min-w-0"><span class="label">Bagi hasil</span><span class="unit-input"><input v-model.number="schemeForm.sharePercent" type="number" min="0" max="100" step="0.5" /><span>%</span></span><span class="mt-1 block text-xs text-ink-500">0 berarti setoran tetap</span></label>
+          <div class="min-w-0"><span class="label">Dihitung dari</span><AppSelect v-model="schemeForm.shareBase" :options="SHARE_BASES" required aria-label="Dihitung dari" /></div>
+          <label class="block min-w-0"><span class="label">Jatuh tempo, tanggal</span><input v-model.number="schemeForm.dueDay" type="number" min="1" max="28" class="input" /></label>
+          <div class="col-span-2"><span class="label">Biaya server dan domain</span><AppSelect v-model="schemeForm.hostingBy" :options="HOSTING_OPTIONS" required aria-label="Biaya server dan domain" /></div>
         </div>
-        <div class="flex flex-col gap-2 text-sm">
-          <label class="flex items-center gap-2"><input v-model="schemeForm.buyoutDeductReturns" type="checkbox" />Harga beli putus dikurangi hasil yang sudah diterima</label>
-          <label class="flex items-center gap-2"><input v-model="schemeForm.codeOwnedByUs" type="checkbox" />Kode sumber tetap milik kami (partner hanya hak pakai)</label>
-          <label class="flex items-center gap-2"><input v-model="schemeForm.bugfixFree" type="checkbox" />Perbaikan bug gratis, fitur baru ditagih terpisah</label>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 items-end">
+          <label class="block min-w-0"><span class="label">Beli putus, kali modal</span><span class="unit-input"><input v-model.number="schemeForm.buyoutMultiplier" type="number" min="0" max="20" step="0.25" /><span>kali</span></span></label>
+          <label class="block min-w-0"><span class="label">Jangka waktu</span><span class="unit-input"><input v-model.number="schemeForm.contractYears" type="number" min="0" max="50" /><span>tahun</span></span></label>
+          <label class="block min-w-0"><span class="label">Tangguhkan bila telat</span><span class="unit-input"><input v-model.number="schemeForm.lateMonths" type="number" min="0" max="24" /><span>bulan</span></span></label>
         </div>
-        <div>
-          <label class="label">Ketentuan tambahan (opsional)</label>
-          <textarea v-model="schemeForm.extra" class="input" rows="2" placeholder="mis. Partner wajib mencantumkan logo kami di halaman login." />
+        <div class="space-y-3 text-sm font-medium">
+          <label class="flex cursor-pointer items-start gap-3"><input v-model="schemeForm.buyoutDeductReturns" type="checkbox" class="h-5 w-5 shrink-0 accent-accent-500" />Harga beli putus dikurangi hasil yang sudah diterima</label>
+          <label class="flex cursor-pointer items-start gap-3"><input v-model="schemeForm.codeOwnedByUs" type="checkbox" class="h-5 w-5 shrink-0 accent-accent-500" /><span>Kode sumber tetap milik kami<span class="block text-xs font-normal text-ink-500">Partner hanya punya hak pakai</span></span></label>
+          <label class="flex cursor-pointer items-start gap-3"><input v-model="schemeForm.bugfixFree" type="checkbox" class="h-5 w-5 shrink-0 accent-accent-500" />Perbaikan bug gratis, fitur baru ditagih terpisah</label>
         </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div class="rounded-panel bg-ink-50 p-3">
-            <div class="text-ink-500">Bagi hasil mulai melampaui minimum saat omzet</div>
-            <div class="font-semibold font-mono tabular-nums text-sm">{{ previewPayment ? `> ${formatIDR(previewPayment)}/bln` : '—' }}</div>
-          </div>
-          <div class="rounded-panel bg-ink-50 p-3">
-            <div class="text-ink-500">Harga beli putus bila hari ini</div>
-            <div class="font-semibold font-mono tabular-nums text-sm">{{ schemeForm.buyoutMultiplier ? formatIDR(previewBuyout) : '—' }}</div>
-            <div class="text-ink-500">total modal {{ formatIDR(s.totalInvested) }}<template v-if="schemeForm.buyoutDeductReturns"> − hasil {{ formatIDR(s.returned) }}</template></div>
-          </div>
-        </div>
-
-        <div>
-          <div class="label">Pratinjau teks perjanjian</div>
-          <pre class="whitespace-pre-wrap font-sans text-sm text-ink-800 rounded-panel border border-ink-200 bg-white p-3 max-h-64 overflow-y-auto">{{ schemePreview }}</pre>
-        </div>
-
-        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-          <label class="flex items-start gap-2 text-sm sm:mr-auto">
-            <input v-model="overwriteText" type="checkbox" class="mt-0.5" />
-            <span>Ganti teks skema dengan pratinjau ini<span v-if="project.partnerTerms && !overwriteText" class="block text-xs text-ink-500">Teks lama tetap dipakai; isian template hanya untuk kalkulasi.</span></span>
-          </label>
-          <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="schemeForm = null"><XMarkIcon class="w-4 h-4" />Batal</button>
-          <button type="submit" class="btn-primary" :disabled="savingScheme"><CheckIcon class="w-4 h-4" />Simpan skema</button>
-          </div>
+        <label class="block"><span class="label">Ketentuan tambahan</span><textarea v-model="schemeForm.extra" class="input" rows="2" placeholder="Opsional" /></label>
+        <dl class="sum-box">
+          <div><dt>Minimum terlampaui saat {{ schemeForm.shareBase === 'profit' ? 'laba' : 'omzet' }}</dt><dd>{{ previewPayment ? formatIDR(previewPayment) : '–' }}</dd></div>
+          <div><dt>Beli putus bila hari ini</dt><dd>{{ schemeForm.buyoutMultiplier ? formatIDR(previewBuyout) : '–' }}</dd></div>
+        </dl>
+        <div><span class="label">Pratinjau perjanjian</span><p class="max-h-56 overflow-y-auto whitespace-pre-line rounded-panel border border-ink-200 p-3 text-sm text-ink-600">{{ schemePreview }}</p></div>
+        <label class="flex cursor-pointer items-start gap-3 text-sm font-medium"><input v-model="overwriteText" type="checkbox" class="h-5 w-5 shrink-0 accent-accent-500" /><span>Ganti teks skema dengan pratinjau ini<span v-if="project.partnerTerms && !overwriteText" class="block text-xs font-normal text-ink-500">Teks lama tetap dipakai. Isian di atas hanya untuk hitungan.</span></span></label>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="schemeForm = null">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="savingScheme"><CheckIcon />Simpan skema</button>
         </div>
       </form>
     </AppModal>

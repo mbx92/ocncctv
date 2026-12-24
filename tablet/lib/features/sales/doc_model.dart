@@ -94,9 +94,9 @@ class InvoiceDoc {
     ];
     final dps = inv.receipts.where((r) => r.dp).toList();
     final dpLabel = dps.length == 1
-        ? 'Uang muka · ${dps.single.number}'
+        ? 'Uang muka, ${dps.single.number}'
         : dps.length > 1
-        ? 'Uang muka · ${dps.length} kwitansi'
+        ? 'Uang muka, ${dps.length} kwitansi'
         : 'Uang muka (DP)';
     final totals = inv.discount > 0 || inv.downPayment > 0
         ? [
@@ -115,11 +115,11 @@ class InvoiceDoc {
     final leftLines = related
         ? [
             for (final r in inv.receipts)
-              '${r.number} · ${r.dp ? 'Uang muka' : 'Pelunasan'} · ${r.date == null ? '-' : formatDate(r.date!)} · ${formatIDR(r.amount)}',
+              '${r.number}, ${r.dp ? 'Uang muka' : 'Pelunasan'}, ${r.date == null ? '-' : formatDate(r.date!)}, ${formatIDR(r.amount)}',
           ]
         : o.terms;
     final address = inv.businessAddress?.replaceAll(RegExp(r'\s*\n\s*'), ', ');
-    final status = [inv.paymentStatusLabel ?? (paid ? 'Lunas' : 'Belum lunas'), ?inv.paymentMethodLabel].join(' · ');
+    final status = [inv.paymentStatusLabel ?? (paid ? 'Lunas' : 'Belum lunas'), ?inv.paymentMethodLabel].join(', ');
     final signDate = paid ? (inv.paidAt ?? inv.date) : inv.date;
 
     return InvoiceDoc._(
@@ -128,7 +128,7 @@ class InvoiceDoc {
       date: formatDate(inv.date),
       dateLong: _long(inv.date),
       businessName: inv.businessName,
-      contact: [?address, ?inv.businessPhone].join(' · '),
+      contact: [?address, ?inv.businessPhone].join(', '),
       businessAddress: address,
       businessPhone: inv.businessPhone,
       customer: inv.customerName,

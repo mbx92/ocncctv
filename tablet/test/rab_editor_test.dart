@@ -16,6 +16,9 @@ Future<void> openEditor(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Jumlah di baris ke-[i].
+Finder qty(int i, String text) => inside(Key('line-$i'), text);
+
 /// Lewati jeda autosave + request simpan palsu.
 Future<void> settleSave(WidgetTester tester) async {
   await tester.pump(RabEditor.autosaveDelay + const Duration(milliseconds: 50));
@@ -29,13 +32,14 @@ void main() {
     await pumpApp(tester, user: admin);
     await openEditor(tester);
 
-    expect(find.text('RAB · Hotel Tunjungan — Lobby & Parkir'), findsOneWidget);
-    expect(find.text('Pasang baru · Survei 24 Nov · disimpan otomatis'), findsOneWidget);
-    expect(find.textContaining('disimpan otomatis'), findsOneWidget);
-    expect(find.text('Isi RAB · 2 baris'.toUpperCase()), findsOneWidget);
-    expect(find.text('12 unit × Rp 1.050.000'), findsOneWidget);
-    expect(find.text('Rp 12.600.000'), findsOneWidget);
-    expect(find.text('1 Lot × Rp 50.000'), findsOneWidget);
+    expect(find.text('Lobby & Parkir'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('rab-subtitle'))).data, contains('Hotel Tunjungan'));
+    expect(find.text('Tersimpan'), findsOneWidget);
+    expect(find.text('3 baris'), findsOneWidget); // 2 item dan perlengkapan
+    expect(qty(0, '12 unit'), findsOneWidget);
+    expect(inside(const Key('line-0'), 'Rp 1.050.000 per unit'), findsOneWidget);
+    expect(inside(const Key('line-0'), 'Rp 12.600.000'), findsOneWidget);
+    expect(inside(const Key('line-lot'), 'Rp 50.000'), findsOneWidget);
     expect(find.text('Rp 16.550.000'), findsOneWidget);
     expect(find.byKey(const Key('pick-search')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -51,20 +55,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
 
-    expect(find.text('VENTION · UTP-C6-OUT · 1 roll = 305 m'), findsOneWidget);
-    expect(find.text('Rp 15.000 /m'), findsOneWidget);
+    expect(find.textContaining('1 roll 305 m'), findsOneWidget);
+    expect(find.text('Rp 15.000 per meter'), findsOneWidget);
     await tester.tap(find.byKey(const Key('add-cat-201')));
     await tester.pump();
-    expect(find.textContaining('menyimpan…'), findsOneWidget);
-    expect(find.text('305 meter × Rp 15.000'), findsOneWidget);
+    expect(find.text('Menyimpan'), findsOneWidget);
+    expect(qty(2, '305 meter'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('plus-cat-201')));
     await tester.pump();
-    expect(find.text('610 meter × Rp 15.000'), findsOneWidget);
+    expect(qty(2, '610 meter'), findsOneWidget);
     expect(find.text('Rp 9.150.000'), findsOneWidget);
 
     await settleSave(tester);
-    expect(find.textContaining('disimpan otomatis'), findsOneWidget);
+    expect(find.text('Tersimpan'), findsOneWidget);
     expect(rab.saved, hasLength(1));
     expect(
       rab.saved.single.lines.last.toJson(),
@@ -83,7 +87,7 @@ void main() {
     expect(find.byKey(const Key('plus-cat-101')), findsOneWidget);
     await tester.tap(find.byKey(const Key('minus-cat-101')));
     await tester.pump();
-    expect(find.text('11 unit × Rp 1.050.000'), findsOneWidget);
+    expect(qty(0, '11 unit'), findsOneWidget);
     await settleSave(tester);
   });
 
@@ -96,7 +100,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('add-svc-7')));
     await tester.pump();
-    expect(find.text('1 titik × Rp 350.000'), findsOneWidget);
+    expect(qty(2, '1 titik'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('pick-custom-service')));
     await tester.pumpAndSettle();
@@ -110,15 +114,16 @@ void main() {
     expect(find.text('Rp 450.000'), findsWidgets);
     await tester.tap(find.byKey(const Key('line-save')));
     await tester.pumpAndSettle();
-    expect(find.text('Setting aplikasi HP'), findsOneWidget);
-    expect(find.text('3 titik × Rp 150.000'), findsOneWidget);
+    expect(inside(const Key('line-3'), 'Setting aplikasi HP'), findsOneWidget);
+    expect(qty(3, '3 titik'), findsOneWidget);
+    expect(inside(const Key('line-3'), 'Rp 150.000 per titik'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('pick-src-stock')));
     await tester.pumpAndSettle();
-    expect(find.text('stok 3 pcs'), findsOneWidget);
+    expect(find.text('Stok 3 pcs'), findsOneWidget);
     await tester.tap(find.byKey(const Key('add-stock-5')));
     await tester.pumpAndSettle();
-    expect(find.text('Isi RAB · 5 baris'.toUpperCase()), findsOneWidget);
+    expect(find.text('6 baris'), findsOneWidget);
 
     await settleSave(tester);
     expect(rab.saved.last.lines.map((l) => l.lineType.name), ['catalog', 'catalog', 'service', 'service', 'product']);
@@ -131,15 +136,17 @@ void main() {
 
     await tester.tap(find.byKey(const Key('line-0')));
     await tester.pumpAndSettle();
-    expect(find.text('Modal / unit'), findsOneWidget);
+    expect(find.text('Modal per unit'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('line-qty')), '10');
     await tester.enterText(find.byKey(const Key('line-price')), '1100000');
     expect(find.text('1.100.000'), findsOneWidget); // titik ribuan saat mengetik
     await tester.tap(find.byKey(const Key('line-save')));
     await tester.pumpAndSettle();
-    expect(find.text('10 unit × Rp 1.100.000'), findsOneWidget);
+    expect(qty(0, '10 unit'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('line-del-1')));
+    await tester.tap(find.byKey(const Key('line-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('line-delete')));
     await tester.pumpAndSettle();
     expect(find.text('NVR 16 Channel PoE'), findsNothing);
 
@@ -148,7 +155,7 @@ void main() {
     await tester.tap(find.byKey(const Key('lot-100000')));
     await tester.tap(find.byKey(const Key('lot-save')));
     await tester.pumpAndSettle();
-    expect(find.text('1 Lot × Rp 100.000'), findsOneWidget);
+    expect(inside(const Key('line-lot'), 'Rp 100.000'), findsOneWidget);
     // 10 × 1.100.000 + 100.000
     expect(find.byKey(const Key('rab-total')), findsOneWidget);
     expect(find.text('Rp 11.100.000'), findsOneWidget);
@@ -160,11 +167,9 @@ void main() {
     await pumpApp(tester, user: admin, rab: rab);
     await openEditor(tester);
 
-    await tester.tap(find.byKey(const Key('rab-menu')));
+    await tester.tap(find.byKey(const Key('rab-deal')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('menu-deal')));
-    await tester.pumpAndSettle();
-    expect(find.text('Deal jadi proyek'), findsOneWidget);
+    expect(find.textContaining('Akan dibuat proyek baru'), findsOneWidget);
     await tester.tap(find.byKey(const Key('confirm-ok')));
     await tester.pumpAndSettle();
 
@@ -173,7 +178,7 @@ void main() {
     expect(find.text('Buka proyek'), findsOneWidget);
     expect(find.byKey(const Key('pick-search')), findsNothing);
     expect(find.byKey(const Key('rab-menu')), findsNothing);
-    expect(find.byKey(const Key('line-del-0')), findsNothing);
+    expect(find.byKey(const Key('line-minus-0')), findsNothing);
   });
 
   testWidgets('Bagikan: tautan publik, salin, kirim via WhatsApp', (tester) async {
@@ -184,7 +189,7 @@ void main() {
     await tester.tap(find.byKey(const Key('rab-share')));
     await tester.pumpAndSettle();
     expect(find.text('http://10.0.2.2:3000/q/tok123'), findsOneWidget);
-    expect(find.text('Berlaku sampai 8 Des 2026'), findsOneWidget);
+    expect(find.textContaining('Berlaku sampai 8 Des 2026'), findsOneWidget);
     await tester.tap(find.byKey(const Key('share-wa')));
     await tester.pumpAndSettle();
     expect(opened.single.host, 'wa.me');
@@ -198,10 +203,9 @@ void main() {
 
     await tester.tap(find.byKey(const Key('rab-present')));
     await tester.pumpAndSettle();
-    expect(find.text('OCN Networks'), findsOneWidget);
+    expect(find.text('Penawaran OCN Networks untuk Hotel Tunjungan'), findsOneWidget);
     expect(find.text('Lobby & Parkir'), findsOneWidget);
-    expect(find.text('RAB-0001'), findsOneWidget);
-    expect(find.text('13 unit perangkat'), findsOneWidget);
+    expect(find.text('13 unit'), findsOneWidget);
     expect(find.text('Kamera IP 4MP ColorVu'), findsOneWidget);
     expect(find.text('Rp 16.550.000'), findsOneWidget);
     expect(find.textContaining('Modal'), findsNothing);
@@ -214,7 +218,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('present-exit')));
     await tester.pumpAndSettle();
-    expect(find.text('RAB · Hotel Tunjungan — Lobby & Parkir'), findsOneWidget);
+    expect(find.text('Lobby & Parkir'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -247,7 +251,7 @@ void main() {
 
     expect(rab.created, 1);
     expect(rab.createdJobType, JobType.maintenance);
-    expect(find.text('RAB · Ruko Darmo Permai — CCTV 2 lantai'), findsOneWidget);
+    expect(find.text('CCTV 2 lantai'), findsOneWidget);
     expect(find.textContaining('Belum ada baris'), findsOneWidget);
   });
 
@@ -259,7 +263,7 @@ void main() {
 
     expect(find.byKey(const Key('pick-search')), findsNothing);
     expect(find.text('Rp 16.550.000'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('pane-picker')));
+    await tester.tap(find.byKey(const Key('rab-add-items')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('pick-search')), findsOneWidget);
     expect(tester.takeException(), isNull);

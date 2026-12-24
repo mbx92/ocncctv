@@ -8,8 +8,8 @@ import { normalizeProductStatus } from '../utils/projectStatus.js'
 import { loadUnsoldProjectDownPayments } from '../utils/projectRevenue.js'
 import { loadDashboardOps } from '../utils/dashboardOps.js'
 import { loadServiceRevenueSummary } from '../utils/serviceRevenue.js'
+import { PACKAGING_LOW_STOCK } from '../../utils/stockView.js'
 
-const PACKAGING_LOW_STOCK = 10
 const PRODUCT_LOW_STOCK = 3
 
 function lastDayOfMonth(year, monthIndex) {

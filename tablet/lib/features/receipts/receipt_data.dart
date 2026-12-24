@@ -30,7 +30,14 @@ class ReceiptRef {
 
 /// Satu catatan uang muka proyek (`downPayments` di `GET /api/products/:id`).
 class DownPayment {
-  const DownPayment({this.id, required this.date, required this.amount, required this.method, this.notes, this.receipt});
+  const DownPayment({
+    this.id,
+    required this.date,
+    required this.amount,
+    required this.method,
+    this.notes,
+    this.receipt,
+  });
 
   factory DownPayment.fromJson(Map<String, dynamic> j) => DownPayment(
     id: _int(j['id']) > 0 ? _int(j['id']) : null,
@@ -72,9 +79,13 @@ class ReceiptRepository {
 
   /// Simpan seluruh daftar DP. DP baru otomatis mendapat kwitansi; DP yang hilang dibatalkan kwitansinya.
   Future<List<DownPayment>> saveDownPayments(int productId, List<DownPayment> list) async {
-    final j = await api.put<Map<String, dynamic>>('/api/products/$productId/down-payments', body: downPaymentsBody(list));
+    final j = await api.put<Map<String, dynamic>>(
+      '/api/products/$productId/down-payments',
+      body: downPaymentsBody(list),
+    );
     return [
-      for (final r in (j['downPayments'] as List? ?? const []).whereType<Map<String, dynamic>>()) DownPayment.fromJson(r),
+      for (final r in (j['downPayments'] as List? ?? const []).whereType<Map<String, dynamic>>())
+        DownPayment.fromJson(r),
     ];
   }
 

@@ -1,11 +1,11 @@
 // Aturan murni halaman Server Coolify (dipakai server & halaman; dites di tests/server/coolifyMonitor.test.mjs).
 
 export const APP_STATES = {
-  running: { label: 'Berjalan', badge: 'bg-emerald-50 text-emerald-700' },
-  check: { label: 'Perlu dicek', badge: 'bg-amber-50 text-amber-700' },
-  down: { label: 'Mati', badge: 'bg-red-50 text-red-700' },
-  suspended: { label: 'Ditangguhkan', badge: 'bg-red-50 text-red-700' },
-  unknown: { label: 'Tidak diketahui', badge: 'bg-ink-100 text-ink-600' }
+  running: { label: 'Berjalan', badge: 'bg-emerald-100 text-emerald-700' },
+  check: { label: 'Perlu dicek', badge: 'bg-amber-100 text-amber-700' },
+  down: { label: 'Mati', badge: 'bg-red-100 text-red-700' },
+  suspended: { label: 'Ditangguhkan', badge: 'bg-red-100 text-red-700' },
+  unknown: { label: 'Tidak diketahui', badge: 'bg-ink-200 text-ink-600' }
 }
 
 // Status Coolify berbentuk "running:healthy", "restarting:unknown", "exited:unhealthy".
@@ -23,12 +23,12 @@ export function appState(status, suspended = false) {
 }
 
 export const BACKUP_STATES = {
-  failed: { label: 'Gagal', badge: 'bg-red-50 text-red-700' },
-  none: { label: 'Tidak dijadwalkan', badge: 'bg-amber-50 text-amber-700' },
-  waiting: { label: 'Belum pernah jalan', badge: 'bg-amber-50 text-amber-700' },
-  running: { label: 'Sedang jalan', badge: 'bg-ink-100 text-ink-600' },
-  ok: { label: 'Berhasil', badge: 'bg-emerald-50 text-emerald-700' },
-  unsupported: { label: 'Tidak didukung', badge: 'bg-ink-100 text-ink-600' }
+  failed: { label: 'Gagal', badge: 'bg-red-100 text-red-700' },
+  none: { label: 'Tidak dijadwalkan', badge: 'bg-amber-100 text-amber-700' },
+  waiting: { label: 'Belum pernah jalan', badge: 'bg-amber-100 text-amber-700' },
+  running: { label: 'Sedang jalan', badge: 'bg-ink-200 text-ink-600' },
+  ok: { label: 'Berhasil', badge: 'bg-emerald-100 text-emerald-700' },
+  unsupported: { label: 'Tidak didukung', badge: 'bg-ink-200 text-ink-600' }
 }
 const BACKUP_ORDER = ['failed', 'none', 'waiting', 'running', 'ok', 'unsupported']
 
@@ -45,12 +45,12 @@ export function backupState(engine, configs = []) {
 }
 
 export const DEPLOY_STATES = {
-  queued: { label: 'Antre', badge: 'bg-ink-100 text-ink-600' },
-  in_progress: { label: 'Berjalan', badge: 'bg-amber-50 text-amber-700' },
-  finished: { label: 'Berhasil', badge: 'bg-emerald-50 text-emerald-700' },
-  failed: { label: 'Gagal', badge: 'bg-red-50 text-red-700' },
-  'cancelled-by-user': { label: 'Dibatalkan', badge: 'bg-ink-100 text-ink-600' },
-  skipped: { label: 'Dilewati', badge: 'bg-ink-100 text-ink-600' }
+  queued: { label: 'Antre', badge: 'bg-ink-200 text-ink-600' },
+  in_progress: { label: 'Berjalan', badge: 'bg-amber-100 text-amber-700' },
+  finished: { label: 'Berhasil', badge: 'bg-emerald-100 text-emerald-700' },
+  failed: { label: 'Gagal', badge: 'bg-red-100 text-red-700' },
+  'cancelled-by-user': { label: 'Dibatalkan', badge: 'bg-ink-200 text-ink-600' },
+  skipped: { label: 'Dilewati', badge: 'bg-ink-200 text-ink-600' }
 }
 
 const STATE_ORDER = { down: 1, check: 0, suspended: 2, unknown: 3, running: 4 }
@@ -65,6 +65,23 @@ export function sortDatabases(rows) {
 
 // Berjalan, tidak terhubung ke langganan, dan bukan milik sendiri.
 export const isUnbilled = (a) => ['running', 'check'].includes(a.state.key) && !a.subscription && !a.own
+
+// Warna titik di topologi. "off" = aplikasi sendiri yang sengaja mati.
+export function appTone(a) {
+  if (a.state.key === 'running') return 'ok'
+  if (a.state.key === 'check') return 'warn'
+  if (a.state.key === 'suspended') return 'bad'
+  if (a.state.key === 'down') return a.own ? 'off' : 'bad'
+  return 'off'
+}
+
+// Tingkat dan jumlah masalah satu server: server putus atau aplikasi mati = merah.
+export function serverTone(server, apps) {
+  const count = apps.filter((a) => ['warn', 'bad'].includes(appTone(a))).length
+  if (server.reachable === false) return { tone: 'bad', count: Math.max(count, 1) }
+  if (!count) return { tone: server.reachable === null ? 'off' : 'ok', count: 0 }
+  return { tone: apps.some((a) => a.state.key === 'down' && !a.own) ? 'bad' : 'warn', count }
+}
 
 export const DISK_WARN_PERCENT = 80
 

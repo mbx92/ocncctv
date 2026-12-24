@@ -31,7 +31,7 @@ onUnmounted(() => {
     <div class="app-overlay fixed inset-0 z-[90] flex justify-end">
       <div class="absolute inset-0 bg-ink-950/50" @click="emit('close')"></div>
       <div ref="panel" role="dialog" aria-modal="true" :aria-label="label" tabindex="-1" class="relative w-full sm:max-w-[560px] h-full bg-white shadow-xl overflow-y-auto overscroll-contain pb-safe outline-none">
-        <div class="sticky top-0 z-10 bg-white border-b border-ink-200 px-4 sm:px-6 py-4 flex items-start gap-3">
+        <div class="sticky top-0 z-10 bg-white px-4 sm:px-6 py-4 flex items-start gap-3">
           <div class="flex-1 min-w-0"><slot name="title" /></div>
           <button type="button" class="p-1 -m-1 text-ink-500 hover:text-ink-900" aria-label="Tutup" @click="emit('close')"><XMarkIcon class="w-5 h-5" /></button>
         </div>

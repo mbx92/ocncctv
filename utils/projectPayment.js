@@ -2,11 +2,11 @@
 // none: belum ada DP & invoice · dp: ada DP, belum diinvoice · unpaid: invoice belum lunas ·
 // overdue: invoice lewat jatuh tempo · paid: invoice lunas.
 export const PROJECT_PAYMENT_STATUSES = [
-  { value: 'none', label: 'Belum ditagih', badge: 'bg-ink-100 text-ink-600' },
-  { value: 'dp', label: 'DP', badge: 'bg-sky-50 text-sky-700' },
-  { value: 'unpaid', label: 'Belum lunas', badge: 'bg-amber-50 text-amber-700' },
-  { value: 'overdue', label: 'Jatuh tempo', badge: 'bg-red-50 text-red-700' },
-  { value: 'paid', label: 'Lunas', badge: 'bg-emerald-50 text-emerald-700' }
+  { value: 'none', label: 'Belum ditagih', badge: 'bg-ink-200 text-ink-600' },
+  { value: 'dp', label: 'DP', badge: 'bg-sky-100 text-sky-700' },
+  { value: 'unpaid', label: 'Belum lunas', badge: 'bg-amber-100 text-amber-700' },
+  { value: 'overdue', label: 'Jatuh tempo', badge: 'bg-red-100 text-red-700' },
+  { value: 'paid', label: 'Lunas', badge: 'bg-emerald-100 text-emerald-700' }
 ]
 
 export function projectPaymentMeta(status) {

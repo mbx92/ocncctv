@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import 'core/providers.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/tokens.dart';
+import 'features/access/access_screen.dart';
+import 'features/access/access_tab.dart' show AccessAction;
 import 'features/auth/auth.dart';
 import 'features/auth/login_screen.dart';
 import 'features/calendar/calendar_screen.dart';
@@ -15,6 +18,13 @@ import 'features/finance/finance_screen.dart';
 import 'features/packages/package_screen.dart';
 import 'features/settings/settings_screen.dart';
 import 'features/stock/stock_screen.dart';
+import 'features/server/server_screen.dart';
+import 'features/subscriptions/subscription_detail_screen.dart';
+import 'features/subscriptions/subscription_list_screen.dart';
+import 'features/system/system_detail_screen.dart';
+import 'features/system/system_list_screen.dart';
+import 'features/system/system_quote_screen.dart';
+import 'features/system/system_templates_screen.dart';
 import 'features/technician/technician_screens.dart';
 import 'features/projects/projects_screen.dart';
 import 'features/rab/rab_editor_screen.dart';
@@ -62,6 +72,16 @@ final routerProvider = Provider<GoRouter>((ref) {
     navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: listenable,
+    errorBuilder: (context, _) => Scaffold(
+      body: Center(
+        child: EmptyState(
+          icon: HeroiconsOutline.magnifyingGlass,
+          title: 'Halaman tidak ditemukan',
+          text: 'Alamat ini tidak ada di aplikasi.',
+          action: FilledButton(onPressed: () => context.go('/'), child: const Text('Ke Beranda')),
+        ),
+      ),
+    ),
     redirect: (context, state) => authRedirect(ref.read(authControllerProvider), state.matchedLocation),
     routes: [
       GoRoute(path: '/splash', pageBuilder: (_, _) => page(const _Splash())),
@@ -70,11 +90,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/rab/:id/present',
         pageBuilder: (_, s) => MaterialPage(child: _withId(s, (id) => RabPresentScreen(id: id))),
-      ),
-      // K10 tampil penuh tanpa nav rail.
-      GoRoute(
-        path: '/sales/:id/invoice',
-        pageBuilder: (_, s) => MaterialPage(child: _withId(s, (id) => InvoiceScreen(id: id))),
       ),
       ShellRoute(
         builder: (context, state, child) => AppShell(location: state.matchedLocation, child: child),
@@ -107,7 +122,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/projects', pageBuilder: (_, _) => page(const _ProjectsOrTechnician())),
           GoRoute(
             path: '/projects/:id',
-            pageBuilder: (_, s) => page(_withId(s, (id) => _ProjectsOrTechnician(selectedId: id))),
+            pageBuilder: (_, s) => page(
+              _withId(
+                s,
+                (id) => _ProjectsOrTechnician(
+                  selectedId: id,
+                  tab: s.uri.queryParameters['tab'],
+                  action: s.uri.queryParameters['aksi'],
+                ),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/sales/:id/invoice',
+            pageBuilder: (_, s) => page(_withId(s, (id) => InvoiceScreen(id: id))),
           ),
           GoRoute(
             path: '/sales',
@@ -117,6 +145,45 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/sales/:id',
             pageBuilder: (_, s) => page(_withId(s, (id) => SalesScreen(key: const ValueKey('sales'), selectedId: id))),
           ),
+          GoRoute(path: '/access', pageBuilder: (_, _) => page(const AccessScreen())),
+          GoRoute(path: '/system-projects', pageBuilder: (_, _) => page(const SystemListScreen())),
+          GoRoute(path: '/system-projects/templates', pageBuilder: (_, _) => page(const SystemTemplatesScreen())),
+          GoRoute(
+            path: '/system-projects/quotes/:id',
+            onExit: (context, _) => confirmLeaveQuote(context, ref),
+            pageBuilder: (_, s) => page(_withId(s, (id) => SystemQuoteScreen(key: ValueKey('quote-$id'), id: id))),
+          ),
+          GoRoute(
+            path: '/system-projects/:id',
+            pageBuilder: (_, s) => page(
+              _withId(
+                s,
+                (id) =>
+                    SystemDetailScreen(key: ValueKey('system-$id'), id: id, initialTab: s.uri.queryParameters['tab']),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/subscriptions',
+            pageBuilder: (_, s) {
+              final tab = s.uri.queryParameters['tab'];
+              return page(SubscriptionListScreen(key: ValueKey('subs-$tab'), initialTab: tab));
+            },
+          ),
+          GoRoute(
+            path: '/subscriptions/:id',
+            pageBuilder: (_, s) => page(
+              _withId(
+                s,
+                (id) => SubscriptionDetailScreen(
+                  key: ValueKey('sub-$id'),
+                  id: id,
+                  initialTab: s.uri.queryParameters['tab'],
+                ),
+              ),
+            ),
+          ),
+          GoRoute(path: '/server', pageBuilder: (_, _) => page(const ServerScreen())),
           GoRoute(path: '/stock', pageBuilder: (_, _) => page(const StockScreen())),
           GoRoute(path: '/catalog', pageBuilder: (_, _) => page(const CatalogScreen())),
           GoRoute(path: '/finance', pageBuilder: (_, _) => page(const FinanceScreen())),
@@ -132,21 +199,28 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 /// Admin/staf: K5–K7. Teknisi: "Proyek saya" (R2).
 class _ProjectsOrTechnician extends ConsumerWidget {
-  const _ProjectsOrTechnician({this.selectedId});
+  const _ProjectsOrTechnician({this.selectedId, this.tab, this.action});
 
   final int? selectedId;
+  final String? tab;
+  final String? action;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tech = ref.watch(authControllerProvider).value?.isTechnician ?? false;
     if (tech) return TechnicianProjectsScreen(key: const ValueKey('tech-projects'), selectedId: selectedId);
-    return ProjectsScreen(key: const ValueKey('projects'), selectedId: selectedId);
+    return ProjectsScreen(
+      key: const ValueKey('projects'),
+      selectedId: selectedId,
+      initialTab: tab,
+      action: AccessAction.values.asNameMap()[action],
+    );
   }
 }
 
 Widget _withId(GoRouterState s, Widget Function(int id) build) {
   final id = int.tryParse(s.pathParameters['id'] ?? '');
-  return id == null ? const ComingSoonView(title: 'RAB', designRef: 'alamat tidak valid') : build(id);
+  return id == null ? const NotFoundView() : build(id);
 }
 
 class OcnApp extends ConsumerWidget {
@@ -154,10 +228,12 @@ class OcnApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final tokens = OcnTokens.of(ref.watch(appearanceProvider), MediaQuery.platformBrightnessOf(context));
     return MaterialApp.router(
       title: 'OCN',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(ref.watch(themeProvider)),
+      theme: buildAppTheme(tokens),
+      themeAnimationDuration: Duration.zero,
       routerConfig: ref.watch(routerProvider),
       builder: (context, child) => SystemFrame(
         child: ToastHost(

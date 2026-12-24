@@ -62,7 +62,7 @@ export function metersFromRolls(rolls, metersPerRoll) {
 
 export function formatRollHint(metersPerRoll) {
   const n = Math.max(Math.round(Number(metersPerRoll) || 0), 0)
-  return n > 1 ? `1 roll = ${n} meter` : ''
+  return n > 1 ? `1 roll berisi ${n} meter` : ''
 }
 
 export function cableRollInfo(item = {}) {
@@ -166,7 +166,7 @@ export function stockQtyFromPurchase(item, purchaseQty) {
 export function formatPurchaseConversion(item) {
   const n = purchaseStockMultiplier(item)
   if (n <= 1) return ''
-  return `1 ${purchaseUnitOf(item)} = ${n} ${item?.unit || 'unit'}`
+  return `1 ${purchaseUnitOf(item)} berisi ${n} ${item?.unit || 'unit'}`
 }
 
 const BUY_UNITS = /^(pack|box|roll|lusin|karton|dus)$/i

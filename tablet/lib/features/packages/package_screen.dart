@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../widgets/app_table.dart';
 import '../../widgets/common.dart';
 import '../rab/item_picker.dart';
 import '../rab/rab_detail_data.dart';
@@ -37,51 +39,45 @@ class PackagesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= 1000;
-    final list = _PackageList(selectedId: selectedId);
-    final detail = selectedId == null
-        ? null
-        : _PackageEditor(key: ValueKey('package-editor-$selectedId'), id: selectedId!, showBack: !wide);
+    final id = selectedId ?? (wide ? ref.watch(packageListProvider).value?.firstOrNull?.id : null);
+    final list = _PackageList(selectedId: id);
+    final detail = id == null ? null : _PackageEditor(key: ValueKey('package-editor-$id'), id: id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Paket',
-          subtitle: 'Paket siap jual: barang, stok gudang & jasa',
+          subtitle: 'Barang, stok gudang, dan jasa siap jual',
+          back: !wide && detail != null ? 'Semua paket' : null,
+          onBack: () => context.go('/packages'),
           actions: [
             FilledButton.icon(
               key: const Key('package-add'),
               onPressed: () => _create(context, ref),
-              icon: const Icon(Icons.add, size: 18),
-              label: const Text('Paket baru'),
+              icon: const Icon(HeroiconsOutline.plus),
+              label: const Text('Buat paket'),
             ),
           ],
         ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-            child: wide
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(width: 360, child: list),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child:
-                            detail ??
-                            Panel(
-                              fill: true,
-                              child: Center(
-                                child: Text(
-                                  'Pilih paket di sebelah kiri, atau buat paket baru.',
-                                  style: AppFonts.sans(size: 14, color: context.tokens.textMuted),
-                                ),
-                              ),
-                            ),
-                      ),
-                    ],
-                  )
-                : (detail ?? list),
-          ),
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(width: 32),
+                    SizedBox(width: 340, child: list),
+                    Expanded(
+                      child:
+                          detail ??
+                          const EmptyState(
+                            icon: HeroiconsOutline.archiveBox,
+                            title: 'Belum ada paket dipilih',
+                            text: 'Pilih paket di sebelah kiri, atau buat paket baru.',
+                          ),
+                    ),
+                  ],
+                )
+              : detail ?? Padding(padding: const EdgeInsets.symmetric(horizontal: 32), child: list),
         ),
       ],
     );
@@ -104,101 +100,71 @@ class _PackageListState extends ConsumerState<_PackageList> {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final async = ref.watch(packageListProvider);
-    return Panel(
-      padding: EdgeInsets.zero,
-      fill: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: TextField(
-              key: const Key('package-search'),
-              onChanged: (q) => setState(() => _query = q),
-              decoration: const InputDecoration(hintText: 'Cari paket', prefixIcon: Icon(Icons.search, size: 18)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SearchBox(
+          fieldKey: const Key('package-search'),
+          width: null,
+          hint: 'Cari paket',
+          onChanged: (q) => setState(() => _query = q),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: switch (async) {
+            AsyncValue(:final error?) when !async.hasValue => ErrorView(
+              error: error,
+              onRetry: () => ref.invalidate(packageListProvider),
             ),
-          ),
-          const Divider(),
-          Expanded(
-            child: switch (async) {
-              AsyncValue(:final error?) when !async.hasValue => ErrorView(
-                error: error,
-                onRetry: () => ref.invalidate(packageListProvider),
-              ),
-              AsyncValue(:final value?) => () {
-                final shown = value.where((p) => p.matches(_query)).toList();
-                if (shown.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        value.isEmpty ? 'Belum ada paket.' : 'Tidak ada paket yang cocok.',
-                        style: AppFonts.sans(size: 14, color: t.textMuted),
-                      ),
-                    ),
-                  );
-                }
-                return ListView.separated(
-                  itemCount: shown.length,
-                  separatorBuilder: (_, _) => const Divider(),
-                  itemBuilder: (_, i) {
-                    final p = shown[i];
-                    final selected = p.id == widget.selectedId;
-                    return Material(
-                      color: selected ? t.primarySoft : Colors.transparent,
-                      child: InkWell(
-                        key: ValueKey('package-row-${p.id}'),
-                        onTap: () => context.go('/packages/${p.id}'),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+            AsyncValue(:final value?) => () {
+              final shown = value.where((p) => p.matches(_query)).toList();
+              if (shown.isEmpty) {
+                return EmptyState(
+                  icon: HeroiconsOutline.archiveBox,
+                  title: value.isEmpty ? 'Belum ada paket' : 'Tidak ada paket yang cocok',
+                );
+              }
+              return SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 24),
+                child: Panel(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    children: [
+                      for (final p in shown)
+                        SelectableTile(
+                          key: ValueKey('package-row-${p.id}'),
+                          selected: p.id == widget.selectedId,
+                          onTap: () => context.go('/packages/${p.id}'),
+                          child: Row(
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      p.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppFonts.sans(size: 14, weight: FontWeight.w600, color: t.text),
-                                    ),
-                                  ),
-                                  Text(
-                                    formatIDR(p.totalSale),
-                                    style: AppFonts.mono(size: 13, weight: FontWeight.w600, color: t.text),
-                                  ),
-                                ],
+                              Expanded(
+                                child: CellTitle(p.name, subtitle: ['${p.lineCount} item', ?p.description].join(', ')),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(width: 12),
                               Text(
-                                [packageNumber(p.id), '${p.lineCount} item', ?p.description].join(' · '),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppFonts.sans(size: 12, color: t.textMuted),
+                                formatIDR(p.totalSale),
+                                style: AppFonts.sans(weight: FontWeight.w500, color: t.text),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    );
-                  },
-                );
-              }(),
-              _ => const LoadingView(),
-            },
-          ),
-        ],
-      ),
+                    ],
+                  ),
+                ),
+              );
+            }(),
+            _ => const LoadingView(),
+          },
+        ),
+      ],
     );
   }
 }
 
 class _PackageEditor extends ConsumerWidget {
-  const _PackageEditor({super.key, required this.id, required this.showBack});
+  const _PackageEditor({super.key, required this.id});
 
   final int id;
-  final bool showBack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -208,17 +174,16 @@ class _PackageEditor extends ConsumerWidget {
         error: error,
         onRetry: () => ref.invalidate(packageDetailProvider(id)),
       ),
-      AsyncValue(:final value?) => _EditorBody(initial: value, showBack: showBack),
+      AsyncValue(:final value?) => _EditorBody(initial: value),
       _ => const LoadingView(),
     };
   }
 }
 
 class _EditorBody extends ConsumerStatefulWidget {
-  const _EditorBody({required this.initial, required this.showBack});
+  const _EditorBody({required this.initial});
 
   final PackageDetail initial;
-  final bool showBack;
 
   @override
   ConsumerState<_EditorBody> createState() => _EditorBodyState();
@@ -288,7 +253,7 @@ class _EditorBodyState extends ConsumerState<_EditorBody> {
       if (_dirty) await repo.save(_draft);
       final synced = await repo.syncPrices(_p.id);
       setState(() => _load(synced));
-    }, ok: 'Harga diperbarui dari katalog & stok');
+    }, ok: 'Harga diperbarui dari katalog dan stok');
   }
 
   Future<void> _share() async {
@@ -325,42 +290,7 @@ class _EditorBodyState extends ConsumerState<_EditorBody> {
   }
 
   Future<void> _addItems() async {
-    var draft = _p.lines;
-    final result = await showDialog<List<RabLine>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setLocal) => Dialog(
-          clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            width: 560,
-            height: 680,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text('Tambah item ke paket', style: Theme.of(dialogContext).textTheme.titleMedium),
-                      ),
-                      FilledButton(
-                        key: const Key('package-items-done'),
-                        onPressed: () => Navigator.pop(dialogContext, draft),
-                        child: const Text('Selesai'),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ItemPicker(lines: draft, onChanged: (l) => setLocal(() => draft = l)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    final result = await pickItems(context, title: 'Tambah item ke paket', lines: _p.lines);
     if (result != null && !identical(result, _p.lines)) _setLines(result);
   }
 
@@ -381,253 +311,147 @@ class _EditorBodyState extends ConsumerState<_EditorBody> {
     final t = context.tokens;
     final totals = PackageTotals.of(_p.lines);
     final info = Panel(
+      title: 'Data paket',
+      trailing: LinkAction(
+        'Hapus paket',
+        key: const Key('package-delete'),
+        danger: true,
+        onTap: _busy ? null : _delete,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              if (widget.showBack)
-                IconButton(
-                  tooltip: 'Daftar paket',
-                  onPressed: () => context.go('/packages'),
-                  icon: const Icon(Icons.chevron_left),
-                ),
-              Text(packageNumber(_p.id), style: AppFonts.mono(size: 13, color: t.textMuted)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _dirty
-                    ? const Align(
-                        alignment: Alignment.centerLeft,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: StatusBadge('Belum disimpan', tone: Tone.amber),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-              IconButton(
-                key: const Key('package-delete'),
-                tooltip: 'Hapus paket',
-                onPressed: _busy ? null : _delete,
-                icon: Icon(Icons.delete_outline, color: t.textMuted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const Key('package-name'),
-            controller: _name,
-            onChanged: (_) => setState(() => _dirty = true),
-            style: AppFonts.sans(size: 16, weight: FontWeight.w600, color: t.text),
-            decoration: const InputDecoration(labelText: 'Nama paket'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('package-desc'),
-            controller: _desc,
-            onChanged: (_) => setState(() => _dirty = true),
-            decoration: const InputDecoration(labelText: 'Deskripsi singkat', hintText: 'mis. 4 kamera 2MP + NVR'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('package-notes'),
-            controller: _notes,
-            onChanged: (_) => setState(() => _dirty = true),
-            minLines: 2,
-            maxLines: 4,
-            decoration: const InputDecoration(labelText: 'Catatan untuk pelanggan'),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                key: const Key('package-save'),
-                onPressed: _busy || !_dirty ? null : _save,
-                icon: const Icon(Icons.check, size: 18),
-                label: const Text('Simpan'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('package-sync'),
-                onPressed: _busy || _p.lines.isEmpty ? null : _sync,
-                icon: const Icon(Icons.sync, size: 18),
-                label: const Text('Sync harga'),
-              ),
-              OutlinedButton.icon(
-                key: const Key('package-share'),
-                onPressed: _busy || _dirty ? null : _share,
-                icon: const Icon(Icons.share_outlined, size: 18),
-                label: const Text('Bagikan'),
-              ),
-            ],
-          ),
-          if (_dirty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('Simpan dulu sebelum membagikan.', style: AppFonts.sans(size: 12, color: t.textMuted)),
+          Labeled(
+            'Nama paket',
+            TextField(
+              key: const Key('package-name'),
+              controller: _name,
+              onChanged: (_) => setState(() => _dirty = true),
             ),
+          ),
+          const SizedBox(height: 16),
+          Labeled(
+            'Deskripsi singkat',
+            TextField(
+              key: const Key('package-desc'),
+              controller: _desc,
+              onChanged: (_) => setState(() => _dirty = true),
+              decoration: const InputDecoration(hintText: '4 kamera 2MP dan NVR'),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Labeled(
+            'Catatan untuk pelanggan',
+            TextField(
+              key: const Key('package-notes'),
+              controller: _notes,
+              onChanged: (_) => setState(() => _dirty = true),
+              minLines: 2,
+              maxLines: 4,
+            ),
+          ),
         ],
       ),
     );
 
     final lines = Panel(
-      title: 'Isi paket (${_p.lines.length})',
-      trailing: TextButton.icon(
-        key: const Key('package-add-items'),
-        onPressed: _addItems,
-        icon: const Icon(Icons.add, size: 18),
-        label: const Text('Tambah item'),
-      ),
-      padding: EdgeInsets.zero,
+      title: 'Isi paket',
+      badge: Text('${_p.lines.length} item', style: AppFonts.sans(color: t.textMuted)),
+      trailing: LinkAction('Tambah item', key: const Key('package-add-items'), onTap: _addItems),
       child: _p.lines.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.all(28),
-              child: Center(
-                child: Text(
-                  'Belum ada item. Tambah dari katalog supplier, stok gudang, atau jasa.',
-                  textAlign: TextAlign.center,
-                  style: AppFonts.sans(size: 14, color: t.textMuted),
-                ),
-              ),
+          ? Text(
+              'Belum ada item. Tambah dari katalog supplier, stok gudang, atau jasa.',
+              style: AppFonts.sans(color: t.textMuted),
             )
           : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final (i, l) in _p.lines.indexed) ...[
-                  if (i > 0) const Divider(),
-                  InkWell(
+                for (final (i, l) in _p.lines.indexed)
+                  ListLine(
                     key: ValueKey('package-line-$i'),
+                    title: l.name,
+                    subtitle: [if (l.code.isNotEmpty) l.code, '${formatIDR(l.salePrice)}/${l.unit}'].join(', '),
                     onTap: () => _editLine(i),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-                      child: Row(
-                        children: [
-                          Icon(l.lineType.icon, size: 20, color: l.lineType.tone.fg),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  l.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppFonts.sans(size: 14, weight: FontWeight.w500, color: t.text),
-                                ),
-                                Text(
-                                  [
-                                    l.lineType.label,
-                                    if (l.code.isNotEmpty) l.code,
-                                    '${formatIDR(l.salePrice)}/${l.unit}',
-                                  ].join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppFonts.sans(size: 12, color: t.textMuted),
-                                ),
-                              ],
-                            ),
+                    last: i == _p.lines.length - 1,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        QtyStepper(
+                          minusKey: Key('package-minus-$i'),
+                          plusKey: Key('package-plus-$i'),
+                          onMinus: () => _step(i, -1),
+                          onPlus: () => _step(i, 1),
+                          child: Text(
+                            '${formatNumber(l.quantity)} ${l.unit}',
+                            maxLines: 1,
+                            style: AppFonts.sans(weight: FontWeight.w600, color: t.text),
                           ),
-                          IconButton(
-                            key: Key('package-minus-$i'),
-                            onPressed: () => _step(i, -1),
-                            icon: const Icon(Icons.remove_circle_outline, size: 22),
-                          ),
-                          SizedBox(
-                            width: 64,
-                            child: Text(
-                              '${formatNumber(l.quantity)} ${l.unit}',
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFonts.mono(size: 13, color: t.text),
-                            ),
-                          ),
-                          IconButton(
-                            key: Key('package-plus-$i'),
-                            onPressed: () => _step(i, 1),
-                            icon: const Icon(Icons.add_circle_outline, size: 22),
-                          ),
-                          SizedBox(
-                            width: 120,
-                            child: Text(
-                              formatIDR(l.amount),
-                              textAlign: TextAlign.right,
-                              style: AppFonts.mono(size: 14, weight: FontWeight.w600, color: t.text),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                        SizedBox(width: 124, child: CellMoney(formatIDR(l.amount))),
+                      ],
                     ),
                   ),
-                ],
               ],
             ),
     );
 
-    final summary = Container(
+    final night = nightButtonStyle(context);
+    final summary = NightPanel(
       key: const Key('package-summary'),
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-      decoration: BoxDecoration(color: t.navBg, borderRadius: BorderRadius.circular(t.radiusPanel)),
-      child: Row(
+      title: _p.name,
+      trailing: _dirty
+          ? const StatusBadge('Belum disimpan', tone: Tone.amber)
+          : Text(packageNumber(_p.id), style: AppFonts.sans(color: NightPanel.muted)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  t.label('Harga paket'),
-                  style: AppFonts.sans(size: 11, weight: FontWeight.w600, color: onDarkFaint),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  formatIDR(totals.sale),
-                  key: const Key('package-total'),
-                  style: AppFonts.mono(size: 26, weight: FontWeight.w700, color: Palette.white),
-                ),
-              ],
-            ),
+          SumRow('Modal', formatIDR(totals.cost), night: true),
+          SumRow(
+            'Laba, margin ${formatPercent(totals.marginPercent)}',
+            formatIDR(totals.margin),
+            night: true,
+            color: totals.margin < 0 ? Palette.red300 : null,
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          SumRow('Harga jual', formatIDR(totals.sale), night: true, strong: true, valueKey: const Key('package-total')),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Text('Modal ${formatIDR(totals.cost)}', style: AppFonts.mono(size: 13, color: onDarkMuted)),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: totals.margin < 0 ? marginChipBgNeg : marginChipBg,
-                  borderRadius: BorderRadius.circular(20),
+              if (_dirty)
+                FilledButton(
+                  key: const Key('package-save'),
+                  onPressed: _busy ? null : _save,
+                  child: const Text('Simpan paket'),
                 ),
-                child: Text(
-                  'Margin ${formatIDR(totals.margin)} · ${formatPercent(totals.marginPercent)}',
-                  style: AppFonts.mono(
-                    size: 12,
-                    weight: FontWeight.w600,
-                    color: totals.margin < 0 ? marginChipFgNeg : marginChipFg,
-                  ),
-                ),
+              OutlinedButton.icon(
+                key: const Key('package-share'),
+                style: night,
+                onPressed: _busy || _dirty ? null : _share,
+                icon: const Icon(HeroiconsOutline.share),
+                label: const Text('Bagikan'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('package-sync'),
+                style: night,
+                onPressed: _busy || _p.lines.isEmpty ? null : _sync,
+                icon: const Icon(HeroiconsOutline.arrowPath),
+                label: const Text('Sinkronkan harga'),
               ),
             ],
           ),
+          if (_dirty)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text('Simpan dulu sebelum membagikan.', style: AppFonts.sans(size: 12, color: NightPanel.muted)),
+            ),
         ],
       ),
     );
 
-    return LayoutBuilder(
-      builder: (context, c) {
-        if (c.maxWidth >= 760) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(width: 300, child: SingleChildScrollView(child: info)),
-              const SizedBox(width: 16),
-              Expanded(child: ListView(children: [summary, const SizedBox(height: 16), lines])),
-            ],
-          );
-        }
-        return ListView(children: [info, const SizedBox(height: 16), summary, const SizedBox(height: 16), lines]);
-      },
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
+    return ListView(
+      padding: EdgeInsets.fromLTRB(wide ? 20 : 32, 0, 32, 32),
+      children: [summary, const SizedBox(height: 20), lines, const SizedBox(height: 20), info],
     );
   }
 }
@@ -661,17 +485,23 @@ class _NewPackageDialogState extends State<_NewPackageDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
-              key: const Key('new-package-name'),
-              controller: _name,
-              autofocus: true,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Nama paket', hintText: 'mis. Paket Rumah 4 Kamera'),
+            Labeled(
+              'Nama paket',
+              TextField(
+                key: const Key('new-package-name'),
+                controller: _name,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(hintText: 'Paket rumah 4 kamera'),
+              ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _desc,
-              decoration: const InputDecoration(labelText: 'Deskripsi singkat (opsional)'),
+            Labeled(
+              'Deskripsi singkat',
+              TextField(
+                controller: _desc,
+                decoration: const InputDecoration(hintText: 'Boleh dikosongkan'),
+              ),
             ),
             if (_error != null) ...[
               const SizedBox(height: 10),
@@ -681,7 +511,7 @@ class _NewPackageDialogState extends State<_NewPackageDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
         FilledButton(
           key: const Key('new-package-save'),
           onPressed: () {

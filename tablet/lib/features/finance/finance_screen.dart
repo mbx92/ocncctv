@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../widgets/app_table.dart';
 import '../../widgets/common.dart';
 import '../auth/auth.dart';
 import '../projects/project_data.dart';
@@ -13,9 +15,9 @@ import 'report_tab.dart';
 
 enum _Tab {
   summary('Ringkasan'),
-  report('Laporan'),
   expenses('Pengeluaran'),
-  capital('Modal');
+  capital('Modal'),
+  report('Laporan');
 
   const _Tab(this.label);
 
@@ -53,7 +55,6 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final month = ref.watch(financeMonthProvider);
     final isAdmin = ref.watch(authControllerProvider).value?.isAdmin ?? false;
 
@@ -62,77 +63,38 @@ class _FinanceScreenState extends ConsumerState<FinanceScreen> {
       children: [
         PageHeader(
           title: 'Keuangan',
-          subtitle: switch (_tab) {
-            _Tab.capital => 'Posisi modal & kas sepanjang waktu',
-            _Tab.report => 'Laporan per rentang tanggal',
-            _ => 'Laba rugi & pengeluaran per bulan',
-          },
+          subtitle: _tab == _Tab.capital ? 'Setoran, penarikan, dan posisi kas' : 'Laporan per rentang tanggal',
+          subtitleWidget: _tab == _Tab.summary || _tab == _Tab.expenses
+              ? MonthStepper(
+                  label: formatMonth(month),
+                  prevKey: const Key('finance-prev'),
+                  nextKey: const Key('finance-next'),
+                  onPrev: () => ref.read(financeMonthProvider.notifier).shift(-1),
+                  onNext: () => ref.read(financeMonthProvider.notifier).shift(1),
+                )
+              : null,
           actions: [
-            if (_tab == _Tab.summary || _tab == _Tab.expenses) ...[
-              IconButton.outlined(
-                key: const Key('finance-prev'),
-                onPressed: () => ref.read(financeMonthProvider.notifier).shift(-1),
-                icon: const Icon(Icons.chevron_left),
-              ),
-              SizedBox(
-                width: 150,
-                child: Text(
-                  '${monthNamesLong[month.month - 1]} ${month.year}',
-                  key: const Key('finance-month'),
-                  textAlign: TextAlign.center,
-                  style: AppFonts.sans(size: 15, weight: FontWeight.w600, color: t.text),
-                ),
-              ),
-              IconButton.outlined(
-                key: const Key('finance-next'),
-                onPressed: () => ref.read(financeMonthProvider.notifier).shift(1),
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
             if (_tab == _Tab.capital && isAdmin)
               FilledButton.icon(
                 key: const Key('capital-add'),
                 onPressed: _addCapital,
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(HeroiconsOutline.plus, size: 18),
                 label: const Text('Catat modal'),
               )
             else if (_tab == _Tab.summary || _tab == _Tab.expenses)
               FilledButton.icon(
                 key: const Key('expense-add'),
                 onPressed: _addExpense,
-                icon: const Icon(Icons.add, size: 18),
+                icon: const Icon(HeroiconsOutline.plus, size: 18),
                 label: const Text('Catat pengeluaran'),
               ),
           ],
-          bottom: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Row(
-              children: [
-                for (final tab in _Tab.values)
-                  InkWell(
-                    key: Key('finance-tab-${tab.name}'),
-                    onTap: () => setState(() => _tab = tab),
-                    child: Container(
-                      height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: _tab == tab ? t.primary : Colors.transparent, width: 2),
-                        ),
-                      ),
-                      child: Text(
-                        tab.label,
-                        style: AppFonts.sans(
-                          size: 14,
-                          weight: _tab == tab ? FontWeight.w600 : FontWeight.w400,
-                          color: _tab == tab ? t.primaryText : t.textMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          bottom: SegmentedTabs<_Tab>(
+            values: _Tab.values,
+            value: _tab,
+            label: (v) => v.label,
+            keyPrefix: 'finance-tab',
+            onChanged: (v) => setState(() => _tab = v),
           ),
         ),
         Expanded(
@@ -154,6 +116,34 @@ Widget _async<T>(AsyncValue<T> v, VoidCallback retry, Widget Function(T) build) 
   _ => const LoadingView(),
 };
 
+const _pad = EdgeInsets.fromLTRB(32, 0, 32, 32);
+const _gap = SizedBox(height: 20);
+
+/// Kolom utama dan kolom samping; bertumpuk di potret.
+class _Split extends StatelessWidget {
+  const _Split({required this.main, required this.side, this.sideWidth = 360});
+
+  final List<Widget> main;
+  final List<Widget> side;
+  final double sideWidth;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      Widget col(List<Widget> w) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: w);
+      if (c.maxWidth < 900) return col([...side, _gap, ...main]);
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: col(main)),
+          const SizedBox(width: 20),
+          SizedBox(width: sideWidth, child: col(side)),
+        ],
+      );
+    },
+  );
+}
+
 class _SummaryTab extends ConsumerWidget {
   const _SummaryTab();
 
@@ -163,89 +153,64 @@ class _SummaryTab extends ConsumerWidget {
     final cats = ref.watch(expenseCategoriesProvider).value ?? const [];
     final cap = ref.watch(capitalProvider).value;
     return _async(pl, () => ref.invalidate(profitLossProvider), (p) {
-      final wide = MediaQuery.sizeOf(context).width >= 1000;
-      final kpis = [
-        StatTile(
-          label: 'Penjualan bersih',
-          value: formatIDR(p.netRevenue),
-          note: '${p.orderCount} penjualan',
-          icon: Icons.trending_up,
-        ),
-        StatTile(
-          label: 'Laba kotor',
-          value: formatIDR(p.grossProfit),
-          note: 'margin ${formatPercent(p.grossProfitPercent)}',
-          icon: Icons.stacked_line_chart,
-        ),
-        StatTile(
-          label: 'Biaya operasional',
-          value: formatIDR(p.operatingExpenses),
-          note: 'tanpa beli stok & aset',
-          color: Palette.amber800,
-          icon: Icons.receipt_long_outlined,
-        ),
-        StatTile(
-          label: 'Laba bersih',
-          value: formatIDR(p.netProfit),
-          note: 'margin ${formatPercent(p.netProfitPercent)}',
-          color: p.netProfit < 0 ? Palette.red700 : Palette.green700,
-          icon: Icons.savings_outlined,
-        ),
-      ];
-      final statement = PlStatement(p: p);
-      final byCat = _CategoryBars(p: p, categories: cats);
       return ListView(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        padding: _pad,
         children: [
-          if (wide)
-            EqualRow(children: kpis)
-          else ...[
-            EqualRow(children: kpis.sublist(0, 2)),
-            const SizedBox(height: 16),
-            EqualRow(children: kpis.sublist(2)),
-          ],
-          const SizedBox(height: 16),
-          if (wide)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: statement),
-                const SizedBox(width: 16),
-                Expanded(child: byCat),
+          _Split(
+            main: [
+              PlStatement(p: p),
+              if (cap != null) ...[
+                _gap,
+                StatStrip([
+                  Stat('Perkiraan kas', formatIDR(cap.estimatedCash), note: 'modal, penjualan, dan pengeluaran'),
+                  Stat('Piutang', formatIDR(cap.salesReceivable), note: 'invoice belum lunas'),
+                ]),
               ],
-            )
-          else ...[
-            statement,
-            const SizedBox(height: 16),
-            byCat,
-          ],
-          if (cap != null) ...[
-            const SizedBox(height: 16),
-            EqualRow(
-              children: [
-                StatTile(
-                  label: 'Estimasi kas',
-                  value: formatIDR(cap.estimatedCash),
-                  note: 'modal + penjualan − pengeluaran',
-                  icon: Icons.account_balance_wallet_outlined,
-                ),
-                StatTile(
-                  label: 'Piutang',
-                  value: formatIDR(cap.salesReceivable),
-                  note: 'invoice belum lunas',
-                  color: Palette.amber800,
-                  icon: Icons.schedule,
-                ),
-              ],
-            ),
-          ],
+            ],
+            side: [
+              _MarginPanel(p: p),
+              _gap,
+              _CategoryBars(p: p, categories: cats),
+            ],
+          ),
         ],
       );
     });
   }
 }
 
-/// Laporan laba rugi (dipakai di Ringkasan bulanan & tab Laporan).
+/// Panel gelap: margin bersih dan margin kotor sebagai cincin.
+class _MarginPanel extends StatelessWidget {
+  const _MarginPanel({required this.p});
+
+  final ProfitLoss p;
+
+  @override
+  Widget build(BuildContext context) => NightPanel(
+    title: 'Margin',
+    child: Column(
+      children: [
+        RingGauge(
+          outer: p.grossProfitPercent / 100,
+          inner: p.netProfitPercent / 100,
+          value: formatPercent(p.netProfitPercent),
+          caption: 'laba bersih',
+        ),
+        const SizedBox(height: 16),
+        SumRow('Laba kotor', '${formatIDR(p.grossProfit)}, ${formatPercent(p.grossProfitPercent)}', night: true),
+        SumRow(
+          'Laba bersih',
+          formatIDR(p.netProfit),
+          night: true,
+          color: p.netProfit < 0 ? Palette.red300 : Palette.green400,
+        ),
+        SumRow('Jumlah penjualan', '${p.orderCount}', night: true),
+      ],
+    ),
+  );
+}
+
+/// Laporan laba rugi (dipakai di Ringkasan bulanan dan tab Laporan).
 class PlStatement extends StatelessWidget {
   const PlStatement({super.key, required this.p, this.period = 'bulan ini'});
 
@@ -255,43 +220,29 @@ class PlStatement extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    Widget line(String label, int value, {bool strong = false, bool minus = false, Color? color}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 7),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: AppFonts.sans(size: 14, weight: strong ? FontWeight.w600 : FontWeight.w400, color: t.text),
-            ),
-          ),
-          Text(
-            '${minus && value != 0 ? '− ' : ''}${formatIDR(value)}',
-            style: AppFonts.mono(
-              size: strong ? 15 : 14,
-              weight: strong ? FontWeight.w600 : FontWeight.w400,
-              color: color ?? t.text,
-            ),
-          ),
-        ],
-      ),
-    );
+    String minus(int v) => v == 0 ? formatIDR(0) : '- ${formatIDR(v)}';
     return Panel(
       title: 'Laba rugi',
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          line('Penjualan kotor', p.grossRevenue),
-          if (p.discounts > 0) line('Diskon', p.discounts, minus: true),
-          line('Penjualan bersih', p.netRevenue, strong: true),
-          line('Biaya barang (HPP)', p.cogs, minus: true),
-          const Divider(),
-          line('Laba kotor', p.grossProfit, strong: true),
-          line('Biaya operasional', p.operatingExpenses, minus: true),
-          const Divider(),
-          line('Laba bersih', p.netProfit, strong: true, color: p.netProfit < 0 ? Palette.red700 : Palette.green700),
-          const SizedBox(height: 6),
+          SumRow('Penjualan kotor', formatIDR(p.grossRevenue)),
+          if (p.discounts > 0) SumRow('Diskon', minus(p.discounts)),
+          SumRow('Penjualan bersih', formatIDR(p.netRevenue), strong: true),
+          const Divider(height: 20),
+          SumRow('Biaya barang', minus(p.cogs)),
+          SumRow('Laba kotor', formatIDR(p.grossProfit), strong: true),
+          const Divider(height: 20),
+          SumRow('Biaya operasional', minus(p.operatingExpenses)),
+          SumRow(
+            'Laba bersih',
+            formatIDR(p.netProfit),
+            strong: true,
+            color: p.netProfit < 0 ? Palette.red600 : Palette.green700,
+          ),
+          const SizedBox(height: 10),
           Text(
-            'Total kas keluar $period ${formatIDR(p.totalCashOut)} (termasuk beli stok & peralatan).',
+            'Kas keluar $period ${formatIDR(p.totalCashOut)}, termasuk beli stok dan peralatan.',
             style: AppFonts.sans(size: 12, color: t.textMuted),
           ),
         ],
@@ -308,50 +259,20 @@ class _CategoryBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final rows = p.byCategory.entries.where((e) => e.value > 0).toList()..sort((a, b) => b.value.compareTo(a.value));
     final max = rows.isEmpty ? 1 : rows.first.value;
-    ExpenseCategory? cat(String key) => categories.where((c) => c.key == key).firstOrNull;
+    String name(String key) => categories.where((c) => c.key == key).firstOrNull?.name ?? key;
     return Panel(
-      title: 'Pengeluaran per kategori',
-      child: rows.isEmpty
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Center(
-                child: Text('Belum ada pengeluaran bulan ini.', style: AppFonts.sans(size: 13, color: t.textMuted)),
-              ),
-            )
-          : Column(
-              children: [
-                for (final e in rows)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(cat(e.key)?.name ?? e.key, style: AppFonts.sans(size: 13, color: t.text)),
-                            ),
-                            Text(formatIDR(e.value), style: AppFonts.mono(size: 13, color: t.text)),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(3),
-                          child: LinearProgressIndicator(
-                            value: e.value / max,
-                            minHeight: 6,
-                            backgroundColor: t.surfaceMuted,
-                            color: cat(e.key)?.color ?? t.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
+      title: 'Kas keluar',
+      trailing: rows.isEmpty
+          ? null
+          : Text(
+              formatIDR(p.totalCashOut),
+              style: AppFonts.sans(weight: FontWeight.w600, color: context.tokens.text),
             ),
+      child: rows.isEmpty
+          ? Text('Belum ada pengeluaran bulan ini.', style: AppFonts.sans(color: context.tokens.textMuted))
+          : Column(children: [for (final e in rows) BarLine(name(e.key), formatIDR(e.value), e.value / max)]),
     );
   }
 }
@@ -374,12 +295,9 @@ class _ExpensesTabState extends ConsumerState<_ExpensesTab> {
       final cats = <String, String>{for (final e in all) e.category: e.categoryName};
       final shown = _category == null ? all : all.where((e) => e.category == _category).toList();
       final total = shown.fold<int>(0, (s, e) => s + e.amount);
-      final byDay = <DateTime, List<Expense>>{};
-      for (final e in shown) {
-        (byDay[e.date] ??= []).add(e);
-      }
+      final compact = MediaQuery.sizeOf(context).width < 1000;
       return ListView(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        padding: _pad,
         children: [
           Row(
             children: [
@@ -412,99 +330,37 @@ class _ExpensesTabState extends ConsumerState<_ExpensesTab> {
                   Text(
                     formatIDR(total),
                     key: const Key('expense-total'),
-                    style: AppFonts.mono(size: 18, weight: FontWeight.w600, color: t.text),
+                    style: AppFonts.sans(size: 22, weight: FontWeight.w600, color: t.text),
                   ),
                 ],
               ),
             ],
           ),
           const SizedBox(height: 16),
-          if (shown.isEmpty)
-            Panel(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                  child: Text('Belum ada pengeluaran bulan ini.', style: AppFonts.sans(size: 14, color: t.textMuted)),
-                ),
-              ),
-            )
-          else
-            Panel(
-              padding: EdgeInsets.zero,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, day) in byDay.entries.indexed) ...[
-                    if (i > 0) const Divider(),
-                    Container(
-                      color: t.surfaceMuted,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              formatLongDate(day.key),
-                              style: AppFonts.sans(size: 12, weight: FontWeight.w600, color: t.textMuted),
-                            ),
-                          ),
-                          Text(
-                            formatIDR(day.value.fold<int>(0, (s, e) => s + e.amount)),
-                            style: AppFonts.mono(size: 12, color: t.textMuted),
-                          ),
-                        ],
-                      ),
-                    ),
-                    for (final e in day.value) ...[const Divider(), _ExpenseRow(e: e)],
-                  ],
-                ],
-              ),
-            ),
+          AppTable(
+            cols: [
+              const Col('Tanggal', width: 116),
+              const Col('Keterangan', flex: 3),
+              if (!compact) const Col('Kategori', flex: 2),
+              const Col('Jumlah', width: 140, right: true),
+            ],
+            empty: const EmptyState(icon: HeroiconsOutline.banknotes, title: 'Belum ada pengeluaran bulan ini'),
+            rows: [
+              for (final e in shown)
+                TableLine(key: ValueKey('expense-${e.id}'), [
+                  formatDate(e.date),
+                  CellTitle(
+                    e.description,
+                    subtitle: [if (compact) e.categoryName, ?e.projectName, ?e.technicianName].join(', '),
+                  ),
+                  if (!compact) e.categoryName,
+                  CellMoney(formatIDR(e.amount)),
+                ]),
+            ],
+          ),
         ],
       );
     });
-  }
-}
-
-class _ExpenseRow extends StatelessWidget {
-  const _ExpenseRow({required this.e});
-
-  final Expense e;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final sub = [?e.projectName, ?e.technicianName].join(' · ');
-    return Padding(
-      key: ValueKey('expense-${e.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(color: e.color ?? t.textMuted, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 160,
-            child: Text(e.categoryName, style: AppFonts.sans(size: 13, color: t.textMuted)),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(e.description, style: AppFonts.sans(size: 14, color: t.text)),
-                if (sub.isNotEmpty) Text(sub, style: AppFonts.sans(size: 12, color: t.textMuted)),
-              ],
-            ),
-          ),
-          Text(
-            formatIDR(e.amount),
-            style: AppFonts.mono(size: 14, weight: FontWeight.w600, color: t.text),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -513,88 +369,59 @@ class _CapitalTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
     final cap = ref.watch(capitalProvider);
     return _async(cap, () => ref.invalidate(capitalProvider), (c) {
       return ListView(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
+        padding: _pad,
         children: [
-          EqualRow(
-            children: [
-              StatTile(
-                label: 'Estimasi kas',
-                value: formatIDR(c.estimatedCash),
-                icon: Icons.account_balance_wallet_outlined,
-              ),
-              StatTile(
-                label: 'Modal bersih',
-                value: formatIDR(c.netCapital),
-                note: 'setoran − penarikan',
-                icon: Icons.savings_outlined,
-              ),
-              StatTile(
-                label: 'Aset peralatan',
-                value: formatIDR(c.equipmentAssets),
-                note: 'alat yang sudah dimiliki',
-                icon: Icons.construction_outlined,
+          StatStrip([
+            Stat('Modal bersih', formatIDR(c.netCapital), note: 'setoran dikurangi penarikan'),
+            Stat('Piutang', formatIDR(c.salesReceivable), note: 'invoice belum lunas'),
+            Stat('Aset peralatan', formatIDR(c.equipmentAssets), note: 'alat yang sudah dimiliki'),
+          ]),
+          _gap,
+          _Split(
+            main: [
+              AppTable(
+                title: 'Mutasi modal',
+                cols: const [
+                  Col('Tanggal', width: 116),
+                  Col('Jenis', width: 116),
+                  Col('Catatan'),
+                  Col('Jumlah', width: 150, right: true),
+                ],
+                empty: const EmptyState(icon: HeroiconsOutline.banknotes, title: 'Belum ada transaksi modal'),
+                rows: [
+                  for (final tx in c.transactions)
+                    TableLine([
+                      formatDate(tx.date),
+                      StatusBadge(tx.deposit ? 'Setoran' : 'Penarikan', tone: tx.deposit ? Tone.green : Tone.gray),
+                      tx.notes ?? '-',
+                      CellMoney('${tx.deposit ? '' : '- '}${formatIDR(tx.amount)}'),
+                    ]),
+                ],
               ),
             ],
-          ),
-          const SizedBox(height: 16),
-          EqualRow(
-            children: [
-              StatTile(label: 'Total setoran', value: formatIDR(c.totalDeposit), color: Palette.green700),
-              StatTile(label: 'Total penarikan', value: formatIDR(c.totalWithdrawal), color: Palette.red700),
-              StatTile(label: 'Penjualan masuk', value: formatIDR(c.salesRevenue), note: 'lunas + DP'),
-              StatTile(label: 'Total pengeluaran', value: formatIDR(c.totalExpenses)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Panel(
-            title: 'Riwayat modal',
-            padding: EdgeInsets.zero,
-            child: c.transactions.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text('Belum ada transaksi modal.', style: AppFonts.sans(size: 14, color: t.textMuted)),
+            side: [
+              NightPanel(
+                title: 'Dari mana angka kas',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SmallLabel('Perkiraan kas', color: NightPanel.muted),
+                    Text(
+                      formatIDR(c.estimatedCash),
+                      style: AppFonts.sans(size: 28, weight: FontWeight.w600, color: NightPanel.text),
                     ),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final (i, tx) in c.transactions.indexed) ...[
-                        if (i > 0) const Divider(),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 120,
-                                child: Text(formatDate(tx.date), style: AppFonts.sans(size: 13, color: t.textMuted)),
-                              ),
-                              StatusBadge(
-                                tx.deposit ? 'Setoran' : 'Penarikan',
-                                tone: tx.deposit ? Tone.green : Tone.red,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(tx.notes ?? '—', style: AppFonts.sans(size: 14, color: t.text)),
-                              ),
-                              Text(
-                                '${tx.deposit ? '+' : '−'} ${formatIDR(tx.amount)}',
-                                style: AppFonts.mono(
-                                  size: 14,
-                                  weight: FontWeight.w600,
-                                  color: tx.deposit ? Palette.green700 : Palette.red700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                    const SizedBox(height: 14),
+                    SumRow('Setoran modal', formatIDR(c.totalDeposit), night: true),
+                    SumRow('Penarikan', '- ${formatIDR(c.totalWithdrawal)}', night: true),
+                    SumRow('Pembayaran masuk', formatIDR(c.salesRevenue), night: true),
+                    SumRow('Pengeluaran', '- ${formatIDR(c.totalExpenses)}', night: true),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       );
@@ -703,7 +530,7 @@ class _ExpenseDialogState extends ConsumerState<_ExpenseDialog> {
                           Expanded(
                             child: Text(formatDate(_date), style: AppFonts.sans(size: 14, color: t.text)),
                           ),
-                          Icon(Icons.calendar_today_outlined, size: 16, color: t.textMuted),
+                          Icon(HeroiconsOutline.calendar, size: 16, color: t.textMuted),
                         ],
                       ),
                     ),
@@ -720,25 +547,31 @@ class _ExpenseDialogState extends ConsumerState<_ExpenseDialog> {
                 ),
               ],
               const SizedBox(height: 12),
-              TextField(
-                key: const Key('expense-desc'),
-                controller: _desc,
-                decoration: const InputDecoration(labelText: 'Deskripsi', hintText: 'mis. Bensin ke lokasi'),
+              Labeled(
+                'Deskripsi',
+                TextField(
+                  key: const Key('expense-desc'),
+                  controller: _desc,
+                  decoration: const InputDecoration(hintText: 'mis. Bensin ke lokasi'),
+                ),
               ),
               const SizedBox(height: 12),
-              TextField(
-                key: const Key('expense-amount'),
-                controller: _amount,
-                keyboardType: TextInputType.number,
-                inputFormatters: [ThousandsFormatter()],
-                decoration: const InputDecoration(labelText: 'Jumlah', prefixText: 'Rp '),
+              Labeled(
+                'Jumlah',
+                TextField(
+                  key: const Key('expense-amount'),
+                  controller: _amount,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [ThousandsFormatter()],
+                  decoration: const InputDecoration(prefixText: 'Rp '),
+                ),
               ),
               const SizedBox(height: 12),
               AppSelect<int?>(
                 value: _projectId,
                 label: 'Proyek terkait (opsional)',
                 options: [
-                  const SelectOption<int?>(null, '— Tidak ada —'),
+                  const SelectOption<int?>(null, 'Tidak ada'),
                   for (final p in projects.where((p) => p.status != ProjectStatus.done || p.id == _projectId))
                     SelectOption<int?>(p.id, p.name, subtitle: p.customerName),
                 ],
@@ -753,11 +586,11 @@ class _ExpenseDialogState extends ConsumerState<_ExpenseDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Batal')),
+        OutlinedButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Batal')),
         FilledButton(
           key: const Key('expense-save'),
           onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Menyimpan…' : 'Simpan'),
+          child: Text(_saving ? 'Menyimpan' : 'Simpan'),
         ),
       ],
     );
@@ -841,22 +674,22 @@ class _CapitalDialogState extends ConsumerState<_CapitalDialog> {
                   Expanded(
                     child: Text(formatDate(_date), style: AppFonts.sans(size: 14, color: t.text)),
                   ),
-                  Icon(Icons.calendar_today_outlined, size: 16, color: t.textMuted),
+                  Icon(HeroiconsOutline.calendar, size: 16, color: t.textMuted),
                 ],
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _amount,
-              keyboardType: TextInputType.number,
-              inputFormatters: [ThousandsFormatter()],
-              decoration: const InputDecoration(labelText: 'Jumlah', prefixText: 'Rp '),
+            Labeled(
+              'Jumlah',
+              TextField(
+                controller: _amount,
+                keyboardType: TextInputType.number,
+                inputFormatters: [ThousandsFormatter()],
+                decoration: const InputDecoration(prefixText: 'Rp '),
+              ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _notes,
-              decoration: const InputDecoration(labelText: 'Catatan'),
-            ),
+            Labeled('Catatan', TextField(controller: _notes, decoration: const InputDecoration())),
             if (_error != null) ...[
               const SizedBox(height: 10),
               Text(_error!, style: AppFonts.sans(size: 13, color: Palette.red700)),
@@ -865,8 +698,8 @@ class _CapitalDialogState extends ConsumerState<_CapitalDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Batal')),
-        FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Menyimpan…' : 'Simpan')),
+        OutlinedButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Batal')),
+        FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Menyimpan' : 'Simpan')),
       ],
     );
   }

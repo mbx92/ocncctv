@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
@@ -73,78 +74,45 @@ class _InfoDialogState extends State<_InfoDialog> {
   @override
   Widget build(BuildContext context) {
     final creating = widget.initial == null;
-    return AlertDialog(
-      title: Text(creating ? 'Proyek baru' : 'Ubah info proyek'),
-      content: SizedBox(
-        width: 480,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (creating) ...[
-                Text(
-                  'Proyek dari penawaran sebaiknya dibuat lewat RAB → Deal. Pakai ini untuk pekerjaan tanpa RAB.',
-                  style: AppFonts.sans(size: 13, color: context.tokens.textMuted),
-                ),
-                const SizedBox(height: 14),
-              ],
-              const SmallLabel('Nama proyek'),
-              const SizedBox(height: 6),
-              TextField(
-                key: const Key('project-form-name'),
-                controller: _name,
-                autofocus: creating,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(hintText: 'mis. Hotel Tunjungan — Lobby & Parkir'),
-              ),
-              const SizedBox(height: 14),
-              const SmallLabel('Pelanggan'),
-              const SizedBox(height: 6),
-              TextField(
-                key: const Key('project-form-customer'),
-                controller: _customer,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(hintText: 'nama klien / toko'),
-              ),
-              const SizedBox(height: 14),
-              const SmallLabel('Tipe pekerjaan'),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final j in JobType.values)
-                    PillChip(
-                      key: Key('project-form-job-${j.name}'),
-                      label: j.label,
-                      selected: _jobType == j,
-                      onTap: () => setState(() => _jobType = j),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              const SmallLabel('Deskripsi'),
-              const SizedBox(height: 6),
-              TextField(
-                key: const Key('project-form-desc'),
-                controller: _desc,
-                maxLines: 3,
-                decoration: const InputDecoration(hintText: 'Ringkas lokasi, paket, atau catatan lapangan'),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                Text(_error!, style: AppFonts.sans(size: 13, color: Palette.red600)),
-              ],
-            ],
-          ),
+    return FormDialog(
+      title: creating ? 'Proyek baru' : 'Ubah info proyek',
+      saveKey: const Key('project-form-submit'),
+      saveLabel: creating ? 'Buat proyek' : 'Simpan',
+      onSave: _submit,
+      error: _error,
+      children: [
+        if (creating) ...[
+          const NoteBox('Kalau sudah ada penawaran, buat proyeknya dari tombol Deal di RAB.'),
+          const SizedBox(height: 16),
+        ],
+        const FieldLabel('Nama proyek', first: true),
+        TextField(
+          key: const Key('project-form-name'),
+          controller: _name,
+          autofocus: creating,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(hintText: 'Pasang 8 kamera'),
         ),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-        FilledButton(
-          key: const Key('project-form-submit'),
-          onPressed: _submit,
-          child: Text(creating ? 'Buat proyek' : 'Simpan'),
+        const FieldLabel('Pelanggan'),
+        TextField(
+          key: const Key('project-form-customer'),
+          controller: _customer,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(hintText: 'Nama klien atau toko'),
+        ),
+        const FieldLabel('Jenis pekerjaan'),
+        TabStrip<JobType>(
+          expand: true,
+          items: [for (final j in JobType.values) TabItem(j, j.label, key: Key('project-form-job-${j.name}'))],
+          value: _jobType,
+          onChanged: (j) => setState(() => _jobType = j),
+        ),
+        const FieldLabel('Deskripsi'),
+        TextField(
+          key: const Key('project-form-desc'),
+          controller: _desc,
+          maxLines: 3,
+          decoration: const InputDecoration(hintText: 'Lokasi, paket, atau catatan lapangan'),
         ),
       ],
     );
@@ -218,105 +186,89 @@ class _WagesDialogState extends ConsumerState<_WagesDialog> {
     final techs = ref.watch(techniciansProvider);
     final list = techs.value ?? const <Technician>[];
     final total = _rows.fold(0, (s, r) => s + parseDigits(r.amount.text));
-    return AlertDialog(
-      title: const Text('Upah teknisi'),
-      content: SizedBox(
-        width: 520,
-        child: switch (techs) {
-          AsyncValue(:final error?) when list.isEmpty => ErrorView(error: error),
-          AsyncValue(hasValue: false) => const SizedBox(height: 120, child: LoadingView()),
-          _ => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_rows.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text('Belum ada teknisi di proyek ini.', style: AppFonts.sans(size: 13, color: t.textMuted)),
-                ),
-              for (final (i, r) in _rows.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: AppSelect<int>(
-                          key: Key('wage-tech-$i'),
-                          value: r.technicianId,
-                          hint: 'Pilih teknisi',
-                          options: [for (final x in list) SelectOption(x.id, x.name)],
-                          onChanged: (v) => setState(() => r.technicianId = v),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        flex: 2,
-                        child: TextField(
-                          key: Key('wage-amount-$i'),
-                          controller: r.amount,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(12),
-                            ThousandsFormatter(),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          style: AppFonts.mono(size: 14, color: t.text),
-                          decoration: const InputDecoration(prefixText: 'Rp '),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Hapus',
-                        onPressed: () => setState(() => _rows.removeAt(i).amount.dispose()),
-                        icon: Icon(Icons.close, size: 18, color: t.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  TextButton.icon(
-                    key: const Key('wage-add'),
-                    onPressed: () => setState(() => _rows.add(_WageRow(null, 0))),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Tambah teknisi'),
-                  ),
-                  if (_rows.isNotEmpty && widget.shareable > 0)
-                    TextButton(
-                      key: const Key('wage-split'),
-                      onPressed: _splitEvenly,
-                      child: Text('Bagi rata ${formatIDR(widget.shareable)}'),
-                    ),
-                ],
-              ),
-              const Divider(),
-              const SizedBox(height: 8),
-              Row(
+    return FormDialog(
+      title: 'Atur upah',
+      saveKey: const Key('wage-save'),
+      saveLabel: 'Simpan upah',
+      onSave: techs.hasValue ? () => _submit(list) : null,
+      error: _error,
+      children: switch (techs) {
+        AsyncValue(:final error?) when list.isEmpty => [ErrorView(error: error)],
+        AsyncValue(hasValue: false) => const [SizedBox(height: 120, child: LoadingView())],
+        _ => [
+          if (_rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Text('Belum ada teknisi di proyek ini.', style: AppFonts.sans(color: t.textMuted)),
+            ),
+          for (final (i, r) in _rows.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
                 children: [
                   Expanded(
-                    child: Text('Total upah', style: AppFonts.sans(size: 13, color: t.textMuted)),
+                    flex: 3,
+                    child: AppSelect<int>(
+                      key: Key('wage-tech-$i'),
+                      value: r.technicianId,
+                      hint: 'Pilih teknisi',
+                      options: [for (final x in list) SelectOption(x.id, x.name)],
+                      onChanged: (v) => setState(() => r.technicianId = v),
+                    ),
                   ),
-                  Text(
-                    formatIDR(total),
-                    style: AppFonts.mono(size: 14, weight: FontWeight.w600, color: t.text),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      key: Key('wage-amount-$i'),
+                      controller: r.amount,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(12),
+                        ThousandsFormatter(),
+                      ],
+                      onChanged: (_) => setState(() {}),
+                      decoration: const InputDecoration(prefixText: 'Rp '),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hapus',
+                    onPressed: () => setState(() => _rows.removeAt(i).amount.dispose()),
+                    icon: Icon(HeroiconsOutline.trash, size: 18, color: t.textMuted),
                   ),
                 ],
               ),
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                Text(_error!, style: AppFonts.sans(size: 13, color: Palette.red600)),
-              ],
+            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('wage-add'),
+                onPressed: () => setState(() => _rows.add(_WageRow(null, 0))),
+                icon: const Icon(HeroiconsOutline.plus),
+                label: const Text('Tambah teknisi'),
+              ),
+              if (_rows.isNotEmpty && widget.shareable > 0)
+                OutlinedButton(
+                  key: const Key('wage-split'),
+                  onPressed: _splitEvenly,
+                  child: Text('Bagi rata ${formatIDR(widget.shareable)}'),
+                ),
             ],
           ),
-        },
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
-        FilledButton(key: const Key('wage-save'), onPressed: () => _submit(list), child: const Text('Simpan')),
-      ],
+          const SizedBox(height: 16),
+          SumRow('Total upah', formatIDR(total), strong: true),
+          if (widget.shareable > 0 && total > widget.shareable) ...[
+            const SizedBox(height: 12),
+            NoteBox(
+              'Total upah melebihi sisa jasa ${formatIDR(widget.shareable)}, jadi mengurangi laba barang.',
+              tone: Tone.amber,
+            ),
+          ],
+        ],
+      },
     );
   }
 }

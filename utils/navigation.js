@@ -14,7 +14,8 @@ import {
   Cog6ToothIcon,
   CodeBracketSquareIcon,
   ArrowPathRoundedSquareIcon,
-  ServerStackIcon
+  ServerStackIcon,
+  KeyIcon
 } from '@heroicons/vue/24/outline'
 import { OPS_ROLES, USER_ROLES } from '~/utils/roles.js'
 
@@ -37,6 +38,7 @@ export const navigationGroups = [
       { to: '/rab', label: 'RAB & Penawaran', icon: ClipboardDocumentListIcon, roles: OPS_ROLES },
       { to: '/packages', label: 'Paket', icon: RectangleStackIcon, roles: OPS_ROLES },
       { to: '/projects', label: 'Proyek', technicianLabel: 'Proyek saya', icon: FolderIcon, roles: USER_ROLES },
+      { to: '/access', label: 'Akses Perangkat', icon: KeyIcon, roles: OPS_ROLES, keywords: 'password nvr dvr kamera wifi serah terima' },
       { to: '/wages', label: 'Upah', icon: BanknotesIcon, roles: ['technician'] }
     ]
   },
@@ -77,18 +79,47 @@ export const navigationGroups = [
 
 // Tab bersama di halaman yang digabung dalam satu menu.
 export const STOCK_TABS = [
-  { to: '/products', label: 'Barang jual' },
-  { to: '/materials', label: 'Perlengkapan pasang' },
-  { to: '/machines', label: 'Aset alat' }
+  { to: '/products', label: 'Barang jual', countKey: 'products' },
+  { to: '/materials', label: 'Perlengkapan pasang', countKey: 'materials' },
+  { to: '/machines', label: 'Aset alat', countKey: 'machines' }
 ]
 export const PURCHASE_TABS = [
-  { to: '/purchases', label: 'Pembelian' },
+  { to: '/purchases', label: 'Pembelian', countKey: 'purchases' },
   { to: '/catalog', label: 'Katalog supplier', syncDot: true }
 ]
 
 export function navItemActive(item, path) {
   const hit = (to) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`))
   return hit(item.to) || (item.match || []).some(hit)
+}
+
+/** Kelompok menu yang cocok dengan kata kunci; kelompok kosong dibuang. */
+export function filterNavigation(groups, text) {
+  const query = String(text || '').trim().toLocaleLowerCase('id')
+  if (!query) return groups
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => `${group.label} ${item.label} ${item.keywords || ''}`.toLocaleLowerCase('id').includes(query))
+    }))
+    .filter((group) => group.items.length)
+}
+
+// Bilah bawah di HP; menu lain dibuka lewat tombol "Menu".
+export function bottomNavForRole(role) {
+  if (role === 'technician') {
+    return [
+      { to: '/', label: 'Beranda', icon: Squares2X2Icon },
+      { to: '/projects', label: 'Proyek saya', icon: FolderIcon },
+      { to: '/wages', label: 'Upah', icon: BanknotesIcon }
+    ]
+  }
+  return [
+    { to: '/', label: 'Beranda', icon: Squares2X2Icon },
+    { to: '/rab', label: 'RAB', icon: ClipboardDocumentListIcon },
+    { to: '/projects', label: 'Proyek', icon: FolderIcon },
+    { to: '/sales', label: 'Keuangan', icon: BanknotesIcon, match: ['/expenses', '/capital', '/reports'] }
+  ]
 }
 
 export function navigationForRole(role) {

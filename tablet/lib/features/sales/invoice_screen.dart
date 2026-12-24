@@ -2,21 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../projects/project_data.dart' show projectDetailProvider;
 import '../rab/rab_detail_data.dart' show ShareLink, errorText;
 import '../rab/rab_share.dart';
+import '../receipts/receipt_data.dart' show ReceiptRef;
 import '../receipts/receipt_widgets.dart';
 import 'doc_model.dart';
 import 'doc_paper.dart';
+import 'sale_dialogs.dart';
 import 'sales_data.dart';
+import 'sales_screen.dart' show refreshSales;
 
-enum _Style { ringkas, resmi }
+enum _Style {
+  ringkas('Ringkas'),
+  resmi('Resmi');
 
-/// K10 · Invoice — pratinjau (tampil penuh, bar atas gelap).
+  const _Style(this.label);
+
+  final String label;
+}
+
+/// Invoice: lembar dokumen di kiri, pembayaran dan pengiriman di kanan.
 class InvoiceScreen extends ConsumerStatefulWidget {
   const InvoiceScreen({super.key, required this.id});
 
@@ -51,221 +63,251 @@ class _InvoiceScreenState extends ConsumerState<InvoiceScreen> {
 
   void _back() => context.canPop() ? context.pop() : context.go('/sales/${widget.id}');
 
+  Future<void> _pay(Sale sale) async {
+    if (await showPaymentSheet(context, sale) != true || !mounted) return;
+    refreshSales(ref, widget.id);
+    if (sale.productId != null) {
+      ref.invalidate(saleForProjectProvider(sale.productId!));
+      ref.invalidate(projectDetailProvider(sale.productId!));
+    }
+    showMessage(context, 'Pembayaran disimpan');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final async = ref.watch(invoiceProvider(widget.id));
     final inv = async.value;
-    final onDark = TextButton.styleFrom(foregroundColor: Palette.white);
-    return Scaffold(
-      backgroundColor: t.bg,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Material(
-            color: t.navBg,
-            child: SafeArea(
-              bottom: false,
-              child: SizedBox(
-                height: 72,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Row(
-                    children: [
-                      TextButton.icon(
-                        key: const Key('invoice-back'),
-                        style: onDark,
-                        onPressed: _back,
-                        icon: const Icon(Icons.chevron_left),
-                        label: const Text('Penjualan'),
-                      ),
-                      const SizedBox(width: 24),
-                      Expanded(
-                        child: Text(
-                          inv?.invoiceNumber ?? '',
-                          style: AppFonts.mono(size: 16, weight: FontWeight.w600, color: Palette.white),
-                        ),
-                      ),
-                      Container(
-                        height: 40,
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: InkColor.c700,
-                          borderRadius: BorderRadius.circular(t.radiusControl),
-                        ),
-                        child: Row(
-                          children: [
-                            for (final s in _Style.values)
-                              InkWell(
-                                key: Key('invoice-style-${s.name}'),
-                                onTap: () => setState(() => _style = s),
-                                child: Container(
-                                  width: 92,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: _style == s ? Palette.white : null,
-                                    borderRadius: BorderRadius.circular(t.radiusControl - 2),
-                                  ),
-                                  child: Text(
-                                    s == _Style.ringkas ? 'Ringkas' : 'Resmi',
-                                    style: AppFonts.sans(
-                                      size: 14,
-                                      weight: FontWeight.w600,
-                                      color: _style == s ? t.text : const Color(0xFFBCECEB),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      if (inv?.settlementReceipt != null) ...[
-                        ReceiptButton(
-                          key: const Key('invoice-receipt'),
-                          receipt: inv!.settlementReceipt!,
-                          customer: inv.customerName,
-                          iconOnly: true,
-                        ),
-                        const SizedBox(width: 8),
-                      ],
-                      OutlinedButton.icon(
-                        key: const Key('invoice-pdf'),
-                        onPressed: _busy || inv == null
-                            ? null
-                            : () => _run(
-                                (u) => openOrWarn(context, ref, _style == _Style.resmi ? u.officialPdf : u.pdf, 'PDF'),
-                              ),
-                        icon: const Icon(Icons.download_outlined, size: 18),
-                        label: const Text('PDF'),
-                      ),
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        key: const Key('invoice-share'),
-                        onPressed: _busy || inv == null
-                            ? null
-                            : () => _run(
-                                (u) => showShareDialog(
-                                  context,
-                                  ref,
-                                  link: u.link,
-                                  customer: inv.customerName,
-                                  title: inv.invoiceNumber,
-                                  business: inv.businessName,
-                                  kind: ShareKind.invoice,
-                                ),
-                              ),
-                        icon: const Icon(Icons.share_outlined, size: 18),
-                        label: const Text('Bagikan'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+    final sale = (ref.watch(saleListProvider).value ?? const <Sale>[]).where((s) => s.id == widget.id).firstOrNull;
+    final resmi = _style == _Style.resmi;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageHeader(
+          title: inv?.invoiceNumber ?? 'Invoice',
+          subtitle: inv?.customerName,
+          badge: inv == null
+              ? null
+              : sale != null
+              ? StatusBadge(sale.statusLabel, tone: sale.tone)
+              : StatusBadge(inv.paid ? 'Lunas' : 'Belum lunas', tone: inv.paid ? Tone.green : Tone.amber),
+          back: context.canPop() ? 'Kembali' : 'Penjualan',
+          onBack: _back,
+          actions: [
+            FilledButton.icon(
+              key: const Key('invoice-pdf'),
+              onPressed: _busy || inv == null
+                  ? null
+                  : () => _run((u) => openOrWarn(context, ref, resmi ? u.officialPdf : u.pdf, 'PDF')),
+              icon: const Icon(HeroiconsOutline.documentArrowDown),
+              label: const Text('Unduh PDF'),
             ),
-          ),
-          Expanded(
-            child: switch (async) {
-              AsyncValue(:final value?) => LayoutBuilder(
-                builder: (context, c) {
-                  final wide = c.maxWidth >= 1100;
-                  final resmi = _style == _Style.resmi;
-                  final doc = InvoiceDoc.from(value);
-                  final Widget paper = resmi ? ResmiPaper(d: doc) : RingkasPaper(d: doc);
-                  const paperWidth = 794.0;
-                  final linkCard = _LinkCard(link: _link, onCreate: () => _run((_) async {}), busy: _busy);
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-                    children: [
-                      if (wide)
-                        Row(
+          ],
+        ),
+        Expanded(
+          child: switch (async) {
+            AsyncValue(:final value?) => LayoutBuilder(
+              builder: (context, c) {
+                final paper = FittedBox(
+                  fit: BoxFit.fitWidth,
+                  alignment: Alignment.topCenter,
+                  child: DocPaper(d: InvoiceDoc.from(value), official: resmi),
+                );
+                final side = _side(value, sale);
+                final wide = c.maxWidth >= 1000;
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
+                  child: wide
+                      ? Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Spacer(),
-                            SizedBox(width: paperWidth, child: paper),
+                            Expanded(child: paper),
                             const SizedBox(width: 20),
-                            SizedBox(width: 256, child: linkCard),
+                            SizedBox(width: 360, child: side),
                           ],
                         )
-                      else ...[
-                        Center(
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: paperWidth),
-                            child: paper,
-                          ),
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [side, const SizedBox(height: 16), paper],
                         ),
-                        const SizedBox(height: 16),
-                        Center(
-                          child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 680), child: linkCard),
-                        ),
-                      ],
-                    ],
-                  );
-                },
-              ),
-              AsyncValue(:final error?) => ErrorView(
-                error: error,
-                onRetry: () => ref.invalidate(invoiceProvider(widget.id)),
-              ),
-              _ => const LoadingView(),
-            },
+                );
+              },
+            ),
+            AsyncValue(:final error?) => ErrorView(
+              error: error,
+              onRetry: () => ref.invalidate(invoiceProvider(widget.id)),
+            ),
+            _ => const LoadingView(),
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _side(Invoice inv, Sale? sale) {
+    final t = context.tokens;
+    final url = _link == null ? null : shareUrls(ref, _link!, kind: ShareKind.invoice);
+    final value = inv.subtotal - inv.discount;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NightPanel(
+          title: 'Pembayaran',
+          trailing: sale != null && inv.paid
+              ? LinkAction('Ubah', key: const Key('invoice-pay-edit'), night: true, onTap: () => _pay(sale))
+              : null,
+          child: Column(
+            children: [
+              SumRow('Nilai invoice', formatIDR(value), night: true),
+              if (inv.downPayment > 0) SumRow('DP', formatIDR(inv.downPayment), night: true),
+              if (inv.paid)
+                SumRow(
+                  inv.paidAt == null ? 'Lunas' : 'Lunas ${formatDate(inv.paidAt!)}',
+                  formatIDR(inv.total),
+                  night: true,
+                ),
+              SumRow('Sisa', formatIDR(inv.paid ? 0 : inv.total), night: true),
+            ],
+          ),
+        ),
+        if (sale != null && !inv.paid) ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: const Key('invoice-pay'),
+            onPressed: () => _pay(sale),
+            icon: const Icon(HeroiconsOutline.banknotes),
+            label: const Text('Catat pembayaran'),
           ),
         ],
-      ),
+        const SizedBox(height: 16),
+        Panel(
+          key: const Key('invoice-link'),
+          title: 'Bagikan ke pelanggan',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (url == null) ...[
+                Text(
+                  'Pelanggan bisa membuka invoice tanpa login lewat tautan.',
+                  style: AppFonts.sans(color: t.textMuted),
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton(
+                  key: const Key('invoice-link-create'),
+                  onPressed: _busy ? null : () => _run((_) async {}),
+                  child: const Text('Buat tautan'),
+                ),
+              ] else ...[
+                Labeled(
+                  'Tautan publik',
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                    decoration: BoxDecoration(
+                      border: Border.all(color: t.borderInput),
+                      borderRadius: BorderRadius.circular(t.radiusControl),
+                    ),
+                    child: SelectableText(url.page.toString(), maxLines: 1, style: AppFonts.sans(color: t.text)),
+                  ),
+                ),
+                if (_link!.expiresAt != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    'Berlaku sampai ${formatDate(_link!.expiresAt!)}.',
+                    style: AppFonts.sans(size: 13, color: t.textMuted),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                FieldPair(
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      key: const Key('invoice-link-copy'),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: url.page.toString()));
+                        if (mounted) showMessage(context, 'Tautan disalin', info: true);
+                      },
+                      child: const Text('Salin tautan'),
+                    ),
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      key: const Key('invoice-link-wa'),
+                      onPressed: () => openOrWarn(
+                        context,
+                        ref,
+                        url.whatsapp(customer: inv.customerName, title: inv.invoiceNumber, business: inv.businessName),
+                        'WhatsApp',
+                      ),
+                      child: const Text('WhatsApp'),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (inv.receipts.isNotEmpty || inv.settlementReceipt != null) ...[
+          const SizedBox(height: 16),
+          ReceiptPanel(inv: inv),
+        ],
+        const SizedBox(height: 16),
+        Panel(
+          title: 'Tampilan dokumen',
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SegmentedTabs<_Style>(
+              values: _Style.values,
+              value: _style,
+              label: (s) => s.label,
+              onChanged: (s) => setState(() => _style = s),
+              keyPrefix: 'invoice-style',
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _LinkCard extends ConsumerWidget {
-  const _LinkCard({required this.link, required this.onCreate, required this.busy});
+/// Kwitansi yang menempel di invoice, masing-masing bisa dikirim.
+class ReceiptPanel extends ConsumerWidget {
+  const ReceiptPanel({super.key, required this.inv});
 
-  final ShareLink? link;
-  final VoidCallback onCreate;
-  final bool busy;
+  final Invoice inv;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
-    final url = link == null ? null : shareUrls(ref, link!, kind: ShareKind.invoice).page.toString();
+    final settlement = inv.settlementReceipt;
+    final rows = [
+      for (final r in inv.receipts)
+        (
+          number: r.number,
+          note: r.dp ? 'DP' : 'pelunasan',
+          amount: r.amount,
+          ref: r.id == null ? null : ReceiptRef(id: r.id!, number: r.number),
+          settlement: !r.dp,
+        ),
+      if (settlement != null && !inv.receipts.any((r) => r.number == settlement.number))
+        (number: settlement.number, note: 'pelunasan', amount: inv.total, ref: settlement, settlement: true),
+    ];
     return Panel(
-      key: const Key('invoice-link'),
+      title: 'Kwitansi',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SmallLabel('Tautan publik'),
-          const SizedBox(height: 8),
-          if (url == null) ...[
-            Text(
-              'Belum dibuat. Pelanggan bisa membuka invoice tanpa login.',
-              style: AppFonts.sans(size: 13, color: t.textMuted),
+          for (final (i, r) in rows.indexed)
+            ListLine(
+              title: '${r.number}, ${r.note}',
+              subtitle: formatIDR(r.amount),
+              last: i == rows.length - 1,
+              trailing: r.ref == null
+                  ? null
+                  : LinkAction(
+                      'Bagikan',
+                      key: Key(r.settlement ? 'invoice-receipt' : 'invoice-receipt-$i'),
+                      onTap: () =>
+                          shareReceipt(context, ref, r.ref!, customer: inv.customerName, business: inv.businessName),
+                    ),
             ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              key: const Key('invoice-link-create'),
-              onPressed: busy ? null : onCreate,
-              icon: const Icon(Icons.link, size: 18),
-              label: const Text('Buat tautan'),
-            ),
-          ] else ...[
-            SelectableText(url, style: AppFonts.mono(size: 13, color: t.text)),
-            const SizedBox(height: 6),
-            Text(
-              link!.expiresAt == null
-                  ? 'Pelanggan membuka invoice tanpa login.'
-                  : 'Berlaku sampai ${formatDate(link!.expiresAt!)}.',
-              style: AppFonts.sans(size: 12, color: t.textMuted),
-            ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              key: const Key('invoice-link-copy'),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: url));
-                if (context.mounted) showMessage(context, 'Tautan disalin', info: true);
-              },
-              icon: const Icon(Icons.copy_outlined, size: 18),
-              label: const Text('Salin'),
-            ),
-          ],
         ],
       ),
     );

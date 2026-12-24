@@ -5,7 +5,6 @@ import 'package:dio/dio.dart' show CancelToken;
 import 'package:ocn_tablet/app.dart';
 import 'package:ocn_tablet/core/app_update.dart';
 import 'package:ocn_tablet/core/api/api_client.dart';
-import 'package:ocn_tablet/core/theme/app_theme.dart';
 import 'package:ocn_tablet/widgets/toast.dart';
 import 'package:ocn_tablet/features/auth/auth.dart';
 import 'package:ocn_tablet/features/dashboard/dashboard_data.dart';
@@ -14,6 +13,16 @@ import 'package:ocn_tablet/features/rab/rab_data.dart';
 import 'package:ocn_tablet/features/sales/sales_data.dart';
 import 'package:ocn_tablet/features/rab/rab_detail_data.dart';
 import 'package:ocn_tablet/features/receipts/receipt_data.dart';
+
+/// Gulir sampai [target] terlihat, lalu ketuk.
+Future<void> tapVisible(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+}
+
+/// Teks di dalam widget berkunci [key].
+Finder inside(Key key, String text) => find.descendant(of: find.byKey(key), matching: find.text(text));
 
 class FakeAuthRepository implements AuthRepository {
   FakeAuthRepository({this.current});
@@ -516,7 +525,11 @@ class FakeReceiptRepository implements ReceiptRepository {
         rows.add({...old[id]!, ...d});
       } else {
         final newId = _nextId++;
-        rows.add({...d, 'id': newId, 'receipt': {'id': newId + 100, 'number': 'KWT/2612/${(newId - 59).toString().padLeft(4, '0')}'}});
+        rows.add({
+          ...d,
+          'id': newId,
+          'receipt': {'id': newId + 100, 'number': 'KWT/2612/${(newId - 59).toString().padLeft(4, '0')}'},
+        });
       }
     }
     projects._projects[productId] = {
@@ -914,7 +927,6 @@ Future<FakeAuthRepository> pumpApp(
   FakeBridge? bridge,
   List<Object> overrides = const [],
 }) async {
-  AppFonts.useGoogleFonts = false;
   ToastHost.animateProgress = false;
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;

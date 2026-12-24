@@ -1,25 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../../widgets/common.dart';
+import '../../widgets/schedule_board.dart';
+import '../rab/rab_list_screen.dart' show createRab;
 import 'dashboard_data.dart';
 
-/// U2 · Dashboard.
+/// Beranda admin dan staf.
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(dashboardProvider);
-    final reminders = ref.watch(remindersProvider).value ?? const <Reminder>[];
     final d = data.value;
 
     Future<void> refresh() async {
-      ref.invalidate(remindersProvider);
       ref.invalidate(dashboardProvider);
       try {
         await ref.read(dashboardProvider.future);
@@ -32,21 +33,24 @@ class DashboardScreen extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Dashboard',
-          subtitle: d == null ? 'Bulan berjalan' : '${formatRange(d.from, d.to)} · dibanding periode sama bulan lalu',
+          title: d == null ? 'Beranda' : formatDayLong(d.to),
+          subtitle: d == null
+              ? 'Memuat ringkasan hari ini'
+              : [
+                  '${d.projectsActive} proyek berjalan',
+                  if (d.overdueCount > 0) '${d.overdueCount} tagihan terlambat',
+                ].join(', '),
           actions: [
+            RefreshButton(onPressed: data.isLoading ? null : refresh),
             OutlinedButton.icon(
-              onPressed: () => context.go('/finance'),
-              icon: const Icon(Icons.bar_chart, size: 16),
-              label: const Text('Laporan'),
+              onPressed: () => context.go('/calendar'),
+              icon: const Icon(HeroiconsOutline.calendar),
+              label: const Text('Buka kalender'),
             ),
-            SizedBox.square(
-              dimension: 40,
-              child: OutlinedButton(
-                style: OutlinedButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: data.isLoading ? null : refresh,
-                child: const Icon(Icons.refresh, size: 18),
-              ),
+            FilledButton.icon(
+              onPressed: () => createRab(context, ref),
+              icon: const Icon(HeroiconsOutline.plus),
+              label: const Text('Buat RAB'),
             ),
           ],
         ),
@@ -54,7 +58,7 @@ class DashboardScreen extends ConsumerWidget {
           child: switch (data) {
             AsyncValue(:final value?) => RefreshIndicator(
               onRefresh: refresh,
-              child: _DashboardBody(data: value, reminders: reminders),
+              child: _DashboardBody(data: value),
             ),
             AsyncValue(:final error?) => ErrorView(error: error, onRetry: refresh),
             _ => const LoadingView(),
@@ -65,332 +69,158 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
+String _change(int? n) => n == null || n == 0 ? 'sama dengan bulan lalu' : '${n > 0 ? 'naik' : 'turun'} ${n.abs()}%';
+
 class _DashboardBody extends StatelessWidget {
-  const _DashboardBody({required this.data, required this.reminders});
+  const _DashboardBody({required this.data});
 
   final DashboardData data;
-  final List<Reminder> reminders;
 
   @override
   Widget build(BuildContext context) {
-    const gap = 16.0;
-    final today = reminders.where((r) => r.urgent).toList();
-    final kpis = [
-      KpiCard(
-        label: 'Penjualan bersih',
-        value: formatIDR(data.netRevenue),
-        delta: data.vsNetRevenue,
-        note: 'vs bulan lalu',
-      ),
-      KpiCard(
-        label: 'Laba bersih',
-        value: formatIDR(data.netProfit),
-        delta: data.vsNetProfit,
+    const gap = SizedBox(height: 20);
+    final stats = StatStrip([
+      Stat('Pendapatan', formatIDR(data.netRevenue), note: _change(data.vsNetRevenue)),
+      Stat(
+        'Laba bersih',
+        formatIDR(data.netProfit),
         note: 'margin ${formatPercent(data.netProfitPercent)}',
+        noteTone: data.netProfit < 0 ? Tone.red : Tone.green,
       ),
-      KpiCard(
-        label: 'Kas keluar',
-        value: formatIDR(data.totalCashOut),
-        delta: data.vsCashOut,
-        neutralDelta: true,
-        note: 'pembelian + biaya',
+      Stat('Kas keluar', formatIDR(data.totalCashOut), note: _change(data.vsCashOut)),
+      Stat(
+        'Piutang',
+        formatIDR(data.receivable),
+        note: data.overdueCount > 0 ? '${data.overdueCount} terlambat' : 'tidak ada yang terlambat',
+        noteTone: data.overdueCount > 0 ? Tone.red : null,
       ),
-      KpiCard(label: 'Estimasi kas', value: formatIDR(data.estimatedCash), note: 'setoran − pengeluaran'),
+    ]);
+    final main = [
+      stats,
+      if (data.actions.isNotEmpty) ...[gap, _Actions(items: data.actions)],
+      gap,
+      _Running(items: data.running, today: data.to),
     ];
-    Widget row(List<Widget> items, {double spacing = gap}) => EqualRow(spacing: spacing, children: items);
-    final status = row([
-      _StatusCard(count: data.projectsActive, badge: 'Berjalan', tone: Tone.sky, note: 'Dalam pengerjaan'),
-      _StatusCard(count: data.projectsWaiting, badge: 'Menunggu', tone: Tone.amber, note: 'Antrean pekerjaan'),
-      _StatusCard(count: data.projectsDone, badge: 'Selesai', tone: Tone.green, note: 'Total proyek'),
-    ], spacing: 12);
+    final side = [_Restock(items: data.restock), gap, _Expenses(items: data.expenseCategories)];
 
     return LayoutBuilder(
-      builder: (context, c) {
-        // Landscape 1280×800 → konten ~1144 px: 2 kolom seperti desain U2.
-        // Potret 800×1280 → konten ~664 px: satu kolom, KPI 2×2.
-        final wide = c.maxWidth >= 1000;
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
-          children: [
-            if (today.isNotEmpty) ...[ReminderBanner(items: today), const SizedBox(height: gap)],
-            if (wide) row(kpis) else ...[row(kpis.sublist(0, 2)), const SizedBox(height: gap), row(kpis.sublist(2))],
-            const SizedBox(height: gap),
-            if (wide)
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 74,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        status,
-                        const SizedBox(height: gap),
-                        _TopProjects(items: data.topProjects),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: gap),
-                  Expanded(
-                    flex: 39,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _Restock(items: data.restock),
-                        const SizedBox(height: gap),
-                        _Expenses(items: data.expenseCategories),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            else ...[
-              status,
-              const SizedBox(height: gap),
-              _TopProjects(items: data.topProjects),
-              const SizedBox(height: gap),
-              row([_Restock(items: data.restock), _Expenses(items: data.expenseCategories)]),
-            ],
+      builder: (context, c) => ListView(
+        padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
+        children: [
+          SchedulePanel(items: data.schedule, today: data.to),
+          gap,
+          if (c.maxWidth >= 1000)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: Column(children: main)),
+                const SizedBox(width: 20),
+                SizedBox(width: 320, child: Column(children: side)),
+              ],
+            )
+          else ...[
+            ...main,
+            gap,
+            ...side,
           ],
-        );
-      },
+        ],
+      ),
     );
   }
 }
 
-class ReminderBanner extends StatelessWidget {
-  const ReminderBanner({super.key, required this.items});
+/// Alamat web yang punya layar sendiri di tablet.
+String _tabletPath(String to) {
+  final path = to.split('?').first;
+  if (path == '/materials') return '/stock';
+  return path;
+}
 
-  final List<Reminder> items;
+class _Actions extends StatefulWidget {
+  const _Actions({required this.items});
+
+  final List<DashboardAction> items;
+
+  @override
+  State<_Actions> createState() => _ActionsState();
+}
+
+class _ActionsState extends State<_Actions> {
+  bool _all = false;
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
-    final schedules = items.where((r) => r.isSchedule).toList();
-    final bills = items.where((r) => r.kind == 'invoice').length;
-    final head = [
-      if (schedules.isNotEmpty) '${schedules.length} jadwal hari ini',
-      if (bills > 0) '$bills tagihan jatuh tempo',
-    ].join(' · ');
-    return Container(
-      constraints: const BoxConstraints(minHeight: 48),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(color: Palette.amber100, borderRadius: BorderRadius.circular(t.radiusPanel)),
-      child: Row(
+    final shown = _all ? widget.items : widget.items.take(4).toList();
+    return Panel(
+      title: 'Perlu tindakan',
+      trailing: widget.items.length > 4
+          ? LinkAction(
+              _all ? 'Tampilkan sedikit' : 'Lihat semua (${widget.items.length})',
+              onTap: () => setState(() => _all = !_all),
+            )
+          : null,
+      child: Column(
         children: [
-          const Icon(Icons.notifications_none, size: 18, color: Palette.amber800),
-          const SizedBox(width: 12),
-          Text(
-            head,
-            style: AppFonts.sans(size: 14, weight: FontWeight.w600, color: Palette.amber800),
-          ),
-          const SizedBox(width: 24),
-          Expanded(
+          for (final (i, a) in shown.indexed)
+            ListLine(
+              title: a.title,
+              subtitle: a.body,
+              value: a.amount == null ? null : formatIDR(a.amount),
+              badge: StatusBadge(
+                a.group,
+                tone: switch (a.tone) {
+                  'red' => Tone.red,
+                  'amber' => Tone.amber,
+                  _ => Tone.gray,
+                },
+              ),
+              trailing: OutlinedButton(onPressed: () => context.go(_tabletPath(a.to)), child: Text(a.cta)),
+              last: i == shown.length - 1,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Running extends StatelessWidget {
+  const _Running({required this.items, required this.today});
+
+  final List<RunningProject> items;
+  final DateTime today;
+
+  String _day(RunningProject p) {
+    if (p.since == null) return p.customer;
+    final n = today.difference(p.since!).inDays + 1;
+    return '${p.customer}, ${n <= 1 ? 'mulai hari ini' : 'hari ke-$n'}';
+  }
+
+  @override
+  Widget build(BuildContext context) => Panel(
+    title: 'Proyek berjalan',
+    trailing: LinkAction('Semua', onTap: () => context.go('/projects')),
+    child: items.isEmpty
+        ? Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(
-              schedules.map((r) => r.body).where((b) => b.isNotEmpty).join('   ·   '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppFonts.sans(size: 14, color: Palette.amber800),
+              'Tidak ada proyek yang sedang berjalan.',
+              style: AppFonts.sans(color: context.tokens.textMuted),
             ),
-          ),
-          TextButton(onPressed: () => context.go('/calendar'), child: const Text('Buka kalender')),
-        ],
-      ),
-    );
-  }
-}
-
-class KpiCard extends StatelessWidget {
-  const KpiCard({
-    super.key,
-    required this.label,
-    required this.value,
-    this.delta,
-    this.neutralDelta = false,
-    this.note,
-  });
-
-  final String label;
-  final String value;
-
-  /// Persen perubahan vs periode lalu; null = tidak ditampilkan.
-  final int? delta;
-
-  /// Kas keluar: naik/turun tidak otomatis baik/buruk → warna netral.
-  final bool neutralDelta;
-  final String? note;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final d = delta;
-    final deltaColor = d == null || neutralDelta || d == 0 ? t.textMuted : (d > 0 ? Palette.green700 : Palette.red700);
-    return Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SmallLabel(label),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 30,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                style: AppFonts.mono(size: 22, weight: FontWeight.w600, color: t.text),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text.rich(
-            TextSpan(
-              children: [
-                if (d != null)
-                  TextSpan(
-                    text: '${d >= 0 ? '▲' : '▼'} ${d.abs()}%  ',
-                    style: TextStyle(color: deltaColor, fontWeight: FontWeight.w500),
-                  ),
-                if (note != null) TextSpan(text: note),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppFonts.sans(size: 12, color: t.textMuted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({required this.count, required this.badge, required this.tone, required this.note});
-
-  final int count;
-  final String badge;
-  final Tone tone;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$count',
-            style: AppFonts.mono(size: 26, weight: FontWeight.w600, color: t.text),
-          ),
-          const SizedBox(height: 6),
-          // Wrap: di potret kartu sempit, keterangan turun ke baris berikutnya.
-          Wrap(
-            spacing: 10,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          )
+        : Column(
             children: [
-              StatusBadge(badge, tone: tone),
-              Text(note, style: AppFonts.sans(size: 12, color: t.textMuted)),
+              for (final (i, p) in items.indexed)
+                ListLine(
+                  leading: MiniRing(p.paidShare),
+                  title: p.name,
+                  subtitle: _day(p),
+                  value: p.value > 0 ? formatIDR(p.value) : 'Nilai belum diisi',
+                  last: i == items.length - 1,
+                  onTap: () => context.go(p.to),
+                ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TopProjects extends StatelessWidget {
-  const _TopProjects({required this.items});
-
-  final List<TopProject> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    Widget head(String s, {TextAlign align = TextAlign.right}) => SmallLabel(s, textAlign: align);
-
-    Color marginColor(double p) => p < 0 ? Palette.red700 : (p < 15 ? Palette.amber600 : Palette.green700);
-
-    return Panel(
-      title: 'Top proyek (margin)',
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: t.surfaceMuted,
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              children: [
-                Expanded(flex: 5, child: head('Proyek', align: TextAlign.left)),
-                Expanded(flex: 2, child: head('Pendapatan')),
-                Expanded(flex: 2, child: head('Bersih')),
-                Expanded(flex: 1, child: head('Margin')),
-              ],
-            ),
-          ),
-          const Divider(),
-          if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                'Belum ada penjualan proyek bulan ini.',
-                textAlign: TextAlign.center,
-                style: AppFonts.sans(size: 13, color: t.textMuted),
-              ),
-            ),
-          for (final (i, p) in items.indexed) ...[
-            if (i > 0) Divider(color: InkColor.c100),
-            SizedBox(
-              height: 56,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: Text(
-                        p.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppFonts.sans(size: 14, color: t.text),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        formatNumber(p.netRevenue),
-                        textAlign: TextAlign.right,
-                        style: AppFonts.mono(size: 13, color: t.text),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 2,
-                      child: Text(
-                        formatNumber(p.margin),
-                        textAlign: TextAlign.right,
-                        style: AppFonts.mono(size: 13, color: t.text),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 1,
-                      child: Text(
-                        formatPercent(p.marginPercent),
-                        textAlign: TextAlign.right,
-                        style: AppFonts.mono(size: 13, color: marginColor(p.marginPercent)),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  );
 }
 
 class _Restock extends StatelessWidget {
@@ -400,40 +230,26 @@ class _Restock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final shown = items.take(5).toList();
     return Panel(
-      title: 'Perlu restock',
-      trailing: items.length > shown.length
-          ? Text('+${items.length - shown.length} lagi', style: AppFonts.sans(size: 12, color: t.textMuted))
-          : null,
+      title: 'Perlu restok',
+      trailing: LinkAction('Buka stok', onTap: () => context.go('/stock')),
       child: shown.isEmpty
-          ? Text('Semua stok aman.', style: AppFonts.sans(size: 13, color: t.textMuted))
+          ? Text('Semua stok aman.', style: AppFonts.sans(color: context.tokens.textMuted))
           : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final (i, r) in shown.indexed)
-                  Padding(
-                    padding: EdgeInsets.only(top: i == 0 ? 0 : 16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                r.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppFonts.sans(size: 14, weight: FontWeight.w500, color: t.text),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(r.detail, style: AppFonts.sans(size: 12, color: t.textMuted)),
-                            ],
-                          ),
-                        ),
-                        StatusBadge(r.empty ? 'Habis' : 'Menipis', tone: r.empty ? Tone.red : Tone.amber),
-                      ],
-                    ),
+                  ListLine(
+                    title: r.name,
+                    subtitle: r.detail,
+                    trailing: StatusBadge(r.empty ? 'Habis' : 'Menipis', tone: r.empty ? Tone.red : Tone.amber),
+                    last: i == shown.length - 1,
+                  ),
+                if (items.length > shown.length)
+                  Text(
+                    '${items.length - shown.length} barang lain',
+                    style: AppFonts.sans(size: 12, color: context.tokens.textMuted),
                   ),
               ],
             ),
@@ -447,42 +263,10 @@ class _Expenses extends StatelessWidget {
   final List<ExpenseCategory> items;
 
   @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Panel(
-      title: 'Pengeluaran per kategori',
-      child: items.isEmpty
-          ? Text('Belum ada pengeluaran bulan ini.', style: AppFonts.sans(size: 13, color: t.textMuted))
-          : Column(
-              children: [
-                for (final (i, c) in items.indexed)
-                  Padding(
-                    padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(c.name, style: AppFonts.sans(size: 13, color: t.text)),
-                            ),
-                            Text(formatNumber(c.amount), style: AppFonts.mono(size: 13, color: t.text)),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(3),
-                          child: LinearProgressIndicator(
-                            value: c.percent / 100,
-                            minHeight: 6,
-                            backgroundColor: InkColor.c100,
-                            color: c.color ?? InkColor.c500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-    );
-  }
+  Widget build(BuildContext context) => Panel(
+    title: 'Pengeluaran bulan ini',
+    child: items.isEmpty
+        ? Text('Belum ada pengeluaran bulan ini.', style: AppFonts.sans(color: context.tokens.textMuted))
+        : Column(children: [for (final c in items) BarLine(c.name, formatIDR(c.amount), c.percent / 100)]),
+  );
 }

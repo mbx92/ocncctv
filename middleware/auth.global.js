@@ -10,6 +10,7 @@ function technicianAllowed(to) {
 export default defineNuxtRouteMiddleware(async (to) => {
   if (
     PUBLIC_PATHS.has(to.path) ||
+    to.path.startsWith('/a/') ||
     to.path.startsWith('/i/') ||
     to.path.startsWith('/q/') ||
     to.path.startsWith('/k/') ||

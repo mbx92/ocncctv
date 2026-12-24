@@ -1,6 +1,9 @@
 <script setup>
+import { XMarkIcon } from '@heroicons/vue/24/outline'
+
 const props = defineProps({
   title: { type: String, default: '' },
+  subtitle: { type: String, default: '' },
   size: { type: String, default: 'md' }, // md | lg | xl
   nested: { type: Boolean, default: false }
 })
@@ -100,18 +103,24 @@ function onFocusIn(e) {
       <div class="absolute inset-0 bg-ink-950/50 touch-none" @click="$emit('close')"></div>
       <div
         ref="panelRef"
-        class="relative panel w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-none sm:rounded-panel sm:m-4 touch-pan-y"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title || undefined"
+        class="relative panel w-full min-w-0 max-w-full overflow-x-hidden overflow-y-auto overscroll-contain rounded-b-none sm:rounded-card sm:m-4 touch-pan-y"
         :class="[widthClass, isMobile && metrics.keyboardOpen ? 'pb-3' : 'pb-safe']"
         :style="panelBoxStyle"
         @focusin="onFocusIn"
       >
-        <div class="panel-header sticky top-0 bg-white z-10">
-          <span class="panel-title">{{ title }}</span>
-          <button class="text-ink-400 hover:text-ink-700 text-xl leading-none px-1" @click="$emit('close')">
-            &times;
+        <div class="panel-header sticky top-0 bg-white z-10 sm:px-5 sm:pt-5">
+          <div class="min-w-0">
+            <span class="block text-lg font-semibold tracking-[-0.01em]">{{ title }}</span>
+            <span v-if="subtitle" class="block text-sm font-normal text-ink-500">{{ subtitle }}</span>
+          </div>
+          <button type="button" class="grid place-items-center self-start w-9 h-9 -my-1 -mr-1.5 shrink-0 rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900" aria-label="Tutup" @click="$emit('close')">
+            <XMarkIcon class="w-5 h-5" />
           </button>
         </div>
-        <div class="p-4 modal-body">
+        <div class="p-4 sm:px-5 sm:pb-5 modal-body">
           <slot />
         </div>
       </div>

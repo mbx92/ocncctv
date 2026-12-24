@@ -1,28 +1,17 @@
 <script setup>
-import { STOCK_TABS } from '~/utils/navigation.js'
-import {
-  PlusIcon,
-  PencilSquareIcon,
-  TrashIcon,
-  CheckIcon,
-  XMarkIcon,
-  MagnifyingGlassIcon,
-  ShoppingCartIcon,
-  ArrowsUpDownIcon
-} from '@heroicons/vue/24/outline'
-
+import { CheckIcon, ClipboardDocumentIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, ShoppingCartIcon, TrashIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
+import { copyText } from '~/composables/copyText.js'
+import { shortDate } from '~/utils/dateText.js'
+import { STOCK_STATUS_OPTIONS, countByStatus, shortNames } from '~/utils/stockView.js'
 import {
   MATERIAL_UNITS,
   MATERIAL_BUY_UNITS,
   materialTypeLabel,
-  materialTypeBadge,
   materialTypeOptions,
   stockStatusLabel,
-  stockStatusBadge,
-  materialNeedsRestock
+  stockStatusBadge
 } from '~/utils/materialType.js'
 import {
-  formatPurchaseConversion,
   purchasePriceOf,
   purchaseStockMultiplier,
   purchaseUnitOf,
@@ -35,10 +24,10 @@ const { data: projects } = await useFetch('/api/products')
 const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 
 const search = ref('')
-const onlyRestock = ref(false)
+const status = ref('')
 const filteredMaterials = computed(() => {
   let rows = materials.value || []
-  if (onlyRestock.value) rows = rows.filter(materialNeedsRestock)
+  if (status.value) rows = rows.filter((m) => m.stockStatus === status.value)
   const q = search.value.trim().toLowerCase()
   if (q) {
     rows = rows.filter(
@@ -56,23 +45,48 @@ const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } 
   filteredMaterials,
   10
 )
-watch([search, onlyRestock], reset)
+watch([search, status], reset)
 
-const statusCounts = computed(() => {
-  const rows = materials.value || []
-  return {
-    ok: rows.filter((m) => m.stockStatus === 'ok').length,
-    low: rows.filter((m) => m.stockStatus === 'low').length,
-    empty: rows.filter((m) => m.stockStatus === 'empty').length
-  }
+const today = todayStr()
+const { summary, stockTabs, refreshSummary } = useStockSummary()
+const reload = () => Promise.all([refresh(), refreshSummary()])
+const cards = computed(() => {
+  const by = countByStatus(materials.value, (m) => m.stockStatus)
+  return [
+    { label: 'Ada', value: `${by.ok.length} jenis`, note: 'cukup di gudang', tone: by.ok.length ? 'text-emerald-700' : '' },
+    { label: 'Menipis', value: `${by.low.length} jenis`, note: by.low.length ? 'beli sebelum proyek berikutnya' : 'tidak ada', tone: by.low.length ? 'text-amber-700' : '', onClick: by.low.length ? () => { status.value = 'low' } : null },
+    { label: 'Habis', value: `${by.empty.length} jenis`, note: shortNames(by.empty) || 'tidak ada', tone: by.empty.length ? 'text-red-600' : '', onClick: by.empty.length ? () => { status.value = 'empty' } : null }
+  ]
 })
+function subText(m) {
+  const at = summary.value?.lastBought?.[m.id]
+  return `${formatIDR(m.pricePerUnit)} per ${m.unit}${at ? `, terakhir dibeli ${shortDate(at, today)}` : ''}`
+}
+function rowActions(m, all) {
+  const ok = m.stockStatus === 'ok'
+  return [
+    (all || ok) && { label: 'Beli', icon: ShoppingCartIcon, onClick: () => openBuy(m) },
+    (all || !ok) && { label: 'Pakai di proyek', icon: CheckIcon, disabled: m.stockStatus === 'empty', onClick: () => openUse(m) },
+    { label: 'Salin nama', icon: ClipboardDocumentIcon, onClick: () => copyText(m.name, 'Nama barang disalin') },
+    isAdmin.value && { label: 'Ubah perlengkapan', icon: PencilSquareIcon, onClick: () => openEdit(m) },
+    isAdmin.value && { label: 'Hapus perlengkapan', icon: TrashIcon, danger: true, onClick: () => remove(m) }
+  ]
+}
+const showRepair = ref(false)
+const pageActions = computed(() => isAdmin.value ? [
+  { label: 'Tambah perlengkapan', icon: PlusIcon, onClick: openAdd },
+  { label: 'Perbaiki stok', icon: WrenchScrewdriverIcon, onClick: () => { showRepair.value = true } }
+] : [])
 
 const showForm = ref(false)
 const editing = ref(null)
 const form = ref({})
 const errorMsg = ref('')
 
-const buyTarget = ref(null)
+const showBuy = ref(false)
+const buyPick = ref(false) // dibuka dari tombol atas: barang dipilih di dialog
+const buyId = ref('')
+const buyTarget = computed(() => (materials.value || []).find((m) => m.id === buyId.value) || null)
 const buyForm = ref({})
 const buyError = ref('')
 const buySaving = ref(false)
@@ -83,19 +97,20 @@ const buyTotal = computed(() =>
 const buyStockIn = computed(() => stockQtyFromPurchase(buyTarget.value, buyForm.value.quantity))
 const buyUnit = computed(() => purchaseUnitOf(buyTarget.value))
 
-const useTarget = ref(null)
+const showUse = ref(false)
+const usePick = ref(false)
+const useId = ref('')
+const useTarget = computed(() => (materials.value || []).find((m) => m.id === useId.value) || null)
+const useOver = computed(() => useTarget.value && (Number(useQty.value) || 0) > useTarget.value.stockQuantity)
 const useQty = ref(1)
 const useProjectId = ref('')
 const useDate = ref('')
 const useError = ref('')
 const useSaving = ref(false)
 
+const materialOptions = computed(() => (materials.value || []).map((m) => ({ value: m.id, label: m.name, hint: `${formatNumber(m.stockQuantity)} ${m.unit}` })))
 const formConversion = computed(() =>
-  formatPurchaseConversion({
-    unit: form.value.unit,
-    purchaseUnit: form.value.purchaseUnit,
-    unitsPerPurchase: form.value.unitsPerPurchase
-  })
+  Number(form.value.unitsPerPurchase) > 1 ? `1 ${purchaseUnitOf(form.value)} berisi ${formatNumber(form.value.unitsPerPurchase)} ${form.value.unit}` : ''
 )
 const formBuyPrice = computed(() =>
   purchasePriceOf({
@@ -153,7 +168,7 @@ async function save() {
     }
     showForm.value = false
     editing.value = null
-    await refresh()
+    await reload()
   } catch (e) {
     errorMsg.value = e.data?.statusMessage || 'Gagal menyimpan'
   }
@@ -162,32 +177,37 @@ async function remove(m) {
   if (!(await useConfirm().confirm(`Hapus "${m.name}" dari daftar?`))) return
   try {
     await $fetch(`/api/materials/${m.id}`, { method: 'DELETE' })
-    await refresh()
+    await reload()
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
 
-function openBuy(m) {
-  buyTarget.value = m
-  buyForm.value = {
-    date: todayStr(),
-    supplier: m.supplier || suppliers.value?.[0]?.name || '',
-    quantity: 1,
-    unitPrice: purchasePriceOf(m),
-    shippingFee: 0,
-    notes: ''
-  }
+function openBuy(m = null) {
+  buyForm.value = { date: todayStr(), supplier: '', quantity: 1, unitPrice: 0, shippingFee: 0, notes: '' }
   buyError.value = ''
+  buyPick.value = !m
+  buyId.value = m?.id || ''
+  fillBuy()
+  showBuy.value = true
+}
+function fillBuy() {
+  const m = buyTarget.value
+  buyForm.value.supplier = m?.supplier || suppliers.value?.[0]?.name || ''
+  buyForm.value.unitPrice = m ? purchasePriceOf(m) : 0
 }
 async function saveBuy() {
   buyError.value = ''
+  if (!buyTarget.value) {
+    buyError.value = 'Pilih perlengkapan'
+    return
+  }
   if (!buyForm.value.supplier) {
-    buyError.value = 'Supplier / toko wajib diisi'
+    buyError.value = 'Toko wajib diisi'
     return
   }
   if (!(Number(buyForm.value.quantity) > 0)) {
-    buyError.value = 'Qty wajib lebih dari 0'
+    buyError.value = 'Jumlah wajib lebih dari 0'
     return
   }
   buySaving.value = true
@@ -212,8 +232,8 @@ async function saveBuy() {
       }
     })
     useToast().success('Pembelian tercatat. Kas terpotong, stok bertambah.')
-    buyTarget.value = null
-    await refresh()
+    showBuy.value = false
+    await reload()
   } catch (e) {
     buyError.value = e.data?.statusMessage || 'Gagal mencatat pembelian'
   } finally {
@@ -221,22 +241,28 @@ async function saveBuy() {
   }
 }
 
-function openUse(m) {
-  useTarget.value = m
+function openUse(m = null) {
+  usePick.value = !m
+  useId.value = m?.id || ''
   useQty.value = 1
   useProjectId.value = ''
   useDate.value = todayStr()
   useError.value = ''
+  showUse.value = true
 }
 async function saveUse() {
   const qty = Math.round(Number(useQty.value) || 0)
   useError.value = ''
+  if (!useTarget.value) {
+    useError.value = 'Pilih perlengkapan'
+    return
+  }
   if (!useProjectId.value) {
     useError.value = 'Pilih proyek'
     return
   }
   if (qty <= 0) {
-    useError.value = 'Qty pemakaian wajib diisi'
+    useError.value = 'Jumlah dipakai wajib diisi'
     return
   }
   useSaving.value = true
@@ -245,9 +271,9 @@ async function saveUse() {
       method: 'POST',
       body: { productId: Number(useProjectId.value), quantity: qty, date: useDate.value }
     })
-    useToast().success('Pemakaian tercatat. Stok berkurang dan masuk revenue proyek.')
-    useTarget.value = null
-    await refresh()
+    useToast().success('Pemakaian tercatat. Stok berkurang dan masuk biaya proyek.')
+    showUse.value = false
+    await reload()
   } catch (e) {
     useError.value = e.data?.statusMessage || 'Gagal mencatat pemakaian'
   } finally {
@@ -257,321 +283,214 @@ async function saveUse() {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <SectionTabs :tabs="STOCK_TABS" />
-    <div class="flex items-center justify-between gap-2">
-      <div>
-        <h1 class="text-xl font-bold">Perlengkapan</h1>
-        <p class="text-xs text-ink-500">
-          Beli pakai qty — kas terpotong otomatis. Pakai mencatat pemakaian ke proyek dan mengurangi stok, tanpa memotong kas lagi.
-        </p>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-title">Stok</h1>
+        <p class="mt-0.5 text-sm text-ink-500">Barang gudang, perlengkapan, dan alat kerja</p>
       </div>
-      <div v-if="isAdmin" class="flex items-center gap-2">
-        <StockRepairButton kind="materials" @done="refresh" />
-        <button class="btn-primary" @click="openAdd">
-          <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Tambah</span>
-        </button>
+      <div class="flex shrink-0 items-center gap-1 sm:gap-2">
+        <RowMenu :items="pageActions" label="Aksi perlengkapan" />
+        <button class="btn-secondary" :disabled="!materials?.length" @click="openBuy()"><ShoppingCartIcon class="hidden sm:block" />Beli</button>
+        <button class="btn-primary" :disabled="!materials?.length" @click="openUse()"><CheckIcon class="hidden sm:block" />Pakai</button>
       </div>
     </div>
 
-    <div class="grid grid-cols-3 gap-2 sm:gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Ada</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-teal-700">{{ statusCounts.ok }}</div>
-      </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Menipis</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-amber-700">{{ statusCounts.low }}</div>
-      </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-xs font-semibold uppercase tracking-wide text-ink-500">Habis</div>
-        <div class="mt-1 font-mono text-lg sm:text-xl font-semibold text-red-600">{{ statusCounts.empty }}</div>
-      </div>
-    </div>
+    <StatStrip :cards="cards" />
 
-    <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-      <div class="relative w-full md:max-w-xs">
-        <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
-        <input
-          v-model="search"
-          class="input pl-9 w-full"
-          type="search"
-          enterkeyhint="search"
-          autocomplete="off"
-          placeholder="Cari nama…"
-        />
-      </div>
-      <label class="flex items-center gap-2 text-sm text-ink-600 cursor-pointer select-none">
-        <input v-model="onlyRestock" type="checkbox" />
-        Hanya menipis / habis
-      </label>
-    </div>
-
-    <div class="md:hidden space-y-2">
-      <div v-for="m in paged" :key="m.id" class="panel p-3 space-y-3">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <CopyableText :text="m.name" class="font-medium break-words leading-snug">{{ m.name }}</CopyableText>
-            <span class="badge mt-1" :class="materialTypeBadge(m.type)">{{ materialTypeLabel(m.type) }}</span>
-          </div>
-          <span class="badge shrink-0" :class="stockStatusBadge(m.stockStatus)">{{ stockStatusLabel(m.stockStatus) }}</span>
+    <div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      <SectionTabs :tabs="stockTabs" class="order-last lg:order-first" />
+      <div class="flex gap-2">
+        <div class="relative flex-1 min-w-0 md:order-last lg:w-56 lg:flex-none">
+          <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+          <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Nama barang" aria-label="Cari perlengkapan" />
         </div>
-        <dl class="grid grid-cols-2 gap-2 text-sm">
-          <div class="rounded-panel bg-ink-50 px-2.5 py-2">
-            <dt class="text-[10px] uppercase tracking-wide text-ink-500">Stok</dt>
-            <dd class="font-mono font-medium mt-0.5">{{ formatNumber(m.stockQuantity) }} {{ m.unit }}</dd>
-          </div>
-          <div class="rounded-panel bg-ink-50 px-2.5 py-2">
-            <dt class="text-[10px] uppercase tracking-wide text-ink-500">Harga terakhir</dt>
-            <dd class="font-mono font-medium mt-0.5">{{ formatIDR(m.pricePerUnit) }}/{{ m.unit }}</dd>
-            <dd v-if="formatPurchaseConversion(m)" class="text-[11px] text-sky-800 mt-0.5">{{ formatPurchaseConversion(m) }}</dd>
-          </div>
-        </dl>
-        <div class="btn-actions border-t border-ink-100 pt-2">
-          <button class="btn-action-primary" @click="openBuy(m)">
-            <ShoppingCartIcon class="w-3.5 h-3.5" />Beli
-          </button>
-          <button class="btn-action" @click="openUse(m)">
-            <ArrowsUpDownIcon class="w-3.5 h-3.5" />Pakai
-          </button>
-          <template v-if="isAdmin">
-            <button class="btn-action" @click="openEdit(m)">
-              <PencilSquareIcon class="w-3.5 h-3.5" />Edit
-            </button>
-            <button class="btn-action-danger" @click="remove(m)">
-              <TrashIcon class="w-3.5 h-3.5" />Hapus
-            </button>
-          </template>
-        </div>
-      </div>
-      <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">
-        {{ search || onlyRestock ? 'Tidak ada yang cocok.' : 'Belum ada perlengkapan. Tambah dulu, lalu catat pembelian.' }}
-      </p>
-      <div v-else class="panel">
-        <AppPagination
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-        />
+        <AppSelect v-model="status" class="w-40 shrink-0" :options="STOCK_STATUS_OPTIONS" :searchable="false" aria-label="Filter status" />
       </div>
     </div>
 
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
+    <EmptyState v-if="!total" :icon="CubeIcon" :filtered="Boolean(materials?.length)" title="Belum ada perlengkapan" none="Tidak ada perlengkapan yang cocok" text="Tambah dulu, lalu catat pembeliannya." :action="isAdmin ? 'Tambah perlengkapan' : ''" @action="openAdd" @reset="search = ''; status = ''" />
+    <div v-else class="panel overflow-hidden">
+      <!-- Tabel (desktop) -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="table-std table-roomy">
           <thead>
             <tr>
-              <th>Nama</th>
+              <th>Perlengkapan</th>
               <th>Jenis</th>
-              <th class="text-right">Stok</th>
               <th>Status</th>
-              <th></th>
+              <th class="text-right">Sisa</th>
+              <th><span class="sr-only">Aksi</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="m in paged" :key="m.id">
-              <td class="font-medium">
-                <CopyableText :text="m.name">{{ m.name }}</CopyableText>
-                <div class="text-xs text-ink-400 font-normal mt-0.5">{{ formatIDR(m.pricePerUnit) }}/{{ m.unit }}</div>
-                <div v-if="formatPurchaseConversion(m)" class="text-[11px] text-sky-800 font-normal">{{ formatPurchaseConversion(m) }}</div>
+            <tr v-for="m in paged" :key="m.id" class="hover:bg-ink-50/60">
+              <td class="min-w-[14rem]">
+                <p class="font-medium break-words">{{ m.name }}</p>
+                <p class="text-xs text-ink-500">{{ subText(m) }}</p>
               </td>
-              <td>
-                <span class="badge" :class="materialTypeBadge(m.type)">{{ materialTypeLabel(m.type) }}</span>
-              </td>
+              <td>{{ materialTypeLabel(m.type) }}</td>
+              <td><span class="badge" :class="stockStatusBadge(m.stockStatus)">{{ stockStatusLabel(m.stockStatus) }}</span></td>
               <td class="num">{{ formatNumber(m.stockQuantity) }} {{ m.unit }}</td>
-              <td>
-                <span class="badge" :class="stockStatusBadge(m.stockStatus)">{{ stockStatusLabel(m.stockStatus) }}</span>
-              </td>
-              <td class="whitespace-nowrap text-right">
-                <div class="btn-actions justify-end">
-                  <button class="btn-action-primary" @click="openBuy(m)"><ShoppingCartIcon class="w-3.5 h-3.5" />Beli</button>
-                  <button class="btn-action" @click="openUse(m)"><ArrowsUpDownIcon class="w-3.5 h-3.5" />Pakai</button>
-                  <template v-if="isAdmin">
-                    <button class="btn-action" @click="openEdit(m)"><PencilSquareIcon class="w-3.5 h-3.5" />Edit</button>
-                    <button class="btn-action-danger" @click="remove(m)"><TrashIcon class="w-3.5 h-3.5" />Hapus</button>
-                  </template>
+              <td class="!py-1.5">
+                <div class="flex items-center justify-end gap-1">
+                  <button v-if="m.stockStatus === 'ok'" class="btn-secondary" :aria-label="`Pakai ${m.name}`" @click="openUse(m)">Pakai</button>
+                  <button v-else class="btn-secondary" :aria-label="`Beli ${m.name}`" @click="openBuy(m)">Beli</button>
+                  <RowMenu :items="rowActions(m)" :label="`Aksi untuk ${m.name}`" />
                 </div>
-              </td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="5" class="text-center text-ink-500 py-6">
-                {{ search || onlyRestock ? 'Tidak ada yang cocok.' : 'Belum ada perlengkapan. Tambah dulu, lalu catat pembelian.' }}
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <AppPagination
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-        :total="total"
-      />
+
+      <!-- Daftar (HP) -->
+      <ul class="md:hidden divide-y divide-ink-200 px-4">
+        <li v-for="m in paged" :key="m.id" class="py-3.5">
+          <div class="flex items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="text-sm font-semibold break-words">{{ m.name }}</p>
+              <p class="text-xs text-ink-500">{{ subText(m) }}</p>
+            </div>
+            <span class="badge shrink-0" :class="stockStatusBadge(m.stockStatus)">{{ stockStatusLabel(m.stockStatus) }}</span>
+          </div>
+          <div class="mt-1 flex items-center justify-between gap-2">
+            <p class="min-w-0 text-xs text-ink-600">{{ materialTypeLabel(m.type) }}, sisa {{ formatNumber(m.stockQuantity) }} {{ m.unit }}</p>
+            <RowMenu class="-my-2 -mr-2" :items="rowActions(m, true)" :label="`Aksi untuk ${m.name}`" />
+          </div>
+        </li>
+      </ul>
+      <AppPagination v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
     </div>
 
-    <AppModal v-if="showForm" :title="editing ? 'Edit Perlengkapan' : 'Tambah Perlengkapan'" @close="showForm = false">
-      <form class="space-y-3" @submit.prevent="save">
-        <div>
-          <label class="label">Nama</label>
-          <input v-model="form.name" class="input" required placeholder="Cable ties 20 cm, klem 20 mm…" />
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="label">Jenis</label>
-            <AppSelect v-model="form.type" :options="materialTypeOptions(form.type).map((t) => ({ value: t.id, label: t.label }))" search-placeholder="Cari jenis…" />
+    <AppModal v-if="showForm" :title="editing ? 'Ubah perlengkapan' : 'Tambah perlengkapan'" subtitle="Barang habis pakai untuk pemasangan" @close="showForm = false">
+      <form class="space-y-4" @submit.prevent="save">
+        <label class="block">
+          <span class="label">Nama</span>
+          <input v-model="form.name" class="input" required placeholder="Kabel ties 20 cm, klem 20 mm" />
+        </label>
+        <div class="grid grid-cols-2 gap-4">
+          <div class="min-w-0">
+            <span class="label">Jenis</span>
+            <AppSelect v-model="form.type" :options="materialTypeOptions(form.type).map((t) => ({ value: t.id, label: t.label }))" aria-label="Jenis" />
           </div>
-          <div>
-            <label class="label">Satuan pakai di proyek</label>
-            <AppSelect v-model="form.unit" :options="MATERIAL_UNITS" search-placeholder="Cari satuan…" />
-            <p class="text-xs text-ink-400 mt-1">Qty di checklist proyek memakai satuan ini.</p>
+          <div class="min-w-0">
+            <span class="label">Satuan pakai</span>
+            <AppSelect v-model="form.unit" :options="[...MATERIAL_UNITS, ...(form.unit && !MATERIAL_UNITS.includes(form.unit) ? [form.unit] : [])]" aria-label="Satuan pakai" />
           </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="label">Harga modal / satuan pakai</label>
-            <IdrInput v-model="form.pricePerUnit" required />
-            <p class="text-xs text-ink-400 mt-1">
-              Disimpan per {{ form.unit || 'pcs' }}.
-              <span v-if="formConversion">Harga pack dihitung otomatis saat beli.</span>
-            </p>
+          <div class="min-w-0">
+            <span class="label">Harga modal per {{ form.unit || 'pcs' }}</span>
+            <IdrInput v-model="form.pricePerUnit" required input-class="w-full" />
           </div>
-          <div>
-            <label class="label">Stok awal</label>
-            <input v-model.number="form.stockQuantity" type="number" min="0" step="1" class="input-num" />
-            <p class="text-xs text-ink-400 mt-1">Dalam satuan pakai. Tidak potong kas.</p>
+          <label class="block min-w-0">
+            <span class="label">{{ editing ? 'Stok' : 'Stok awal' }}</span>
+            <input v-model.number="form.stockQuantity" type="number" min="0" step="1" inputmode="numeric" class="input-num" />
+          </label>
+          <div class="min-w-0">
+            <span class="label">Satuan beli</span>
+            <AppSelect v-model="form.purchaseUnit" :options="[{ value: '', label: 'Sama' }, ...MATERIAL_BUY_UNITS, ...(form.purchaseUnit && !MATERIAL_BUY_UNITS.includes(form.purchaseUnit) ? [form.purchaseUnit] : [])]" aria-label="Satuan beli" />
           </div>
+          <label class="block min-w-0">
+            <span class="label">Isi per {{ form.purchaseUnit || 'satuan beli' }}</span>
+            <input v-model.number="form.unitsPerPurchase" type="number" min="1" step="1" inputmode="numeric" class="input-num" />
+          </label>
         </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="label">Satuan beli</label>
-            <AppSelect v-model="form.purchaseUnit" :options="[{ value: '', label: 'Sama dengan satuan pakai' }, ...MATERIAL_BUY_UNITS, ...(form.purchaseUnit && !MATERIAL_BUY_UNITS.includes(form.purchaseUnit) ? [form.purchaseUnit] : [])]" search-placeholder="Cari satuan…" />
-          </div>
-          <div>
-            <label class="label">Isi per satuan beli</label>
-            <input v-model.number="form.unitsPerPurchase" type="number" min="1" step="1" class="input-num" />
-            <p class="text-[11px] text-ink-400 mt-0.5">1 pack = 50 pcs → satuan pakai pcs, satuan beli pack, isi 50.</p>
-          </div>
-        </div>
-        <div v-if="formConversion" class="rounded-panel border border-ink-200 bg-ink-50 px-3 py-2 text-xs text-ink-600">
-          {{ formConversion }}
-          <span v-if="form.pricePerUnit"> · beli {{ formatIDR(formBuyPrice) }}/{{ purchaseUnitOf(form) }}</span>
-        </div>
-        <div>
-          <label class="label">Menipis jika sisa ≤</label>
-          <input v-model.number="form.lowStockQuantity" type="number" min="0" step="1" class="input-num" />
-        </div>
+        <p v-if="formConversion" class="note-box bg-accent-100 text-accent-700">{{ formConversion }}<template v-if="form.pricePerUnit">, harga beli {{ formatIDR(formBuyPrice) }} per {{ purchaseUnitOf(form) }}</template>.</p>
+        <label class="block">
+          <span class="label">Menipis jika sisa</span>
+          <input v-model.number="form.lowStockQuantity" type="number" min="0" step="1" inputmode="numeric" class="input-num" />
+        </label>
+        <p class="text-xs text-ink-500">{{ editing ? 'Mengubah stok di sini' : 'Stok awal' }} tidak memotong kas.</p>
         <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="showForm = false">
-            <XMarkIcon class="w-4 h-4" />Batal
-          </button>
-          <button type="submit" class="btn-primary"><CheckIcon class="w-4 h-4" />Simpan</button>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="showForm = false">Batal</button>
+          <button type="submit" class="btn-primary"><CheckIcon />Simpan</button>
         </div>
       </form>
     </AppModal>
 
-    <AppModal v-if="buyTarget" :title="`Beli ${buyTarget.name}`" @close="buyTarget = null">
-      <form class="space-y-3" @submit.prevent="saveBuy">
-        <p class="text-xs text-ink-500">
-          Stok sekarang {{ formatNumber(buyTarget.stockQuantity) }} {{ buyTarget.unit }}. Total beli masuk pengeluaran dan memotong estimasi kas.
-        </p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <AppModal v-if="showBuy" :title="buyPick ? 'Beli perlengkapan' : `Beli ${buyTarget?.name}`" :subtitle="`${buyTarget ? `Stok sekarang ${formatNumber(buyTarget.stockQuantity)} ${buyTarget.unit}. ` : ''}Total masuk pengeluaran.`" @close="showBuy = false">
+      <form class="space-y-4" @submit.prevent="saveBuy">
+        <div v-if="buyPick">
+          <span class="label">Perlengkapan</span>
+          <AppSelect v-model="buyId" :options="materialOptions" placeholder="Pilih perlengkapan" search-placeholder="Cari perlengkapan…" required aria-label="Perlengkapan" @change="fillBuy" />
+        </div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div class="date-field">
             <label class="label">Tanggal</label>
             <DateInput v-model="buyForm.date" required />
           </div>
-          <div>
-            <label class="label">Toko / supplier</label>
-            <input
-              v-model="buyForm.supplier"
-              class="input"
-              list="perlengkapan-supplier-list"
-              required
-              placeholder="Toko bangunan, Shopee…"
-            />
+          <label class="block min-w-0">
+            <span class="label">Toko</span>
+            <input v-model="buyForm.supplier" class="input" list="perlengkapan-supplier-list" required placeholder="Toko bangunan" />
             <datalist id="perlengkapan-supplier-list">
               <option v-for="s in suppliers" :key="s.id" :value="s.name" />
             </datalist>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="label">Qty ({{ buyUnit }})</label>
-            <input v-model.number="buyForm.quantity" type="number" min="1" step="1" class="input-num" required />
-            <p v-if="purchaseStockMultiplier(buyTarget) > 1" class="text-[11px] text-ink-400 mt-0.5">
-              Masuk stok {{ formatNumber(buyStockIn) }} {{ buyTarget.unit }}
-              ({{ formatPurchaseConversion(buyTarget) }})
-            </p>
-          </div>
-          <div>
-            <label class="label">Harga / {{ buyUnit }}</label>
-            <IdrInput v-model="buyForm.unitPrice" required />
-          </div>
+          </label>
         </div>
         <div>
-          <label class="label">Ongkir (opsional)</label>
-          <IdrInput v-model="buyForm.shippingFee" />
+          <div class="grid grid-cols-2 gap-4">
+            <label class="block min-w-0">
+              <span class="label">Jumlah, {{ buyUnit }}</span>
+              <input v-model.number="buyForm.quantity" type="number" min="1" step="1" inputmode="numeric" class="input-num" required />
+            </label>
+            <div class="min-w-0">
+              <span class="label">Harga per {{ buyUnit }}</span>
+              <IdrInput v-model="buyForm.unitPrice" required input-class="w-full" />
+            </div>
+          </div>
+          <p v-if="purchaseStockMultiplier(buyTarget) > 1" class="mt-1 text-xs text-ink-500">Masuk stok {{ formatNumber(buyStockIn) }} {{ buyTarget.unit }}</p>
         </div>
-        <div>
-          <label class="label">Catatan</label>
-          <input v-model="buyForm.notes" class="input" placeholder="opsional" />
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div class="min-w-0">
+            <span class="label">Ongkir</span>
+            <IdrInput v-model="buyForm.shippingFee" input-class="w-full" />
+          </div>
+          <label class="block min-w-0">
+            <span class="label">Catatan</span>
+            <input v-model="buyForm.notes" class="input" placeholder="Opsional" />
+          </label>
         </div>
-        <div class="flex items-center justify-between pt-1 border-t border-ink-200">
-          <span class="text-sm text-ink-600 font-medium">Total kas keluar</span>
-          <span class="font-mono text-lg font-bold">{{ formatIDR(buyTotal) }}</span>
-        </div>
+        <dl class="sum-box"><div class="sum-box__total !pt-0"><dt>Total kas keluar</dt><dd>{{ formatIDR(buyTotal) }}</dd></div></dl>
         <p v-if="buyError" class="text-sm text-red-600">{{ buyError }}</p>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="buyTarget = null">
-            <XMarkIcon class="w-4 h-4" />Batal
-          </button>
-          <button type="submit" class="btn-primary" :disabled="buySaving">
-            <CheckIcon class="w-4 h-4" />{{ buySaving ? 'Menyimpan…' : 'Simpan pembelian' }}
-          </button>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="showBuy = false">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="buySaving"><CheckIcon />{{ buySaving ? 'Menyimpan…' : 'Simpan pembelian' }}</button>
         </div>
       </form>
     </AppModal>
 
-    <AppModal v-if="useTarget" :title="`Pakai ${useTarget.name}`" @close="useTarget = null">
-      <form class="space-y-3" @submit.prevent="saveUse">
-        <p class="text-sm text-ink-600">
-          Stok sekarang
-          <span class="font-mono font-semibold">{{ formatNumber(useTarget.stockQuantity) }} {{ useTarget.unit }}</span>.
-          Nilai pemakaian dipotong dari jasa proyek. Kas tidak terpotong lagi.
-        </p>
-        <div>
-          <label class="label">Proyek</label>
-          <AppSelect v-model="useProjectId" :options="(projects || []).map((p) => ({ value: String(p.id), label: p.name }))" placeholder="Pilih proyek" search-placeholder="Cari proyek…" required />
+    <AppModal v-if="showUse" :title="usePick ? 'Pakai perlengkapan' : `Pakai ${useTarget?.name}`" :subtitle="useTarget ? `Stok sekarang ${formatNumber(useTarget.stockQuantity)} ${useTarget.unit}` : 'Catat pemakaian ke proyek'" @close="showUse = false">
+      <form class="space-y-4" @submit.prevent="saveUse">
+        <div v-if="usePick">
+          <span class="label">Perlengkapan</span>
+          <AppSelect v-model="useId" :options="materialOptions" placeholder="Pilih perlengkapan" search-placeholder="Cari perlengkapan…" required aria-label="Perlengkapan" />
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="label">Qty dipakai</label>
-            <input v-model.number="useQty" type="number" min="1" step="1" class="input-num" required />
-          </div>
+        <div>
+          <span class="label">Proyek</span>
+          <AppSelect v-model="useProjectId" :options="(projects || []).map((p) => ({ value: String(p.id), label: p.name, hint: p.customerName }))" placeholder="Pilih proyek" search-placeholder="Cari proyek…" required aria-label="Proyek" />
+        </div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label class="block min-w-0">
+            <span class="label">Jumlah dipakai</span>
+            <input v-model.number="useQty" type="number" min="1" step="1" inputmode="numeric" class="input-num" required />
+          </label>
           <div class="date-field">
             <label class="label">Tanggal</label>
             <DateInput v-model="useDate" required />
           </div>
         </div>
-        <p class="text-xs text-ink-500">
-          Nilai {{ formatIDR((Number(useQty) || 0) * (Number(useTarget.pricePerUnit) || 0)) }}
-          ({{ formatIDR(useTarget.pricePerUnit) }}/{{ useTarget.unit }}).
-        </p>
+        <dl v-if="useTarget" class="sum-box"><div><dt>{{ formatNumber(Number(useQty) || 0) }} {{ useTarget.unit }} × {{ formatIDR(useTarget.pricePerUnit) }}</dt><dd>{{ formatIDR((Number(useQty) || 0) * (Number(useTarget.pricePerUnit) || 0)) }}</dd></div></dl>
+        <p v-if="useOver" class="text-sm text-red-600">Melebihi stok yang ada.</p>
+        <p class="text-xs text-ink-500">Nilai ini dipotong dari jasa proyek. Kas tidak terpotong lagi.</p>
         <p v-if="useError" class="text-sm text-red-600">{{ useError }}</p>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="useTarget = null">
-            <XMarkIcon class="w-4 h-4" />Batal
-          </button>
-          <button type="submit" class="btn-primary" :disabled="useSaving">
-            <CheckIcon class="w-4 h-4" />{{ useSaving ? 'Menyimpan…' : 'Catat pemakaian' }}
-          </button>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="showUse = false">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="useSaving"><CheckIcon />{{ useSaving ? 'Menyimpan…' : 'Catat pemakaian' }}</button>
         </div>
       </form>
     </AppModal>
+
+    <StockRepairModal v-if="showRepair" kind="materials" @close="showRepair = false" @done="reload" />
   </div>
 </template>

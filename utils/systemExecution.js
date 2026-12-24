@@ -1,16 +1,16 @@
 // Aturan murni pelaksanaan Proyek Sistem (dipakai server & halaman; dites di tests/server).
 
 export const PAYMENT_STATUSES = {
-  planned: { label: 'Rencana', badge: 'bg-ink-100 text-ink-700' },
-  invoiced: { label: 'Ditagihkan', badge: 'bg-amber-50 text-amber-700' },
-  paid: { label: 'Lunas', badge: 'bg-emerald-50 text-emerald-700' }
+  planned: { label: 'Rencana', badge: 'bg-ink-100 text-ink-600' },
+  invoiced: { label: 'Ditagihkan', badge: 'bg-amber-100 text-amber-700' },
+  paid: { label: 'Lunas', badge: 'bg-emerald-100 text-emerald-700' }
 }
 
 export const CHANGE_REQUEST_STATUSES = {
-  proposed: { label: 'Diajukan', badge: 'bg-amber-50 text-amber-700' },
-  approved: { label: 'Disetujui', badge: 'bg-teal-50 text-teal-700' },
-  rejected: { label: 'Ditolak', badge: 'bg-red-50 text-red-700' },
-  done: { label: 'Selesai', badge: 'bg-emerald-50 text-emerald-700' }
+  proposed: { label: 'Diajukan', badge: 'bg-amber-100 text-amber-700' },
+  approved: { label: 'Disetujui', badge: 'bg-accent-100 text-accent-700' },
+  rejected: { label: 'Ditolak', badge: 'bg-red-100 text-red-700' },
+  done: { label: 'Selesai', badge: 'bg-emerald-100 text-emerald-700' }
 }
 
 export const DOCUMENT_KINDS = [

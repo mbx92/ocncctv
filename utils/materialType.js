@@ -26,26 +26,14 @@ export function materialTypeLabel(type) {
   )
 }
 
-export function materialTypeBadge(type) {
-  if (type === 'consumable') return 'bg-teal-500/10 text-teal-700'
-  if (type === 'part') return 'bg-ink-100 text-ink-700'
-  if (type === 'filament') return 'bg-teal-500/10 text-teal-600'
-  if (type === 'resin') return 'bg-accent-100 text-accent-700'
-  return 'bg-ink-100 text-ink-700'
-}
-
 export function stockStatusLabel(status) {
   return STOCK_STATUSES.find((s) => s.id === status)?.label || 'Ada'
 }
 
 export function stockStatusBadge(status) {
   if (status === 'empty') return 'bg-red-100 text-red-700'
-  if (status === 'low') return 'bg-amber-100 text-amber-800'
-  return 'bg-teal-500/10 text-teal-700'
-}
-
-export function materialNeedsRestock(m) {
-  return m?.stockStatus === 'low' || m?.stockStatus === 'empty'
+  if (status === 'low') return 'bg-amber-100 text-amber-700'
+  return 'bg-emerald-100 text-emerald-700'
 }
 
 export function materialTypeOptions(currentType) {

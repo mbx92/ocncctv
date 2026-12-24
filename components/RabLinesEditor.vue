@@ -1,6 +1,6 @@
 <script setup>
-import { MagnifyingGlassIcon, PlusIcon, MinusIcon, TrashIcon } from '@heroicons/vue/24/outline'
-import { lineAmount, lineCost, rabLineTypeBadge, rabLineTypeLabel, suggestedSalePrice } from '~/utils/rab.js'
+import { ArchiveBoxIcon, ChevronDownIcon, MagnifyingGlassIcon, MinusIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { lineAmount, lineCost, suggestedSalePrice } from '~/utils/rab.js'
 import { catalogDisplayName } from '~/utils/catalogName.js'
 import { cableRollInfo, formatRollHint } from '~/utils/cableRoll.js'
 
@@ -8,7 +8,9 @@ const props = defineProps({
   modelValue: { type: Array, default: () => [] },
   disabled: Boolean,
   marginPercent: { type: Number, default: 40 },
-  priceRounding: { type: Number, default: 500 }
+  priceRounding: { type: Number, default: 500 },
+  // Total di bawah baris; dimatikan bila halaman punya panel harga sendiri
+  showTotals: { type: Boolean, default: true }
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -29,7 +31,7 @@ function placeServiceMenu() {
   if (!el || !import.meta.client) return
   const r = el.getBoundingClientRect()
   const width = Math.min(288, window.innerWidth - 16)
-  const left = Math.min(Math.max(8, r.right - width), window.innerWidth - width - 8)
+  const left = Math.min(Math.max(8, r.left), window.innerWidth - width - 8)
   const gap = 4
   const spaceBelow = window.innerHeight - r.bottom - 8
   const spaceAbove = r.top - 8
@@ -80,7 +82,6 @@ function bindServicePickerListeners(open) {
 
 watch(showServicePicker, (open) => {
   bindServicePickerListeners(open)
-  if (open) nextTick(placeServiceMenu)
 })
 
 onUnmounted(() => bindServicePickerListeners(false))
@@ -224,11 +225,14 @@ function lineRollHint(line) {
   return ''
 }
 
-function toggleServicePicker() {
+function toggleServicePicker(e) {
+  serviceBtn.value = e.currentTarget
   if (!serviceList.value.length) {
     addCustomService()
     return
   }
+  // Hitung sebelum menu tampil; menu yang belum berposisi mendorong halaman.
+  placeServiceMenu()
   showServicePicker.value = !showServicePicker.value
 }
 
@@ -241,199 +245,162 @@ const totals = computed(() => {
   }
   return { totalSale, totalCost, margin: totalSale - totalCost }
 })
+
+// Baris dipisah menjadi barang dan jasa; `index` tetap posisi asli di data.
+const sections = computed(() => {
+  const all = lines.value.map((line, index) => ({ line, index }))
+  const make = (id, label, rows, empty) => ({ id, label, rows, empty, total: rows.reduce((sum, r) => sum + lineAmount(r.line), 0) })
+  return [
+    make('goods', 'Barang', all.filter((r) => r.line.lineType !== 'service'), 'Belum ada barang.'),
+    make('service', 'Jasa', all.filter((r) => r.line.lineType === 'service'), 'Belum ada jasa.')
+  ].filter((section) => !props.disabled || section.rows.length)
+})
+const goodsActions = [
+  { label: 'Cari katalog', hint: 'Harga dari supplier', icon: MagnifyingGlassIcon, onClick: () => { showCatalog.value = true } },
+  { label: 'Dari stok', hint: 'Barang yang ada di gudang', icon: ArchiveBoxIcon, onClick: () => { showStock.value = true } }
+]
+const lineActions = (index) => [{ label: 'Hapus baris', icon: TrashIcon, danger: true, onClick: () => removeLine(index) }]
+const lineUnit = (line) => line.unit || (line.lineType === 'service' ? 'titik' : 'pcs')
+function lineNote(line) {
+  const parts = []
+  if (line.code) parts.push(line.code)
+  if (line.lineType === 'product') parts.push(line.stockQuantity == null ? 'dari stok' : `stok ${formatNumber(line.stockQuantity)} ${lineUnit(line)}`)
+  const roll = lineRollHint(line)
+  if (roll) parts.push(`${roll}, jumlah dalam meter`)
+  return parts.join(', ')
+}
+// HP: satu baris dibuka untuk diubah, sisanya ringkas.
+const openIndex = ref(-1)
+const isOpen = (row) => !props.disabled && (openIndex.value === row.index || !row.line.name)
+watch(() => lines.value.length, () => { openIndex.value = -1 })
 </script>
 
 <template>
-  <div class="space-y-3">
-    <div v-if="!disabled" class="flex flex-col sm:flex-row gap-2">
-      <button type="button" class="btn-secondary flex-1" @click="showCatalog = true">
-        <MagnifyingGlassIcon class="w-4 h-4" />Cari katalog
-      </button>
-      <button type="button" class="btn-secondary flex-1" @click="showStock = true">
-        <MagnifyingGlassIcon class="w-4 h-4" />Dari produk
-      </button>
-      <div class="shrink-0">
-        <button
-          ref="serviceBtn"
-          type="button"
-          class="btn-secondary w-full sm:w-auto"
-          :aria-expanded="showServicePicker"
-          @click="toggleServicePicker"
-        >
-          <PlusIcon class="w-4 h-4" />Jasa
-        </button>
-        <Teleport to="body">
-          <div
-            v-if="showServicePicker"
-            ref="serviceMenu"
-            class="overflow-y-auto rounded-panel border border-ink-200 bg-white shadow-lg"
-            :style="serviceMenuStyle"
-          >
-            <button
-              v-for="item in serviceList"
-              :key="item.id"
-              type="button"
-              class="w-full text-left px-3 py-2 text-sm hover:bg-purple-50 border-b border-ink-100"
-              @click="addServiceFromMaster(item)"
-            >
-              <div class="font-medium break-words">{{ item.name }}</div>
-              <div class="text-xs text-ink-400">
-                {{ item.unit }} · {{ formatIDR(item.salePrice) }}
+  <div>
+    <!-- Desktop -->
+    <table class="table-std table-roomy hidden md:table">
+      <thead v-if="lines.length">
+        <tr>
+          <th class="w-full">Nama</th>
+          <th>Jumlah</th>
+          <th class="text-right">Modal</th>
+          <th class="text-right">Harga satuan</th>
+          <th class="text-right">Subtotal</th>
+          <th v-if="!disabled"><span class="sr-only">Aksi</span></th>
+        </tr>
+      </thead>
+      <tbody v-for="s in sections" :key="s.id">
+        <tr class="bg-ink-50">
+          <td :colspan="4" class="w-full !py-2.5 text-xs font-semibold text-ink-600">{{ s.label }}</td>
+          <td class="num !py-2.5 text-xs font-semibold text-ink-600">{{ formatIDR(s.total) }}</td>
+          <td v-if="!disabled" class="!py-0" />
+        </tr>
+        <tr v-for="{ line, index } in s.rows" :key="index">
+          <td class="min-w-[9rem]">
+            <input v-if="!disabled && line.lineType === 'service'" :value="line.name" class="input" placeholder="Pasang kamera luar ruangan" aria-label="Nama jasa" @input="patch(index, { name: $event.target.value })" />
+            <span v-else class="font-semibold break-words">{{ line.name }}</span>
+            <div v-if="lineNote(line)" class="text-xs text-ink-500">{{ lineNote(line) }}</div>
+          </td>
+          <td class="whitespace-nowrap">
+            <label v-if="!disabled" class="unit-input w-24">
+              <input :value="qtyInt(line.quantity)" type="number" min="1" step="1" inputmode="numeric" :aria-label="`Jumlah ${line.name}`" @change="patchQty(index, $event.target.value)" />
+              <span>{{ lineUnit(line) }}</span>
+            </label>
+            <template v-else>{{ formatNumber(line.quantity) }} {{ lineUnit(line) }}</template>
+          </td>
+          <td class="num text-ink-600">{{ line.lineType === 'service' ? '–' : formatIDR(line.costPrice) }}</td>
+          <td class="num">
+            <IdrInput v-if="!disabled" class="w-28 ml-auto" :model-value="line.salePrice" @update:model-value="patch(index, { salePrice: $event })" />
+            <template v-else>{{ formatIDR(line.salePrice) }}</template>
+          </td>
+          <td class="num font-medium">{{ formatIDR(lineAmount(line)) }}</td>
+          <td v-if="!disabled" class="!pl-0 w-10 text-right"><RowMenu :items="lineActions(index)" :label="`Aksi untuk ${line.name || 'baris jasa'}`" /></td>
+        </tr>
+        <tr v-if="!s.rows.length || !disabled">
+          <td :colspan="disabled ? 5 : 6" class="!py-2">
+            <div class="flex items-center gap-3">
+            <span v-if="!s.rows.length" class="text-sm text-ink-500">{{ s.empty }}</span>
+            <template v-if="!disabled">
+              <RowMenu v-if="s.id === 'goods'" :items="goodsActions" label="Tambah barang">
+                <template #trigger="{ toggle, open }"><button type="button" class="link-add" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><PlusIcon />Tambah dari stok atau katalog</button></template>
+              </RowMenu>
+              <button v-else type="button" class="link-add" :aria-expanded="showServicePicker" @click="toggleServicePicker"><PlusIcon />Tambah jasa</button>
+            </template>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- HP -->
+    <div class="md:hidden px-4 pb-2">
+      <section v-for="s in sections" :key="s.id" class="pt-2">
+        <h3 class="flex justify-between gap-3 text-xs font-semibold text-ink-500"><span>{{ s.label }}</span><span>{{ formatIDR(s.total) }}</span></h3>
+        <p v-if="!s.rows.length" class="py-3 text-sm text-ink-500">{{ s.empty }}</p>
+        <ul class="divide-y divide-ink-200">
+          <li v-for="row in s.rows" :key="row.index" class="py-2.5">
+            <component :is="disabled ? 'div' : 'button'" :type="disabled ? undefined : 'button'" class="flex w-full items-start gap-2 text-left touch-manipulation" :aria-expanded="disabled ? undefined : isOpen(row)" @click="!disabled && (openIndex = openIndex === row.index ? -1 : row.index)">
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-semibold break-words">{{ row.line.name || 'Jasa baru' }}</span>
+                <span class="block text-xs text-ink-500">{{ formatIDR(row.line.salePrice) }}</span>
+              </span>
+              <span class="shrink-0 text-right">
+                <span class="block text-sm font-semibold">{{ formatIDR(lineAmount(row.line)) }}</span>
+                <span class="block text-xs text-ink-500">{{ formatNumber(row.line.quantity) }} {{ lineUnit(row.line) }}</span>
+              </span>
+              <ChevronDownIcon v-if="!disabled" class="mt-0.5 w-4 h-4 shrink-0 text-ink-400 transition-transform" :class="isOpen(row) ? 'rotate-180' : ''" />
+            </component>
+            <div v-if="isOpen(row)" class="mt-3 space-y-3 rounded-panel bg-ink-50 p-3">
+              <div v-if="row.line.lineType === 'service'">
+                <label class="label">Nama jasa</label>
+                <input :value="row.line.name" class="input" placeholder="Pasang kamera luar ruangan" @focus="openIndex = row.index" @input="patch(row.index, { name: $event.target.value })" />
               </div>
-            </button>
-            <button
-              type="button"
-              class="w-full text-left px-3 py-2 text-sm text-ink-600 hover:bg-ink-50 border-b border-ink-100"
-              @click="addCustomService"
-            >
-              Ketik jasa lain…
-            </button>
-            <NuxtLink to="/jasa" class="block px-3 py-2 text-xs text-accent-600 hover:underline">
-              Kelola master jasa
-            </NuxtLink>
-          </div>
-        </Teleport>
+              <p v-if="lineNote(row.line)" class="text-xs text-ink-500">{{ lineNote(row.line) }}</p>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <span class="label">Jumlah ({{ lineUnit(row.line) }})</span>
+                  <div class="flex gap-1">
+                    <button type="button" class="btn-secondary !px-2.5" aria-label="Kurangi" :disabled="qtyInt(row.line.quantity) <= 1" @click="bumpQty(row.index, -1)"><MinusIcon /></button>
+                    <input :value="qtyInt(row.line.quantity)" type="number" min="1" step="1" inputmode="numeric" class="input !px-1 text-center" :aria-label="`Jumlah ${row.line.name}`" @change="patchQty(row.index, $event.target.value)" />
+                    <button type="button" class="btn-secondary !px-2.5" aria-label="Tambah" @click="bumpQty(row.index, 1)"><PlusIcon /></button>
+                  </div>
+                </div>
+                <div>
+                  <span class="label">Harga satuan</span>
+                  <IdrInput :model-value="row.line.salePrice" @update:model-value="patch(row.index, { salePrice: $event })" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-xs text-ink-500">{{ row.line.lineType === 'service' ? 'Jasa tanpa modal' : `Modal ${formatIDR(row.line.costPrice)}` }}</span>
+                <button type="button" class="btn-action-danger" @click="removeLine(row.index)"><TrashIcon />Hapus</button>
+              </div>
+            </div>
+          </li>
+        </ul>
+        <template v-if="!disabled">
+          <RowMenu v-if="s.id === 'goods'" class="!block my-1.5" :items="goodsActions" label="Tambah barang">
+            <template #trigger="{ toggle, open }"><button type="button" class="btn-secondary w-full" aria-haspopup="menu" :aria-expanded="open" @click="toggle"><PlusIcon />Tambah barang</button></template>
+          </RowMenu>
+          <button v-else type="button" class="btn-secondary w-full my-1.5" :aria-expanded="showServicePicker" @click="toggleServicePicker"><PlusIcon />Tambah jasa</button>
+        </template>
+      </section>
+    </div>
+
+    <Teleport to="body">
+      <div v-if="showServicePicker" ref="serviceMenu" class="overflow-y-auto rounded-panel border border-ink-200 bg-white p-1.5 shadow-lg" :style="serviceMenuStyle">
+        <button v-for="item in serviceList" :key="item.id" type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-ink-100" @click="addServiceFromMaster(item)">
+          <span class="block font-medium break-words">{{ item.name }}</span>
+          <span class="block text-xs text-ink-500">{{ formatIDR(item.salePrice) }} per {{ item.unit }}</span>
+        </button>
+        <button type="button" class="w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-accent-500 hover:bg-ink-100" @click="addCustomService">Ketik jasa lain…</button>
+        <NuxtLink to="/jasa" class="block rounded-lg px-3 py-2 text-xs text-ink-500 hover:bg-ink-100">Kelola daftar jasa</NuxtLink>
       </div>
-    </div>
-    <p v-if="!disabled" class="text-xs text-ink-500">
-      Katalog supplier, produk di gudang, atau jasa. Stok tidak terpotong saat menyusun RAB/paket.
-    </p>
+    </Teleport>
 
-    <div v-if="!lines.length" class="rounded-panel border border-dashed border-ink-200 p-4 text-sm text-ink-500 text-center">
-      Belum ada baris. Pilih dari katalog, stok produk, atau jasa.
-    </div>
-
-    <div v-else class="space-y-2">
-      <div
-        v-for="(line, i) in lines"
-        :key="i"
-        class="rounded-panel border p-3 space-y-2"
-        :class="
-          line.lineType === 'service'
-            ? 'border-purple-200 bg-purple-50/40'
-            : line.lineType === 'product'
-              ? 'border-emerald-200 bg-emerald-50/30'
-              : 'border-ink-200'
-        "
-      >
-        <div v-if="line.lineType === 'service'" class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <span class="badge shrink-0" :class="rabLineTypeBadge(line.lineType)">
-              {{ rabLineTypeLabel(line.lineType) }}
-            </span>
-            <button
-              v-if="!disabled"
-              type="button"
-              class="text-red-500 hover:text-red-700 shrink-0"
-              @click="removeLine(i)"
-            >
-              <TrashIcon class="w-4 h-4" />
-            </button>
-          </div>
-          <input
-            v-if="!disabled"
-            :value="line.name"
-            class="input"
-            required
-            placeholder="mis. pasang kamera outdoor"
-            @input="patch(i, { name: $event.target.value })"
-          />
-          <div v-else class="font-medium break-words text-sm">{{ line.name }}</div>
-          <p class="text-xs text-purple-700/80">Tidak ada stok dan tidak ada harga modal.</p>
-        </div>
-        <div v-else class="flex items-start gap-2">
-          <span class="badge shrink-0 mt-0.5" :class="rabLineTypeBadge(line.lineType)">
-            {{ rabLineTypeLabel(line.lineType) }}
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="font-medium break-words text-sm">{{ line.name }}</div>
-            <div v-if="line.code" class="text-xs font-mono text-ink-400">{{ line.code }}</div>
-            <div v-if="line.lineType === 'product'" class="text-xs text-emerald-700">
-              Stok {{ formatNumber(line.stockQuantity ?? 0) }} {{ line.unit || 'pcs' }}
-            </div>
-            <div v-else-if="lineRollHint(line)" class="text-xs text-sky-800 mt-0.5">
-              {{ lineRollHint(line) }} · qty RAB dalam meter
-            </div>
-          </div>
-          <button
-            v-if="!disabled"
-            type="button"
-            class="text-red-500 hover:text-red-700 shrink-0"
-            @click="removeLine(i)"
-          >
-            <TrashIcon class="w-4 h-4" />
-          </button>
-        </div>
-        <div
-          class="grid gap-2"
-          :class="line.lineType === 'service' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'"
-        >
-          <div>
-            <label class="label">{{ line.lineType === 'service' ? 'Qty kerja' : 'Qty' }}</label>
-            <div class="flex gap-1">
-              <button
-                type="button"
-                class="btn-secondary px-2.5"
-                :disabled="disabled || qtyInt(line.quantity) <= 1"
-                @click="bumpQty(i, -1)"
-              >
-                <MinusIcon class="w-4 h-4" />
-              </button>
-              <input
-                :value="qtyInt(line.quantity)"
-                type="number"
-                min="1"
-                step="1"
-                inputmode="numeric"
-                class="input-num w-full"
-                :disabled="disabled"
-                required
-                @change="patchQty(i, $event.target.value)"
-              />
-              <button
-                type="button"
-                class="btn-secondary px-2.5"
-                :disabled="disabled"
-                @click="bumpQty(i, 1)"
-              >
-                <PlusIcon class="w-4 h-4" />
-              </button>
-            </div>
-            <p class="text-[11px] text-ink-400 mt-0.5">
-              {{
-                line.lineType === 'service'
-                  ? line.unit || 'titik / jam / paket'
-                  : line.unit || 'pcs'
-              }}
-            </p>
-          </div>
-          <div v-if="line.lineType !== 'service'">
-            <label class="label">Modal</label>
-            <div class="input-display">{{ formatIDR(line.costPrice) }}</div>
-          </div>
-          <div>
-            <label class="label">Harga jual</label>
-            <IdrInput
-              :model-value="line.salePrice"
-              :disabled="disabled"
-              input-class="w-full"
-              @update:model-value="patch(i, { salePrice: $event })"
-            />
-          </div>
-          <div>
-            <label class="label">Subtotal</label>
-            <div class="input-display">{{ formatIDR(lineAmount(line)) }}</div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="flex flex-wrap justify-end gap-x-4 gap-y-1 text-sm">
+    <div v-if="showTotals && lines.length" class="flex flex-wrap justify-end gap-x-5 gap-y-1 px-4 pb-4 pt-2 text-sm sm:px-6">
       <span class="text-ink-500">Modal {{ formatIDR(totals.totalCost) }}</span>
-      <span class="font-medium">Jual {{ formatIDR(totals.totalSale) }}</span>
-      <span :class="totals.margin >= 0 ? 'text-green-700' : 'text-red-600'">
-        Margin {{ formatIDR(totals.margin) }}
-      </span>
+      <span class="font-semibold">Jual {{ formatIDR(totals.totalSale) }}</span>
+      <span :class="totals.margin >= 0 ? 'text-green-600' : 'text-red-600'">Laba {{ formatIDR(totals.margin) }}</span>
     </div>
 
     <CatalogPickerModal v-if="showCatalog" @close="showCatalog = false" @add="addCatalogItems" />

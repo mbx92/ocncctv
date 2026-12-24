@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/theme/tokens.dart';
@@ -16,10 +17,10 @@ class _Tone {
   final Color bg;
 }
 
-const _tones = {
-  ToastKind.success: _Tone(Palette.green700, Palette.green100),
-  ToastKind.error: _Tone(Color(0xFFB42318), Color(0xFFFEE4E2)),
-  ToastKind.info: _Tone(Accent.c500, Accent.c100),
+_Tone _toneOf(ToastKind k) => switch (k) {
+  ToastKind.success => _Tone(Palette.green700, Palette.green100),
+  ToastKind.error => _Tone(Palette.red700, Palette.red100),
+  ToastKind.info => _Tone(Accent.c500, Accent.c100),
 };
 
 const _width = 360.0;
@@ -119,10 +120,10 @@ class ToastHostState extends State<ToastHost> {
   }
 }
 
-BoxDecoration _cardDecoration() => BoxDecoration(
-  color: Palette.white,
-  borderRadius: BorderRadius.circular(8),
-  border: Border.all(color: InkColor.c100),
+BoxDecoration _cardDecoration(OcnTokens t) => BoxDecoration(
+  color: t.surface,
+  borderRadius: BorderRadius.circular(14),
+  border: Border.all(color: t.border),
   boxShadow: const [
     BoxShadow(color: Color(0x291F2429), blurRadius: 24, offset: Offset(0, 8), spreadRadius: -4),
     BoxShadow(color: Color(0x0F1F2429), blurRadius: 2, offset: Offset(0, 1)),
@@ -138,22 +139,21 @@ class _ToastCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = _tones[entry.kind]!;
+    final tone = _toneOf(entry.kind);
     final card = Container(
       key: Key('toast-${entry.kind.name}'),
-      decoration: _cardDecoration(),
+      decoration: _cardDecoration(context.tokens),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(13),
         child: Stack(
           children: [
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(width: 4, color: tone.fg),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 13, 4, 13),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 6, 14),
                       child: Row(
                         children: [
                           _ToastIcon(kind: entry.kind, tone: tone),
@@ -163,17 +163,22 @@ class _ToastCard extends StatelessWidget {
                               entry.text,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
-                              style: AppFonts.sans(size: 14, weight: FontWeight.w500, color: InkColor.c900, height: 1.4),
+                              style: AppFonts.sans(
+                                size: 14,
+                                weight: FontWeight.w500,
+                                color: context.tokens.text,
+                                height: 1.4,
+                              ),
                             ),
                           ),
                           GestureDetector(
                             key: const Key('toast-close'),
                             behavior: HitTestBehavior.opaque,
                             onTap: onClose,
-                            child: const SizedBox(
+                            child: SizedBox(
                               width: 36,
                               height: 32,
-                              child: Icon(Icons.close_rounded, size: 18, color: InkColor.c400),
+                              child: Icon(HeroiconsOutline.xMark, size: 18, color: InkColor.c400),
                             ),
                           ),
                         ],
@@ -185,7 +190,7 @@ class _ToastCard extends StatelessWidget {
             ),
             if (progress)
               Positioned(
-                left: 4,
+                left: 0,
                 right: 0,
                 bottom: 0,
                 height: 3,
@@ -229,9 +234,12 @@ class _ToastIcon extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(color: tone.bg, shape: BoxShape.circle),
       child: switch (kind) {
-        ToastKind.success => Icon(Icons.check_rounded, size: 16, color: tone.fg),
-        ToastKind.error => Icon(Icons.priority_high_rounded, size: 16, color: tone.fg),
-        ToastKind.info => Text('i', style: AppFonts.sans(size: 14, weight: FontWeight.w700, color: tone.fg, height: 1)),
+        ToastKind.success => Icon(HeroiconsOutline.check, size: 16, color: tone.fg),
+        ToastKind.error => Icon(HeroiconsOutline.exclamationCircle, size: 16, color: tone.fg),
+        ToastKind.info => Text(
+          'i',
+          style: AppFonts.sans(size: 14, weight: FontWeight.w700, color: tone.fg, height: 1),
+        ),
       },
     );
   }

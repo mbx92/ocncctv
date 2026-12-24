@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
     })
     return rows[0]
   } catch (e) {
-    if (e.code === '23505') throw createError({ statusCode: 400, statusMessage: 'Teknisi dengan nama ini sudah ada' })
+    if ((e.cause?.code || e.code) === '23505') throw createError({ statusCode: 400, statusMessage: 'Teknisi dengan nama ini sudah ada' })
     throw e
   }
 })

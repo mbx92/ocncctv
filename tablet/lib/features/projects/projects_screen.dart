@@ -1,24 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../widgets/app_table.dart' show SearchBox;
 import '../../widgets/common.dart';
+import '../access/access_data.dart';
+import '../access/access_tab.dart';
 import '../auth/auth.dart';
 import '../rab/rab_detail_data.dart';
+import '../sales/project_invoice_tab.dart';
+import '../sales/sales_data.dart' show saleForProjectProvider;
 import 'project_data.dart';
 import 'project_dialogs.dart';
 import 'project_files_tab.dart';
 import 'project_tabs.dart';
-import '../sales/project_invoice_tab.dart';
 
-/// K5–K7 · Proyek: daftar di kiri, detail bertab di kanan (potret: bergantian).
+/// Proyek: daftar di kiri, detail bertab di kanan. Potret: bergantian.
 class ProjectsScreen extends ConsumerWidget {
-  const ProjectsScreen({super.key, this.selectedId});
+  const ProjectsScreen({super.key, this.selectedId, this.initialTab, this.action});
 
   final int? selectedId;
+
+  /// Nama tab yang langsung dibuka, mis. dari halaman Akses.
+  final String? initialTab;
+  final AccessAction? action;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -46,76 +55,68 @@ class ProjectsScreen extends ConsumerWidget {
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PageHeader(
+    return LayoutBuilder(
+      builder: (context, c) {
+        final wide = c.maxWidth >= 1000;
+        final id = selectedId;
+        final detail = id == null
+            ? null
+            : _Detail(
+                key: GlobalObjectKey<_DetailState>(id),
+                id: id,
+                wide: wide,
+                initialTab: initialTab,
+                action: action,
+              );
+        if (!wide && detail != null) return detail;
+        final header = PageHeader(
           title: 'Proyek',
-          subtitle: list.hasValue ? '${all.length} proyek · $running berjalan' : null,
+          subtitle: list.hasValue ? '${all.length} proyek, $running sedang dikerjakan' : null,
           actions: [
             if (isAdmin)
               FilledButton.icon(
                 key: const Key('project-add'),
                 onPressed: create,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Tambah Proyek'),
+                icon: const Icon(HeroiconsOutline.plus),
+                label: const Text('Tambah proyek'),
               ),
           ],
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final wide = c.maxWidth >= 1000;
-              final listPanel = _ListPanel(selectedId: selectedId, list: list);
-              if (wide) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(width: 372, child: listPanel),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: selectedId == null
-                            ? const _NoSelection()
-                            : _DetailPanel(key: GlobalObjectKey(selectedId!), id: selectedId!, showBack: false),
-                      ),
-                    ],
-                  ),
-                );
-              }
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                child: selectedId == null
-                    ? listPanel
-                    : _DetailPanel(key: GlobalObjectKey(selectedId!), id: selectedId!, showBack: true),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _NoSelection extends StatelessWidget {
-  const _NoSelection();
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Panel(
-      fill: true,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        );
+        final listing = _ProjectList(selectedId: id, list: list, autoOpen: wide);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.folder_open_outlined, size: 40, color: t.textMuted),
-            const SizedBox(height: 10),
-            Text('Pilih proyek di sebelah kiri', style: AppFonts.sans(size: 15, color: t.textMuted)),
+            header,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: wide
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(width: 340, child: listing),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child:
+                                detail ??
+                                const Align(
+                                  alignment: Alignment.topCenter,
+                                  child: Panel(
+                                    child: EmptyState(
+                                      icon: HeroiconsOutline.folderOpen,
+                                      title: 'Pilih proyek di sebelah kiri',
+                                    ),
+                                  ),
+                                ),
+                          ),
+                        ],
+                      )
+                    : listing,
+              ),
+            ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -123,88 +124,105 @@ class _NoSelection extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Daftar
 
-class _ListPanel extends ConsumerWidget {
-  const _ListPanel({required this.selectedId, required this.list});
+class _ProjectList extends ConsumerStatefulWidget {
+  const _ProjectList({required this.selectedId, required this.list, required this.autoOpen});
 
   final int? selectedId;
   final AsyncValue<List<ProjectSummary>> list;
 
+  /// Layar lebar: buka proyek pertama supaya sisi kanan tidak kosong.
+  final bool autoOpen;
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
+  ConsumerState<_ProjectList> createState() => _ProjectListState();
+}
+
+class _ProjectListState extends ConsumerState<_ProjectList> {
+  late final _search = TextEditingController(text: ref.read(projectQueryProvider));
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    ref.invalidate(projectListProvider);
+    try {
+      await ref.read(projectListProvider.future);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = widget.list;
     final filter = ref.watch(projectFilterProvider);
     final query = ref.watch(projectQueryProvider);
-    final shown = (list.value ?? const <ProjectSummary>[])
-        .where((p) => filter.accepts(p.status) && p.matches(query))
-        .toList();
+    final matched = (list.value ?? const <ProjectSummary>[]).where((p) => p.matches(query)).toList();
+    final shown = matched.where((p) => filter.accepts(p.status)).toList();
 
-    Future<void> refresh() async {
-      ref.invalidate(projectListProvider);
-      try {
-        await ref.read(projectListProvider.future);
-      } catch (_) {}
+    if (widget.autoOpen && widget.selectedId == null && shown.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.selectedId == null) context.go('/projects/${shown.first.id}');
+      });
     }
 
-    return Panel(
-      padding: EdgeInsets.zero,
-      fill: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  key: const Key('project-search'),
-                  onChanged: ref.read(projectQueryProvider.notifier).set,
-                  decoration: const InputDecoration(
-                    hintText: 'Cari nama atau deskripsi…',
-                    prefixIcon: Icon(Icons.search, size: 18),
-                  ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SearchBox(
+          fieldKey: const Key('project-search'),
+          hint: 'Nama atau pelanggan',
+          width: null,
+          controller: _search,
+          onChanged: ref.read(projectQueryProvider.notifier).set,
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TabStrip<ProjectFilter>(
+            items: [
+              for (final f in ProjectFilter.values)
+                TabItem(
+                  f,
+                  f.label,
+                  count: matched.where((p) => f.accepts(p.status)).length,
+                  key: Key('project-filter-${f.name}'),
                 ),
-                const SizedBox(height: 10),
-                SegmentedTabs<ProjectFilter>(
-                  values: ProjectFilter.values,
-                  value: filter,
-                  label: (f) => f.label,
-                  onChanged: ref.read(projectFilterProvider.notifier).set,
-                  keyPrefix: 'project-filter',
-                ),
-              ],
-            ),
+            ],
+            value: filter,
+            onChanged: ref.read(projectFilterProvider.notifier).set,
           ),
-          const Divider(),
-          Expanded(
-            child: switch (list) {
-              AsyncValue(:final error?) when !list.hasValue => ErrorView(error: error, onRetry: refresh),
-              AsyncValue(hasValue: true) => RefreshIndicator(
-                onRefresh: refresh,
-                child: shown.isEmpty
-                    ? ListView(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Text(
-                              'Tidak ada proyek ${filter == ProjectFilter.all ? '' : filter.label.toLowerCase()} yang cocok.',
-                              textAlign: TextAlign.center,
-                              style: AppFonts.sans(size: 14, color: t.textMuted),
-                            ),
+        ),
+        const SizedBox(height: 12),
+        Expanded(
+          child: switch (list) {
+            AsyncValue(:final error?) when !list.hasValue => ErrorView(error: error, onRetry: _refresh),
+            AsyncValue(hasValue: true) => RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 24),
+                children: [
+                  Panel(
+                    padding: const EdgeInsets.all(12),
+                    child: shown.isEmpty
+                        ? EmptyState(
+                            icon: HeroiconsOutline.folderOpen,
+                            title: query.trim().isEmpty
+                                ? 'Belum ada proyek ${filter.label.toLowerCase()}'
+                                : 'Tidak ada proyek ${filter.label.toLowerCase()} yang cocok',
+                          )
+                        : Column(
+                            children: [for (final p in shown) _ProjectRow(p: p, selected: p.id == widget.selectedId)],
                           ),
-                        ],
-                      )
-                    : ListView.separated(
-                        itemCount: shown.length,
-                        separatorBuilder: (_, _) => const Divider(),
-                        itemBuilder: (context, i) => _ProjectRow(p: shown[i], selected: shown[i].id == selectedId),
-                      ),
+                  ),
+                ],
               ),
-              _ => const LoadingView(),
-            },
-          ),
-        ],
-      ),
+            ),
+            _ => const LoadingView(),
+          },
+        ),
+      ],
     );
   }
 }
@@ -218,52 +236,39 @@ class _ProjectRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final compact = formatCompactIDR(p.revenue).replaceFirst('Rp ', '');
-    return Material(
-      color: selected ? Accent.c50 : t.surface,
-      child: InkWell(
-        key: ValueKey('project-row-${p.id}'),
-        onTap: () => context.go('/projects/${p.id}'),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(13, 12, 16, 12),
-          decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: selected ? t.primary : Colors.transparent, width: 3)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      p.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.sans(size: 15, weight: FontWeight.w600, color: t.text),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    p.revenue == 0 ? '—' : compact,
-                    style: AppFonts.mono(size: 14, weight: FontWeight.w600, color: t.text),
-                  ),
-                ],
-              ),
-              if (p.subtitle.isNotEmpty) ...[
-                const SizedBox(height: 2),
+    final date = p.keyDate;
+    return SelectableTile(
+      key: ValueKey('project-row-${p.id}'),
+      selected: selected,
+      onTap: () => context.go('/projects/${p.id}'),
+      child: Row(
+        children: [
+          Semantics(label: '${(p.paidShare * 100).round()}% terbayar', child: MiniRing(p.paidShare, size: 36)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  p.subtitle,
+                  p.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(size: 15, weight: FontWeight.w600, color: t.text),
+                ),
+                Text(
+                  [p.customerName ?? 'Tanpa pelanggan', if (p.status == ProjectStatus.pending) 'dari ERP'].join(', '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppFonts.sans(size: 13, color: t.textMuted),
                 ),
               ],
-              const SizedBox(height: 6),
-              StatusBadge(p.status.label, tone: p.status.tone),
-            ],
+            ),
           ),
-        ),
+          if (date != null) ...[
+            const SizedBox(width: 10),
+            Text(formatDayMonth(date), style: AppFonts.sans(size: 13, color: t.text)),
+          ],
+        ],
       ),
     );
   }
@@ -272,176 +277,356 @@ class _ProjectRow extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Detail
 
-enum _Tab { info, files, items, invoice, revenue }
+enum _Tab { info, items, invoice, revenue, access, files }
 
-class _DetailPanel extends ConsumerStatefulWidget {
-  const _DetailPanel({super.key, required this.id, required this.showBack});
+class _Detail extends ConsumerStatefulWidget {
+  const _Detail({super.key, required this.id, required this.wide, this.initialTab, this.action});
 
   final int id;
-  final bool showBack;
+  final bool wide;
+  final String? initialTab;
+  final AccessAction? action;
 
   @override
-  ConsumerState<_DetailPanel> createState() => _DetailPanelState();
+  ConsumerState<_Detail> createState() => _DetailState();
 }
 
-class _DetailPanelState extends ConsumerState<_DetailPanel> {
-  _Tab _tab = _Tab.info;
+class _DetailState extends ConsumerState<_Detail> {
+  late _Tab _tab = _Tab.values.asNameMap()[widget.initialTab] ?? _Tab.info;
+  late AccessAction? _action = widget.action;
+  final _draft = ItemsDraft();
+  final _scroll = ScrollController();
+
+  @override
+  void didUpdateWidget(_Detail old) {
+    super.didUpdateWidget(old);
+    final wish = _Tab.values.asNameMap()[widget.initialTab];
+    if (old.initialTab != widget.initialTab && wish != null) _tab = wish;
+    if (old.action != widget.action) _action = widget.action;
+  }
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _open(_Tab tab) => setState(() => _tab = tab);
 
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(projectDetailProvider(widget.id));
     final isAdmin = ref.watch(authControllerProvider).value?.isAdmin ?? false;
-    return Panel(
-      padding: EdgeInsets.zero,
-      fill: true,
-      child: switch (async) {
-        AsyncValue(:final value?) => _detail(value, isAdmin),
-        AsyncValue(:final error?) => ErrorView(
-          error: error,
-          onRetry: () => ref.invalidate(projectDetailProvider(widget.id)),
-        ),
-        _ => const LoadingView(),
-      },
-    );
+    return switch (async) {
+      AsyncValue(:final value?) => _detail(value, isAdmin),
+      AsyncValue(:final error?) => ErrorView(
+        error: error,
+        onRetry: () => ref.invalidate(projectDetailProvider(widget.id)),
+      ),
+      _ => const LoadingView(),
+    };
   }
 
   Widget _detail(ProjectDetail p, bool isAdmin) {
-    final t = context.tokens;
-
-    Future<void> editInfo() async {
-      final input = await showProjectInfoDialog(context, initial: p);
-      if (input == null || !mounted) return;
-      await runProjectAction(
-        context,
-        ref,
-        p.id,
-        () => ref
-            .read(projectRepositoryProvider)
-            .updateInfo(
-              p.id,
-              name: input.name,
-              customerName: input.customerName,
-              jobType: input.jobType,
-              description: input.description,
-            ),
-        success: 'Info proyek disimpan',
-      );
-    }
-
+    _draft.sync(p);
+    final files = ref.watch(projectFilesProvider(p.id)).value;
+    final access = ref.watch(projectAccessProvider(p.id)).value;
+    final wide = widget.wide;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Money(p: p),
+        const SizedBox(height: 16),
+        TabStrip<_Tab>(
+          items: [
+            const TabItem(_Tab.info, 'Ringkasan', key: Key('project-tab-info')),
+            TabItem(_Tab.items, 'Item', count: p.itemCount, key: const Key('project-tab-items')),
+            const TabItem(_Tab.invoice, 'Invoice', key: Key('project-tab-invoice')),
+            const TabItem(_Tab.revenue, 'Revenue & upah', key: Key('project-tab-revenue')),
+            TabItem(_Tab.access, 'Akses', count: access?.accesses.length, key: const Key('project-tab-access')),
+            TabItem(_Tab.files, 'File', count: files?.length, key: const Key('project-tab-files')),
+          ],
+          value: _tab,
+          onChanged: _open,
+        ),
+        const SizedBox(height: 16),
+        switch (_tab) {
+          _Tab.info => ProjectInfoTab(p: p, canEdit: isAdmin, onOpenItems: () => _open(_Tab.items)),
+          _Tab.items => ProjectItemsTab(p: p, draft: _draft, canEdit: isAdmin),
+          _Tab.revenue => ProjectRevenueTab(p: p, canEdit: isAdmin),
+          _Tab.access => ProjectAccessTab(
+            projectId: p.id,
+            projectName: p.name,
+            customerName: p.customerName ?? '',
+            projectDone: p.status == ProjectStatus.done,
+            action: _action,
+            onActionTaken: () => _action = null,
+          ),
+          _Tab.files => ProjectFilesTab(projectId: p.id),
+          _Tab.invoice => ProjectInvoiceTab(p: p, canEdit: isAdmin),
+        },
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(widget.showBack ? 8 : 20, 14, 16, 0),
-          child: Row(
-            children: [
-              if (widget.showBack)
-                IconButton(
-                  key: const Key('project-back'),
-                  tooltip: 'Kembali ke daftar',
-                  onPressed: () => context.go('/projects'),
-                  icon: const Icon(Icons.arrow_back),
-                ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      p.name,
-                      key: const Key('project-title'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppFonts.sans(size: 19, weight: FontWeight.w600, color: t.textTitle),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
+        if (!wide) _Heading(p: p, isAdmin: isAdmin, wide: false),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => refreshProject(ref, p.id),
+            child: SingleChildScrollView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(wide ? 0 : 32, 0, wide ? 0 : 32, 24),
+              child: wide
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        StatusBadge(p.status.label, tone: p.status.tone),
-                        const SizedBox(width: 10),
-                        Flexible(
-                          child: Text(
-                            p.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppFonts.sans(size: 13, color: t.textMuted),
-                          ),
-                        ),
+                        _Heading(p: p, isAdmin: isAdmin, wide: true),
+                        body,
                       ],
+                    )
+                  : body,
+            ),
+          ),
+        ),
+        ItemsSaveBar(
+          p: p,
+          draft: _draft,
+          padding: EdgeInsets.fromLTRB(wide ? 0 : 32, 0, wide ? 0 : 32, 20),
+          onOpen: _tab == _Tab.items ? null : () => _open(_Tab.items),
+        ),
+      ],
+    );
+  }
+}
+
+/// Judul proyek, tombol tahap berikutnya, dan menu aksi lain.
+class _Heading extends ConsumerWidget {
+  const _Heading({required this.p, required this.isAdmin, required this.wide});
+
+  final ProjectDetail p;
+  final bool isAdmin;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = context.tokens;
+    final repo = ref.read(projectRepositoryProvider);
+    final today = DateUtils.dateOnly(DateTime.now());
+
+    Future<void> run(Future<void> Function() call, String success) =>
+        runProjectAction(context, ref, p.id, call, success: success);
+
+    Future<void> editInfo() async {
+      final input = await showProjectInfoDialog(context, initial: p);
+      if (input == null || !context.mounted) return;
+      await run(
+        () => repo.updateInfo(
+          p.id,
+          name: input.name,
+          customerName: input.customerName,
+          jobType: input.jobType,
+          description: input.description,
+        ),
+        'Info proyek disimpan',
+      );
+    }
+
+    Future<void> schedule() async {
+      final d = await showDatePicker(
+        context: context,
+        initialDate: p.plannedStartDate ?? today,
+        firstDate: DateTime(2020),
+        lastDate: DateTime(today.year + 2, 12, 31),
+        helpText: 'Tanggal akan dimulai',
+      );
+      if (d != null && context.mounted) await run(() => repo.schedule(p.id, d), 'Tanggal rencana disimpan');
+    }
+
+    Future<void> start() async {
+      final ok = await confirmDialog(
+        context,
+        title: 'Mulai proyek',
+        message: '${p.name} dicatat mulai hari ini, ${formatDate(today)}.',
+        confirmText: 'Mulai',
+      );
+      if (ok && context.mounted) await run(() => repo.start(p.id, today), 'Proyek dimulai');
+    }
+
+    Future<void> complete() async {
+      final ok = await confirmDialog(
+        context,
+        title: 'Proyek selesai',
+        message:
+            '${p.name} dicatat selesai hari ini, ${formatDate(today)}. Item proyek tidak bisa diubah lagi setelahnya.',
+        confirmText: 'Tandai selesai',
+      );
+      if (ok && context.mounted) await run(() => repo.complete(p.id, today), 'Proyek ditandai selesai');
+    }
+
+    final canSchedule = p.status.notStarted;
+    final actions = <Widget>[
+      if (isAdmin || canSchedule)
+        PopupMenuButton<VoidCallback>(
+          key: const Key('project-menu'),
+          tooltip: 'Aksi lain',
+          onSelected: (f) => f(),
+          itemBuilder: (_) => [
+            if (isAdmin) PopupMenuItem(key: const Key('project-edit'), value: editInfo, child: const Text('Ubah info')),
+            if (canSchedule)
+              PopupMenuItem(
+                key: const Key('project-schedule'),
+                value: schedule,
+                child: Text(p.plannedStartDate == null ? 'Jadwalkan' : 'Ubah tanggal rencana'),
+              ),
+          ],
+          icon: const Icon(HeroiconsOutline.ellipsisHorizontal),
+        ),
+      if (p.hasRab)
+        OutlinedButton(
+          key: const Key('project-open-rab'),
+          onPressed: () => context.go('/rab/${p.rabId}'),
+          child: const Text('Buka RAB'),
+        ),
+      if (canSchedule)
+        FilledButton.icon(
+          key: const Key('project-start'),
+          onPressed: start,
+          icon: const Icon(HeroiconsOutline.play),
+          label: const Text('Mulai'),
+        )
+      else if (p.status == ProjectStatus.inProgress)
+        FilledButton.icon(
+          key: const Key('project-complete'),
+          onPressed: complete,
+          icon: const Icon(HeroiconsOutline.check),
+          label: const Text('Tandai selesai'),
+        ),
+    ];
+    if (!wide) {
+      return PageHeader(
+        title: p.name,
+        titleKey: const Key('project-title'),
+        subtitle: p.subtitle,
+        badge: StatusBadge(p.status.label, tone: p.status.tone),
+        back: 'Proyek',
+        onBack: () => context.go('/projects'),
+        actions: actions,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.name,
+                  key: const Key('project-title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(size: 22, weight: FontWeight.w600, color: t.textTitle),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  p.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppFonts.sans(size: 13, color: t.textMuted),
+                ),
+              ],
+            ),
+          ),
+          for (final a in actions) ...[const SizedBox(width: 8), a],
+        ],
+      ),
+    );
+  }
+}
+
+/// Panel gelap: cincin terbayar dan margin, lalu empat angka.
+class _Money extends ConsumerWidget {
+  const _Money({required this.p});
+
+  final ProjectDetail p;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final f = p.finance;
+    final sale = ref.watch(saleForProjectProvider(p.id)).value;
+    final value = f.revenue;
+    final paid = sale?.paid == true ? value : p.downPaymentTotal;
+    final left = value > paid ? value - paid : 0;
+    final share = value <= 0 ? 0.0 : (paid / value).clamp(0, 1).toDouble();
+    final margin = f.marginPercent;
+
+    Widget figure(int i, String label, int amount, {Color? color}) => Column(
+      key: Key('kpi-$i'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppFonts.sans(size: 13, color: NightPanel.muted),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            formatIDR(amount),
+            style: AppFonts.sans(size: 22, weight: FontWeight.w600, color: color ?? NightPanel.text),
+          ),
+        ),
+      ],
+    );
+
+    return NightPanel(
+      child: Row(
+        children: [
+          RingGauge(
+            outer: share,
+            inner: margin == null ? null : (margin / 100).clamp(0, 1).toDouble(),
+            value: '${(share * 100).round()}%',
+            caption: 'terbayar',
+          ),
+          const SizedBox(width: 24),
+          Expanded(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: figure(0, 'Nilai proyek', value)),
+                    const SizedBox(width: 16),
+                    Expanded(child: figure(1, 'Sudah dibayar', paid)),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(child: figure(2, 'Sisa', left)),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: figure(
+                        3,
+                        margin == null ? 'Laba' : 'Laba, margin ${formatPercent(margin, digits: 0)}',
+                        f.profit,
+                        color: f.profit < 0 ? Palette.red300 : null,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              if (isAdmin)
-                OutlinedButton.icon(
-                  key: const Key('project-edit'),
-                  onPressed: editInfo,
-                  icon: const Icon(Icons.edit_outlined, size: 18),
-                  label: const Text('Ubah info'),
-                ),
-              if (p.hasRab) ...[
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  key: const Key('project-open-rab'),
-                  onPressed: () => context.go('/rab/${p.rabId}'),
-                  icon: const Icon(Icons.assignment_outlined, size: 18),
-                  label: const Text('Buka RAB'),
-                ),
               ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 44,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
-              for (final (tab, label) in [
-                (_Tab.info, 'Info'),
-                (_Tab.files, 'File'),
-                (_Tab.items, 'Item'),
-                (_Tab.invoice, 'Invoice'),
-                (_Tab.revenue, 'Revenue'),
-              ])
-                InkWell(
-                  key: Key('project-tab-${tab.name}'),
-                  onTap: () => setState(() => _tab = tab),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: _tab == tab ? t.primary : Colors.transparent, width: 2)),
-                    ),
-                    child: Text(
-                      label,
-                      style: AppFonts.sans(
-                        size: 15,
-                        weight: _tab == tab ? FontWeight.w600 : FontWeight.w400,
-                        color: _tab == tab ? t.primaryText : t.textMuted,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const Divider(),
-        Expanded(
-          child: switch (_tab) {
-            _Tab.info => ProjectInfoTab(
-              p: p,
-              canEdit: isAdmin,
-              onOpenItems: () => setState(() => _tab = _Tab.items),
             ),
-            _Tab.items => ProjectItemsTab(p: p, canEdit: isAdmin),
-            _Tab.revenue => ProjectRevenueTab(p: p, canEdit: isAdmin),
-            _Tab.files => ProjectFilesTab(projectId: p.id),
-            _Tab.invoice => ProjectInvoiceTab(p: p),
-          },
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 }

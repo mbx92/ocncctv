@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
@@ -84,34 +85,30 @@ class _RabHeaderDialogState extends State<_RabHeaderDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final creating = widget.initial == null;
     return AlertDialog(
       title: Text(creating ? 'RAB baru' : 'Ubah data RAB'),
       content: SizedBox(
-        width: 480,
+        width: 560,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SmallLabel('Nama pelanggan'),
-              const SizedBox(height: 6),
+              const FieldLabel('Nama pelanggan', first: true),
               TextField(
                 key: const Key('rab-form-customer'),
                 controller: _customer,
                 autofocus: creating,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(hintText: 'mis. Hotel Tunjungan'),
+                decoration: const InputDecoration(hintText: 'Hotel Tunjungan'),
               ),
-              const SizedBox(height: 14),
-              const SmallLabel('Judul pekerjaan'),
-              const SizedBox(height: 6),
+              const FieldLabel('Judul pekerjaan'),
               TextField(
                 key: const Key('rab-form-title'),
                 controller: _title,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(hintText: 'mis. CCTV Lobby & Parkir'),
+                decoration: const InputDecoration(hintText: 'CCTV lobby dan parkir'),
               ),
               const SizedBox(height: 14),
               Row(
@@ -121,24 +118,12 @@ class _RabHeaderDialogState extends State<_RabHeaderDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SmallLabel('Tanggal survei'),
-                        const SizedBox(height: 6),
-                        OutlinedButton(
+                        const FieldLabel('Tanggal survei', first: true),
+                        PickerField(
                           key: const Key('rab-form-date'),
-                          onPressed: _pickDate,
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            // 40 px tanpa margin sentuh tambahan → sejajar dengan pilihan tipe di sebelahnya.
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(formatDate(_date), style: AppFonts.sans(size: 14, color: t.text)),
-                              ),
-                              Icon(Icons.calendar_today_outlined, size: 16, color: t.textMuted),
-                            ],
-                          ),
+                          text: formatDate(_date),
+                          icon: HeroiconsOutline.calendar,
+                          onTap: _pickDate,
                         ),
                       ],
                     ),
@@ -148,15 +133,13 @@ class _RabHeaderDialogState extends State<_RabHeaderDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SmallLabel('Tipe pekerjaan'),
-                        const SizedBox(height: 6),
-                        // Satu baris setinggi tombol tanggal (chip Wrap dulu turun & menumpuk di kolom sempit).
+                        const FieldLabel('Tipe pekerjaan', first: true),
                         SegmentedTabs<JobType>(
+                          expand: true,
                           values: JobType.values,
                           value: _jobType,
                           label: (j) => j.label,
                           keyPrefix: 'rab-form-job',
-                          height: 40,
                           onChanged: (j) => setState(() => _jobType = j),
                         ),
                       ],
@@ -164,14 +147,12 @@ class _RabHeaderDialogState extends State<_RabHeaderDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 14),
-              const SmallLabel('Catatan (opsional)'),
-              const SizedBox(height: 6),
+              const FieldLabel('Catatan'),
               TextField(
                 key: const Key('rab-form-notes'),
                 controller: _notes,
                 maxLines: 2,
-                decoration: const InputDecoration(hintText: 'mis. 12 titik, rekaman 30 hari'),
+                decoration: const InputDecoration(hintText: 'Boleh dikosongkan'),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -182,7 +163,7 @@ class _RabHeaderDialogState extends State<_RabHeaderDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
         FilledButton(
           key: const Key('rab-form-submit'),
           onPressed: _submit,
@@ -272,14 +253,13 @@ class _LineDialogState extends State<_LineDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_isService) ...[
-              const SmallLabel('Nama jasa'),
-              const SizedBox(height: 6),
+              const FieldLabel('Nama jasa', first: true),
               TextField(
                 key: const Key('line-name'),
                 controller: _name,
                 autofocus: l == null,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(hintText: 'mis. Jasa pasang kamera outdoor'),
+                decoration: const InputDecoration(hintText: 'Jasa pasang kamera outdoor'),
               ),
               const SizedBox(height: 14),
             ],
@@ -298,7 +278,7 @@ class _LineDialogState extends State<_LineDialog> {
                         keyboardType: TextInputType.number,
                         inputFormatters: digits,
                         onChanged: (_) => setState(() {}),
-                        style: AppFonts.mono(size: 15, color: t.text),
+                        style: AppFonts.sans(size: 15, color: t.text),
                       ),
                     ],
                   ),
@@ -309,8 +289,7 @@ class _LineDialogState extends State<_LineDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const SmallLabel('Satuan'),
-                        const SizedBox(height: 6),
+                        const FieldLabel('Satuan', first: true),
                         AppSelect<String>(
                           key: const Key('line-unit'),
                           value: _unit,
@@ -328,15 +307,14 @@ class _LineDialogState extends State<_LineDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SmallLabel('Harga jual / satuan'),
-                      const SizedBox(height: 6),
+                      const FieldLabel('Harga jual per satuan', first: true),
                       TextField(
                         key: const Key('line-price'),
                         controller: _price,
                         keyboardType: TextInputType.number,
                         inputFormatters: digits,
                         onChanged: (_) => setState(() {}),
-                        style: AppFonts.mono(size: 15, color: t.text),
+                        style: AppFonts.sans(size: 15, color: t.text),
                         decoration: const InputDecoration(prefixText: 'Rp '),
                       ),
                     ],
@@ -354,14 +332,14 @@ class _LineDialogState extends State<_LineDialog> {
                   _kv(context, 'Jumlah', formatIDR(qty * price), strong: true),
                   if (l != null && l.lineType != LineType.service) ...[
                     const SizedBox(height: 4),
-                    _kv(context, 'Modal / ${l.unit}', formatIDR(l.costPrice)),
+                    _kv(context, 'Modal per ${l.unit}', formatIDR(l.costPrice)),
                     const SizedBox(height: 4),
                     _kv(
                       context,
                       'Margin baris',
                       price == 0
-                          ? '—'
-                          : '${formatPercent((price - l.costPrice) / price * 100)} · ${formatIDR(qty * (price - l.costPrice))}',
+                          ? 'Belum ada harga'
+                          : '${formatPercent((price - l.costPrice) / price * 100)}, ${formatIDR(qty * (price - l.costPrice))}',
                       color: price < l.costPrice ? Palette.red600 : null,
                     ),
                   ],
@@ -385,10 +363,10 @@ class _LineDialogState extends State<_LineDialog> {
             key: const Key('line-delete'),
             onPressed: () => Navigator.pop(context, const LineEdit.delete()),
             style: TextButton.styleFrom(foregroundColor: Palette.red600),
-            icon: const Icon(Icons.delete_outline, size: 18),
+            icon: const Icon(HeroiconsOutline.trash, size: 18),
             label: const Text('Hapus baris'),
           ),
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
         FilledButton(key: const Key('line-save'), onPressed: _submit, child: Text(l == null ? 'Tambah' : 'Simpan')),
       ],
     );
@@ -404,7 +382,7 @@ Widget _kv(BuildContext context, String k, String v, {bool strong = false, Color
       ),
       Text(
         v,
-        style: AppFonts.mono(size: 13, weight: strong ? FontWeight.w600 : FontWeight.w400, color: color ?? t.text),
+        style: AppFonts.sans(size: 13, weight: strong ? FontWeight.w600 : FontWeight.w400, color: color ?? t.text),
       ),
     ],
   );
@@ -451,7 +429,7 @@ class _LotDialogState extends State<_LotDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Klem, konektor, isolasi, dsb. Pelanggan hanya melihat 1 Lot, bukan rinciannya.',
+              'Klem, konektor, isolasi, dan sejenisnya. Pelanggan hanya melihat 1 lot, bukan rinciannya.',
               style: AppFonts.sans(size: 13, color: t.textMuted),
             ),
             const SizedBox(height: 14),
@@ -486,7 +464,7 @@ class _LotDialogState extends State<_LotDialog> {
                   LengthLimitingTextInputFormatter(12),
                   ThousandsFormatter(),
                 ],
-                style: AppFonts.mono(size: 15, color: t.text),
+                style: AppFonts.sans(size: 15, color: t.text),
                 decoration: const InputDecoration(prefixText: 'Rp '),
               ),
             ],
@@ -494,7 +472,7 @@ class _LotDialogState extends State<_LotDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
+        OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
         FilledButton(
           key: const Key('lot-save'),
           onPressed: () => Navigator.pop(context, _preset ?? parseDigits(_custom.text)),

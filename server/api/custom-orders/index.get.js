@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, lte } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { loadRabLines, withRabTotals } from '../../utils/customOrders.js'
 import { normalizeJobType } from '../../utils/jobType.js'
+import { localDateStr } from '../../utils/dates.js'
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event)
@@ -23,5 +24,16 @@ export default defineEventHandler(async (event) => {
     db,
     rows.map((r) => r.id)
   )
-  return rows.map((row) => withRabTotals(row, lineMap.get(row.id) || []))
+  // Tanggal deal = saat proyeknya dibuat; RAB sendiri hanya menyimpan tanggal penawaran.
+  const projectIds = rows.map((r) => r.projectId).filter(Boolean)
+  const projects = projectIds.length
+    ? await db
+      .select({ id: schema.products.id, createdAt: schema.products.createdAt })
+      .from(schema.products)
+      .where(inArray(schema.products.id, projectIds))
+    : []
+  const dealDates = new Map(projects.map((p) => [p.id, p.createdAt ? localDateStr(p.createdAt) : null]))
+  return rows.map((row) =>
+    withRabTotals(row, lineMap.get(row.id) || [], { dealDate: dealDates.get(row.projectId) || null })
+  )
 })

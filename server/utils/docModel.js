@@ -240,3 +240,25 @@ export function quoteDoc(q) {
     business
   }
 }
+
+// ---------- Penulisan di lembar dokumen ----------
+// Model di atas tetap memakai label lama karena tablet yang belum diperbarui membacanya juga.
+
+/** "JATUH TEMPO" → "Jatuh tempo". Teks campuran dibiarkan. */
+export function docCase(label) {
+  const s = String(label ?? '')
+  return s && s === s.toUpperCase() ? s.charAt(0) + s.slice(1).toLowerCase() : s
+}
+
+/** Pemisah lama "·" dan "—" ditulis dengan koma. */
+export function docText(value) {
+  return String(value ?? '').replace(/ [·—] /g, ', ')
+}
+
+/** "− 9.200.000" → "- Rp 9.200.000"; "685.000" → "Rp 685.000". */
+export function docMoney(value) {
+  const s = String(value ?? '').trim()
+  const m = /^([−+-])\s*(.*)$/.exec(s)
+  if (m) return `${m[1] === '+' ? '+' : '-'} ${docMoney(m[2])}`
+  return s.startsWith('Rp') ? s : `Rp ${s}`
+}

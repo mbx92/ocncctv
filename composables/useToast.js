@@ -1,12 +1,10 @@
 // Konfigurasi global toast — dipakai ToastContainer & default useToast().
 export const toastConfig = {
-  /** 'top' | 'bottom' */
-  position: 'top',
+  /** 'top' | 'bottom'. Bawah: tidak menutupi tombol di kepala halaman. */
+  position: 'bottom',
   /** Durasi auto-dismiss default (ms) per jenis. 0 = tidak auto-dismiss. */
   duration: 3000,
-  errorDuration: 5000,
-  /** Lebar maksimum kontainer toast */
-  maxWidthClass: 'max-w-sm'
+  errorDuration: 5000
 }
 
 // State singleton (module-level) sehingga <ToastContainer /> yang dipasang sekali
@@ -19,8 +17,7 @@ export function useToast() {
   const config = {
     position: runtimeToast.position || toastConfig.position,
     duration: runtimeToast.duration ?? toastConfig.duration,
-    errorDuration: runtimeToast.errorDuration ?? toastConfig.errorDuration,
-    maxWidthClass: runtimeToast.maxWidthClass || toastConfig.maxWidthClass
+    errorDuration: runtimeToast.errorDuration ?? toastConfig.errorDuration
   }
 
   // Satu toast saja di layar (tanpa tumpukan): pesan baru menggantikan yang lama.
@@ -32,6 +29,8 @@ export function useToast() {
       id,
       message,
       title: opts.title || '',
+      // { label, onClick } — mis. "Urungkan"
+      action: opts.action || null,
       type,
       duration,
       remaining: duration,

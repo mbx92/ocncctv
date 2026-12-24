@@ -61,11 +61,12 @@ String formatDayMonth(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 /// → "24 Nov 2026"
 String formatDate(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
-/// Rentang ringkas: "1 – 28 Nov 2026", "28 Okt – 3 Nov 2026", "20 Des 2025 – 5 Jan 2026".
+/// Rentang ringkas: "1 sampai 28 Nov 2026", "28 Okt sampai 3 Nov 2026".
 String formatRange(DateTime from, DateTime to) {
-  if (from.year != to.year) return '${formatDate(from)} – ${formatDate(to)}';
-  if (from.month != to.month) return '${formatDayMonth(from)} – ${formatDate(to)}';
-  return '${from.day} – ${formatDate(to)}';
+  if (from.year != to.year) return '${formatDate(from)} sampai ${formatDate(to)}';
+  if (from.month != to.month) return '${formatDayMonth(from)} sampai ${formatDate(to)}';
+  if (from.day == to.day) return formatDate(to);
+  return '${from.day} sampai ${formatDate(to)}';
 }
 
 const _ones = [
@@ -136,6 +137,28 @@ const monthNamesLong = [
 
 const weekdayNames = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
+/// → "Selasa, 24 November"
+String formatDayLong(DateTime d) => '${weekdayNames[d.weekday - 1]}, ${d.day} ${monthNamesLong[d.month - 1]}';
+
+/// → "November 2026"
+String formatMonth(DateTime d) => '${monthNamesLong[d.month - 1]} ${d.year}';
+
 /// → "Selasa, 24 November 2026"
 String formatLongDate(DateTime d) =>
     '${weekdayNames[d.weekday - 1]}, ${d.day} ${monthNamesLong[d.month - 1]} ${d.year}';
+
+/// "hari ini", "kemarin", "5 hari lalu", "2 hari lagi".
+String relativeDay(DateTime d, [DateTime? now]) {
+  final n = now ?? DateTime.now();
+  final diff = DateTime.utc(n.year, n.month, n.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+  return switch (diff) {
+    0 => 'hari ini',
+    1 => 'kemarin',
+    -1 => 'besok',
+    > 0 => '$diff hari lalu',
+    _ => '${-diff} hari lagi',
+  };
+}
+
+/// Catatan lama memakai "·", "→", dan garis panjang; di layar ditulis dengan koma.
+String plainText(String? s) => (s ?? '').replaceAll(RegExp(' [·→–—] '), ', ');

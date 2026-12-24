@@ -10,8 +10,10 @@ export function presentUser(row) {
 }
 
 export function userUniqueError(err, role) {
-  if (err?.code !== '23505') return null
-  const detail = String(err.detail || err.constraint || '')
+  // Drizzle membungkus galat PostgreSQL di `cause`.
+  const pg = err?.cause?.code ? err.cause : err
+  if (pg?.code !== '23505') return null
+  const detail = String(pg.detail || pg.constraint || '')
   if (detail.includes('technician_id') || detail.includes('users_technician_id')) {
     return createError({ statusCode: 409, statusMessage: 'Teknisi ini sudah punya akun' })
   }

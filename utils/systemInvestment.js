@@ -3,8 +3,8 @@
 // hasil = setoran dari partner (skema bebas: bagi hasil, setoran tetap, dividen, …).
 
 export const BUSINESS_MODELS = [
-  { value: 'sale', label: 'Dijual ke klien', hint: 'Penawaran → kontrak → termin pembayaran' },
-  { value: 'investment', label: 'Investasi (diserahkan ke partner)', hint: 'Modal sendiri, hasil dari partner' }
+  { value: 'sale', label: 'Dijual ke klien', hint: 'Penawaran, kontrak, lalu termin pembayaran' },
+  { value: 'investment', label: 'Investasi', hint: 'Diserahkan ke partner. Modal sendiri, hasil dari partner' }
 ]
 
 export function isInvestment(project) {
@@ -88,7 +88,7 @@ export function investmentSummary({ cashInvested = 0, laborValue = 0, returns = 
 // diperkirakan dari modal & hasil yang sudah diterima.
 
 export const SHARE_BASES = [
-  { value: 'revenue', label: 'Omzet', hint: 'Disarankan — mudah dicek' },
+  { value: 'revenue', label: 'Omzet', hint: 'Disarankan, mudah dicek' },
   { value: 'profit', label: 'Laba bersih', hint: 'Sulit diverifikasi' }
 ]
 

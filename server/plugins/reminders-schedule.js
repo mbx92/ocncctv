@@ -1,4 +1,5 @@
 import { dispatchPushReminders } from '../utils/reminders.js'
+import { purgeExpiredReveals } from '../utils/deviceAccess.js'
 import { runServiceChecksQuietly } from '../utils/subscriptionService.js'
 
 const TIME_ZONE = 'Asia/Jakarta'
@@ -25,6 +26,7 @@ function jakartaParts(date = new Date()) {
 async function dispatchQuietly(reason) {
   // Blokir otomatis dulu supaya peringatan/penangguhan hari ini ikut di push.
   await runServiceChecksQuietly(reason)
+  await purgeExpiredReveals().catch((e) => console.error('[OCN] Hapus password sementara gagal:', e.message || e))
   try {
     const result = await dispatchPushReminders()
     console.log(

@@ -33,6 +33,13 @@ export default defineEventHandler(async (event) => {
     quoteOfficialSignHint: String(body.quoteOfficialSignHint || '').replace(/\r\n/g, '\n').trim() || null,
     invoiceShareTtlDays: clampShareTtlDays(body.invoiceShareTtlDays)
   }
+  // Kolom baru: tablet lama tidak mengirimnya, jadi hanya diubah bila ada.
+  if (Object.prototype.hasOwnProperty.call(body, 'docStyle')) patch.docStyle = body.docStyle === 'resmi' ? 'resmi' : 'ringkas'
+  if (Object.prototype.hasOwnProperty.call(body, 'accessStatements')) {
+    patch.accessStatements = String(body.accessStatements || '').replace(/\r\n/g, '\n').trim().slice(0, 2000) || null
+  }
+  if (Object.prototype.hasOwnProperty.call(body, 'accessLinkDays')) patch.accessLinkDays = Math.min(Math.max(Math.round(Number(body.accessLinkDays)) || 7, 1), 30)
+  if (Object.prototype.hasOwnProperty.call(body, 'accessHideSeconds')) patch.accessHideSeconds = Math.min(Math.max(Math.round(Number(body.accessHideSeconds)) || 30, 10), 300)
   // Tablet lama mengirim seluruh pengaturan tanpa receiptCity — jangan dikosongkan.
   if (Object.prototype.hasOwnProperty.call(body, 'receiptCity')) {
     patch.receiptCity = String(body.receiptCity || '').trim().slice(0, 80) || null

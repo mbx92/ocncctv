@@ -42,7 +42,7 @@ class LocalSettings {
   factory LocalSettings.memory([Map<String, dynamic>? data]) => LocalSettings(null, {...?data});
 
   String get serverUrl => (_data['serverUrl'] as String?) ?? defaultServerUrl;
-  String get themeName => (_data['theme'] as String?) ?? 'Workshop';
+  String? get themeName => _data['theme'] as String?;
 
   Future<void> setServerUrl(String url) => _put('serverUrl', url);
   Future<void> setThemeName(String name) => _put('theme', name);

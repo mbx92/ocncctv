@@ -50,9 +50,9 @@ void main() {
       expect(toYmd(DateTime(2026, 3, 5)), '2026-03-05');
       expect(formatDayMonth(DateTime(2026, 11, 24)), '24 Nov');
       expect(formatDate(DateTime(2026, 8, 1)), '1 Agu 2026');
-      expect(formatRange(DateTime(2026, 11, 1), DateTime(2026, 11, 28)), '1 – 28 Nov 2026');
-      expect(formatRange(DateTime(2026, 10, 28), DateTime(2026, 11, 3)), '28 Okt – 3 Nov 2026');
-      expect(formatRange(DateTime(2025, 12, 20), DateTime(2026, 1, 5)), '20 Des 2025 – 5 Jan 2026');
+      expect(formatRange(DateTime(2026, 11, 1), DateTime(2026, 11, 28)), '1 sampai 28 Nov 2026');
+      expect(formatRange(DateTime(2026, 10, 28), DateTime(2026, 11, 3)), '28 Okt sampai 3 Nov 2026');
+      expect(formatRange(DateTime(2025, 12, 20), DateTime(2026, 1, 5)), '20 Des 2025 sampai 5 Jan 2026');
     });
 
     test('alamat server dirapikan', () {
@@ -148,7 +148,7 @@ void main() {
       expect(d.expenseCategories.single.color, const Color(0xFF0F766E));
       expect(d.restock.map((r) => r.name), ['Konektor RJ45', 'Adaptor 12V 2A', 'Kabel UTP Cat6 outdoor']);
       expect(d.restock.first.empty, isTrue);
-      expect(d.restock[1].detail, 'sisa 3 pcs · batas 10');
+      expect(d.restock[1].detail, 'sisa 3 pcs');
     });
 
     test('DashboardData tahan field kosong', () {
@@ -176,7 +176,7 @@ void main() {
       });
       expect(o.status, RabStatus.sent);
       expect(o.jobType, JobType.install);
-      expect(o.summary, '12× Kamera IP 4MP · 1× NVR 16ch +2');
+      expect(o.summary, '12 Kamera IP 4MP, 1 NVR 16ch, 2 item lain');
       expect(o.matches('tunjungan'), isTrue);
       expect(o.matches('parkir'), isTrue);
       expect(o.matches('gudang'), isFalse);
@@ -188,7 +188,7 @@ void main() {
     test('AppUser', () {
       final u = AppUser.fromJson({'id': 1, 'username': 'wayan', 'role': 'admin', 'technicianId': null});
       expect(u.isAdmin, isTrue);
-      expect(u.initial, 'W');
+      expect(u.initials, 'WA');
       expect(tech.roleLabel, 'Teknisi');
     });
   });
@@ -214,10 +214,13 @@ void main() {
         'RAB',
         'Paket',
         'Proyek',
+        'Akses',
+        'Sistem',
         'Penjualan',
         'Stok',
         'Katalog',
         'Keuangan',
+        'Server',
       ]);
       expect(activeDestination('/catalog', destinationsFor(admin)), '/catalog');
       expect(destinationsFor(tech).map((d) => d.label), ['Beranda', 'Proyek saya', 'Upah']);

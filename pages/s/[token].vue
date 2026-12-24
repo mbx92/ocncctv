@@ -1,93 +1,76 @@
 <script setup>
-import { PrinterIcon, ArrowDownTrayIcon } from '@heroicons/vue/24/outline'
-import { parseQuoteStyle } from '~/utils/quoteStyle.js'
+import { formatDocDate } from '~/utils/docModel.js'
 import { systemQuoteDoc, systemInvoiceDoc, subscriptionInvoiceDoc, rateNoticeDoc } from '~/utils/systemDocs.js'
 
 // Dokumen klien Proyek Sistem & Langganan: penawaran (hanya per modul), invoice termin/langganan,
 // kwitansi, atau surat pemberitahuan perubahan tarif.
 definePageMeta({ layout: 'print' })
 
-const route = useRoute()
-const router = useRouter()
-const token = route.params.token
+const token = useRoute().params.token
 const { data, error } = await useFetch(`/api/public/system/${token}`)
+const { style, suffix } = useDocStyle()
 
-const style = computed({
-  get: () => parseQuoteStyle(route.query.tampilan),
-  set(value) {
-    const query = { ...route.query }
-    if (value === 'resmi') query.tampilan = 'resmi'
-    else delete query.tampilan
-    router.replace({ query })
-  }
-})
-
-const isReceipt = computed(() => data.value?.kind === 'receipt' || data.value?.kind === 'sub_receipt')
-
+const payload = computed(() => data.value?.payload)
+const isReceipt = computed(() => ['receipt', 'sub_receipt'].includes(data.value?.kind))
 const doc = computed(() => {
-  const d = data.value
-  if (!d || isReceipt.value) return null
-  if (d.kind === 'quote') return systemQuoteDoc(d.payload)
-  if (d.kind === 'sub_invoice') return subscriptionInvoiceDoc(d.payload)
-  if (d.kind === 'notice') return rateNoticeDoc(d.payload)
-  return systemInvoiceDoc(d.payload)
+  const kind = data.value?.kind
+  if (!kind || isReceipt.value) return null
+  if (kind === 'quote') return systemQuoteDoc(payload.value)
+  if (kind === 'sub_invoice') return subscriptionInvoiceDoc(payload.value)
+  if (kind === 'notice') return rateNoticeDoc(payload.value)
+  return systemInvoiceDoc(payload.value)
 })
+const word = computed(() => ({ quote: 'Penawaran', notice: 'Pemberitahuan', receipt: 'Kwitansi', sub_receipt: 'Kwitansi' })[data.value?.kind] || 'Invoice')
+const number = computed(() => doc.value?.number || payload.value?.number || '')
+useHead({ title: () => (data.value ? `${word.value} ${number.value}` : 'Tautan tidak berlaku') })
 
-useHead({
-  title: computed(() => {
-    const d = data.value
-    if (!d) return 'Dokumen'
-    if (d.kind === 'quote') return `Penawaran ${d.payload.number}`
-    if (d.kind === 'invoice' || d.kind === 'sub_invoice') return `Invoice ${d.payload.invoiceNumber}`
-    if (d.kind === 'notice') return `Pemberitahuan ${d.payload.number}`
-    return `Kwitansi ${d.payload.number}`
-  })
-})
-
-function printDoc() {
-  if (import.meta.client) window.print()
-}
-
-const pdfBusy = ref(false)
-async function downloadPdf() {
-  if (!doc.value) return
-  pdfBusy.value = true
-  try {
-    const blob = await $fetch(`/api/public/system/${token}/pdf${style.value === 'resmi' ? '?tampilan=resmi' : ''}`, { responseType: 'blob' })
-    const href = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = href
-    a.download = `${doc.value.number.replace(/[^\w.-]+/g, '-')}.pdf`
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    URL.revokeObjectURL(href)
-  } catch (e) {
-    useToast().error(e.data?.statusMessage || 'Gagal mengunduh PDF')
-  } finally {
-    pdfBusy.value = false
-  }
-}
+const percent = (p) => String(Math.round(Number(p) * 100) / 100).replace('.', ',')
+const cycle = computed(() => (payload.value?.recurringCycle === 'yearly' ? 'tahun' : 'bulan'))
+const terms = computed(() => String(payload.value?.termsText || '').split('\n').map((s) => s.trim()).filter(Boolean))
 </script>
 
 <template>
-  <ReceiptViewer
-    v-if="isReceipt"
-    :receipt="data.payload"
-    :error="error"
-    :pdf-url="`/api/public/system/${token}/pdf`"
-  />
-  <div v-else class="min-h-screen bg-ink-100 print:bg-white">
-    <div class="no-print sticky top-0 z-10 flex flex-wrap items-center justify-end gap-2 px-3 py-2.5 sm:px-4 sm:py-3 bg-ink-900 text-ink-100 print:hidden">
-      <QuoteStyleToggle v-model="style" />
-      <button class="btn-secondary !text-ink-800" type="button" @click="printDoc">
-        <PrinterIcon class="w-4 h-4" />Cetak
-      </button>
-      <button class="btn-primary" type="button" :disabled="pdfBusy || !doc" @click="downloadPdf">
-        <ArrowDownTrayIcon class="w-4 h-4" />{{ pdfBusy ? 'Mengunduh…' : 'PDF' }}
-      </button>
+  <PublicReceipt v-if="isReceipt" :receipt="payload" :pdf-url="`/api/public/system/${token}/pdf`" />
+  <PublicDocShell
+    v-else
+    :failed="Boolean(error)"
+    :business="payload?.business"
+    :subtitle="data ? `${word} untuk ${payload.customerName}` : ''"
+    :message="data ? `Halo, saya mau bertanya tentang ${word.toLowerCase()} ${number}.` : ''"
+    :pdf-url="`/api/public/system/${token}/pdf${suffix}`"
+    :pdf-name="`${number || 'dokumen'}.pdf`"
+    :note="data?.kind === 'quote' && payload.validUntil ? `Penawaran berlaku sampai ${formatDocDate(payload.validUntil)}` : ''"
+  >
+    <div v-if="data?.kind === 'quote' && style !== 'resmi'" class="mx-auto max-w-[45rem] space-y-3 sm:space-y-5 print:max-w-none">
+      <section class="panel p-5 sm:p-8">
+        <h1 class="text-2xl sm:text-3xl font-semibold tracking-[-0.02em]">{{ payload.projectName }}</h1>
+        <p class="mt-1 text-sm text-ink-600">Untuk {{ payload.customerName }}, <template v-if="payload.version > 1">versi {{ payload.version }}, </template>{{ formatDocDate(payload.date) }}</p>
+      </section>
+      <section class="panel p-5 sm:p-6">
+        <h2 class="panel-title">Yang dibuat</h2>
+        <ul class="mt-1 divide-y divide-ink-200">
+          <li v-for="(row, i) in doc.rows" :key="i" class="flex items-center justify-between gap-4 py-3.5 text-sm">
+            <span class="min-w-0"><span class="block font-semibold">{{ row.name }}</span><span v-if="row.note" class="block whitespace-pre-line text-xs text-ink-500">{{ row.note }}</span></span>
+            <span class="shrink-0 font-medium">Rp {{ row.amount }}</span>
+          </li>
+        </ul>
+      </section>
+      <section class="panel-dark p-5 sm:p-6">
+        <h2 class="panel-title !text-white">Total {{ formatIDR(payload.total) }}</h2>
+        <dl class="mt-3 space-y-2.5 text-sm">
+          <div v-if="payload.discount" class="flex justify-between gap-3"><dt class="text-[#a3afb9]">Sudah dipotong diskon</dt><dd class="font-semibold">{{ formatIDR(payload.discount) }}</dd></div>
+          <div v-for="(t, i) in payload.terms" :key="i" class="flex justify-between gap-3"><dt class="min-w-0 text-[#a3afb9]">{{ t.label }} {{ percent(t.percent) }}%<span v-if="t.trigger" class="block text-xs">{{ t.trigger }}</span></dt><dd class="shrink-0 font-semibold">{{ formatIDR(t.amount) }}</dd></div>
+        </dl>
+      </section>
+      <section v-if="payload.recurringItems?.length" class="panel p-5 sm:p-6">
+        <h2 class="panel-title">Setelah serah terima</h2>
+        <dl class="mt-3 space-y-2.5 text-sm"><div v-for="(r, i) in payload.recurringItems" :key="i" class="flex justify-between gap-3"><dt class="text-ink-500">{{ r.name }} per {{ cycle }}</dt><dd class="shrink-0 font-semibold">{{ formatIDR(r.amount) }}</dd></div></dl>
+      </section>
+      <section v-if="terms.length" class="panel p-5 sm:p-6">
+        <h2 class="panel-title">Ketentuan</h2>
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-ink-600"><li v-for="(t, i) in terms" :key="i">{{ t }}</li></ul>
+      </section>
     </div>
-    <p v-if="error" class="p-6 text-sm text-red-600">{{ error.data?.statusMessage || 'Tautan tidak valid atau sudah kedaluwarsa' }}</p>
-    <DocSheet v-if="doc" :doc="doc" :mode="style === 'resmi' ? 'resmi' : 'ringkas'" />
-  </div>
+    <FitSheet v-else-if="doc" center><DocSheet :doc="doc" :mode="style" /></FitSheet>
+  </PublicDocShell>
 </template>

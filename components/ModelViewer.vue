@@ -510,7 +510,7 @@ onMounted(async () => {
     renderer = new THREE.WebGLRenderer({ antialias: true })
   } catch {
     loading.value = false
-    error.value = 'Browser tidak mendukung WebGL — preview 3D tidak tersedia.'
+    error.value = 'Browser tidak mendukung WebGL, jadi pratinjau 3D tidak tersedia.'
     return
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
@@ -560,7 +560,7 @@ onMounted(async () => {
     const maxDim = Math.max(dims.value.x, dims.value.y, dims.value.z, 1)
     const grid = new THREE.GridHelper(Math.max(maxDim * 3, 1), 30, 0x999999, 0xdddddd)
     scene.add(grid)
-    boxHelper = new THREE.BoxHelper(rootGroup, 0x0f766e)
+    boxHelper = new THREE.BoxHelper(rootGroup, 0x0870bf)
     boxHelper.visible = false
     scene.add(boxHelper)
     refreshParts()
@@ -630,7 +630,7 @@ onUnmounted(() => {
         v-if="compact && !expanded"
         class="absolute inset-x-0 bottom-0 p-2 flex items-end justify-between gap-2 pointer-events-none"
       >
-        <div class="pointer-events-none text-xs font-mono text-ink-600 bg-white/80 rounded px-2 py-1">
+        <div class="pointer-events-none text-xs text-ink-600 bg-white/80 rounded-lg px-2.5 py-1.5">
           {{ formatDim(dims.x) }} × {{ formatDim(dims.y) }} × {{ formatDim(dims.z) }}
         </div>
         <button type="button" class="btn-secondary pointer-events-auto h-8 min-h-8 text-xs" @click="expanded = true">
@@ -642,25 +642,25 @@ onUnmounted(() => {
         v-if="editorOpen"
         class="absolute inset-x-0 top-0 p-2 flex flex-wrap items-center gap-1 bg-gradient-to-b from-white/95 to-transparent"
       >
-        <button type="button" class="tool-btn border" :class="toolClass('orbit')" title="Lihat (Esc)" @click="setMode('orbit')">Lihat</button>
-        <button type="button" class="tool-btn border" :class="toolClass('translate')" title="Geser (G)" @click="setMode('translate')">Geser</button>
-        <button type="button" class="tool-btn border" :class="toolClass('rotate')" title="Putar (R)" @click="setMode('rotate')">Putar</button>
-        <button type="button" class="tool-btn border" :class="toolClass('scale')" title="Skala (S)" @click="setMode('scale')">Skala</button>
+        <button type="button" class="tool-btn border border-ink-200" :class="toolClass('orbit')" title="Lihat (Esc)" @click="setMode('orbit')">Lihat</button>
+        <button type="button" class="tool-btn border border-ink-200" :class="toolClass('translate')" title="Geser (G)" @click="setMode('translate')">Geser</button>
+        <button type="button" class="tool-btn border border-ink-200" :class="toolClass('rotate')" title="Putar (R)" @click="setMode('rotate')">Putar</button>
+        <button type="button" class="tool-btn border border-ink-200" :class="toolClass('scale')" title="Skala (S)" @click="setMode('scale')">Skala</button>
         <span class="w-px h-5 bg-ink-200 mx-0.5"></span>
-        <button type="button" class="tool-btn border bg-white/90" title="Undo (Ctrl+Z)" :disabled="!canUndo" @click="undo">
-          <ArrowUturnLeftIcon class="w-3.5 h-3.5" />Undo
+        <button type="button" class="tool-btn border border-ink-200 bg-white/90" title="Urungkan (Ctrl+Z)" :disabled="!canUndo" @click="undo">
+          <ArrowUturnLeftIcon class="w-3.5 h-3.5" />Urungkan
         </button>
-        <button type="button" class="tool-btn border bg-white/90" title="Redo (Ctrl+Shift+Z)" :disabled="!canRedo" @click="redo">
-          <ArrowUturnRightIcon class="w-3.5 h-3.5" />Redo
+        <button type="button" class="tool-btn border border-ink-200 bg-white/90" title="Ulangi (Ctrl+Shift+Z)" :disabled="!canRedo" @click="redo">
+          <ArrowUturnRightIcon class="w-3.5 h-3.5" />Ulangi
         </button>
         <span class="w-px h-5 bg-ink-200 mx-0.5"></span>
-        <button type="button" class="tool-btn border bg-white/90" title="Mirror X" @click="mirror('x')">MX</button>
-        <button type="button" class="tool-btn border bg-white/90" title="Mirror Y" @click="mirror('y')">MY</button>
-        <button type="button" class="tool-btn border bg-white/90" title="Mirror Z" @click="mirror('z')">MZ</button>
-        <button type="button" class="tool-btn border bg-white/90" title="Duplikat" @click="duplicateSelected">
+        <button type="button" class="tool-btn border border-ink-200 bg-white/90" title="Cermin X" @click="mirror('x')">MX</button>
+        <button type="button" class="tool-btn border border-ink-200 bg-white/90" title="Cermin Y" @click="mirror('y')">MY</button>
+        <button type="button" class="tool-btn border border-ink-200 bg-white/90" title="Cermin Z" @click="mirror('z')">MZ</button>
+        <button type="button" class="tool-btn border border-ink-200 bg-white/90" title="Duplikat" @click="duplicateSelected">
           <Square2StackIcon class="w-3.5 h-3.5" />Duplikat
         </button>
-        <label class="tool-btn border bg-white/90 cursor-pointer" title="Warna preview">
+        <label class="tool-btn border border-ink-200 bg-white/90 cursor-pointer" title="Warna preview">
           <input
             :value="color"
             type="color"
@@ -672,7 +672,7 @@ onUnmounted(() => {
         </label>
         <button
           type="button"
-          class="tool-btn border"
+          class="tool-btn border border-ink-200"
           :class="snap ? 'bg-ink-100 text-ink-800 border-ink-300' : 'bg-white/90 border-ink-300'"
           title="Snap 1 unit / 15°"
           @click="snap = !snap"
@@ -680,19 +680,19 @@ onUnmounted(() => {
           Snap
         </button>
         <span class="w-px h-5 bg-ink-200 mx-0.5"></span>
-        <button type="button" class="tool-btn border bg-white/90" title="Frame kamera" @click="frameView">
-          <ArrowPathIcon class="w-3.5 h-3.5" />Frame
+        <button type="button" class="tool-btn border border-ink-200 bg-white/90" title="Paskan ke layar" @click="frameView">
+          <ArrowPathIcon class="w-3.5 h-3.5" />Paskan
         </button>
-        <button type="button" class="tool-btn border bg-white/90" @click="downloadStl('all')">
+        <button type="button" class="tool-btn border border-ink-200 bg-white/90" @click="downloadStl('all')">
           <ArrowDownTrayIcon class="w-3.5 h-3.5" />STL
         </button>
         <button
           v-if="parts.length > 1 && selectedId !== 'all'"
           type="button"
-          class="tool-btn border bg-white/90"
+          class="tool-btn border border-ink-200 bg-white/90"
           @click="downloadStl('part')"
         >
-          STL part
+          STL bagian
         </button>
         <AppSelect
           v-if="parts.length > 1"
@@ -704,7 +704,7 @@ onUnmounted(() => {
         />
         <button
           type="button"
-          class="tool-btn border bg-white/90 ml-auto"
+          class="tool-btn border border-ink-200 bg-white/90 ml-auto"
           @click="expanded = !expanded"
         >
           <ArrowsPointingInIcon v-if="expanded" class="w-3.5 h-3.5" />
@@ -717,15 +717,12 @@ onUnmounted(() => {
         v-if="editorOpen"
         class="absolute bottom-2 left-2 right-2 flex flex-wrap items-end justify-between gap-2 pointer-events-none"
       >
-        <div class="text-xs bg-white/80 rounded px-2 py-1 space-y-0.5">
-          <div class="font-mono text-ink-800">
+        <div class="text-xs bg-white/80 rounded-lg px-2.5 py-1.5 space-y-0.5">
+          <div class="text-ink-800">
             {{ formatDim(dims.x) }} × {{ formatDim(dims.y) }} × {{ formatDim(dims.z) }}
-            <span class="text-ink-400 font-sans">satuan file (biasanya mm)</span>
+            <span class="text-ink-500">satuan file, biasanya mm</span>
           </div>
-          <div class="text-ink-400">
-            {{ selectedId === 'all' ? 'Semua part' : 'Part terpilih' }}
-            · klik model untuk pilih · drag gizmo untuk ubah · Ctrl+Z undo
-          </div>
+          <div class="text-ink-500">{{ selectedId === 'all' ? 'Semua bagian' : 'Bagian terpilih' }}. Klik model untuk memilih, seret panahnya untuk mengubah.</div>
         </div>
       </div>
     </template>

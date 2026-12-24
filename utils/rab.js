@@ -12,14 +12,14 @@ export const rabStatusLabel = {
 }
 
 export const rabStatusBadge = {
-  draft: 'bg-amber-100 text-amber-800',
-  sent: 'bg-sky-100 text-sky-800',
+  draft: 'bg-ink-200 text-ink-700',
+  sent: 'bg-amber-100 text-amber-800',
   deal: 'bg-green-100 text-green-700',
-  lost: 'bg-ink-100 text-ink-400',
-  open: 'bg-amber-100 text-amber-800',
-  ready: 'bg-sky-100 text-sky-800',
+  lost: 'bg-red-100 text-red-600',
+  open: 'bg-ink-100 text-ink-700',
+  ready: 'bg-amber-100 text-amber-800',
   delivered: 'bg-green-100 text-green-700',
-  cancelled: 'bg-ink-100 text-ink-400'
+  cancelled: 'bg-red-100 text-red-600'
 }
 
 export function rabIsLocked(status) {
@@ -35,7 +35,7 @@ export function rabLineTypeLabel(lineType) {
 }
 
 export function rabLineTypeBadge(lineType) {
-  if (lineType === 'service') return 'bg-purple-100 text-purple-700'
+  if (lineType === 'service') return 'bg-violet-100 text-violet-700'
   if (lineType === 'product') return 'bg-emerald-100 text-emerald-800'
   return 'bg-sky-100 text-sky-800'
 }

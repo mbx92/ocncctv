@@ -1,68 +1,85 @@
 <script setup>
-import {
-  PlusIcon,
-  TrashIcon,
-  CheckIcon,
-  XMarkIcon,
-  CalendarDaysIcon,
-  ArrowPathIcon,
-  ExclamationTriangleIcon,
-  PrinterIcon,
-  BanknotesIcon,
-  PhotoIcon
-} from '@heroicons/vue/24/outline'
-import { normalizeProductStatus, productStatusLabel, productStatusClass } from '~/utils/productStatus.js'
+import { AdjustmentsHorizontalIcon, ArrowUturnLeftIcon, BanknotesIcon, CheckIcon, DocumentTextIcon, MagnifyingGlassIcon, PlusIcon, ShoppingCartIcon, TrashIcon } from '@heroicons/vue/24/outline'
+import { normalizeProductStatus } from '~/utils/productStatus.js'
+import { SALE_METHOD_OPTIONS, discountedTotal, saleDiscountText, saleLate, saleRemaining, saleStatus } from '~/utils/saleView.js'
+import { PERIOD_OPTIONS, inPeriod, periodNote, periodTitle } from '~/utils/period.js'
+import { shortDate } from '~/utils/dateText.js'
 
-const PAYMENT_METHOD_OPTIONS = [
-  { value: 'cash', label: 'Tunai' },
-  { value: 'transfer', label: 'Transfer' },
-  { value: 'other', label: 'Lainnya' }
-]
+const route = useRoute()
+const { data: sales, refresh } = await useFetch('/api/sales')
+const { data: products, refresh: refreshProducts } = await useFetch('/api/products')
+const today = todayStr()
 
-const paymentLabel = { unpaid: 'Belum bayar', paid: 'Lunas' }
-const paymentMethodLabel = {
-  cash: 'Tunai',
-  transfer: 'Transfer',
-  marketplace: 'Lainnya',
-  other: 'Lainnya'
-}
+const STATUSES = [{ id: '', label: 'Semua' }, { id: 'unpaid', label: 'Belum lunas' }, { id: 'paid', label: 'Lunas' }]
+const search = ref('')
+const status = ref(['unpaid', 'paid'].includes(route.query.status) ? route.query.status : '')
+const period = ref(status.value === 'unpaid' ? '' : 'month')
+const dateFrom = ref('')
+const dateTo = ref('')
+const showFilters = ref(false)
 
-const filters = ref({ productId: '', paymentStatus: '', dateFrom: '', dateTo: '' })
-function setThisMonth() {
-  filters.value.dateFrom = monthStartStr()
-  filters.value.dateTo = todayStr()
+const rows = computed(() =>
+  (sales.value || []).map((s) => ({
+    ...s,
+    title: String(s.productName || '').replace(' · ', ' '),
+    gross: (s.salePricePerUnit || 0) * (s.quantity || 0),
+    due: saleRemaining(s),
+    state: saleStatus(s, today)
+  }))
+)
+const inRange = computed(() => rows.value.filter((s) => inPeriod(s.date, period.value, { today, from: dateFrom.value, to: dateTo.value })))
+const matching = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  if (!q) return inRange.value
+  return inRange.value.filter((s) => [s.title, s.customerName, s.invoiceNumber, s.notes].some((v) => String(v || '').toLowerCase().includes(q)))
+})
+const isPaid = (s) => s.paymentStatus === 'paid'
+const tabs = computed(() => STATUSES.map((t) => ({ ...t, count: matching.value.filter((s) => !t.id || isPaid(s) === (t.id === 'paid')).length })))
+const filtered = computed(() => matching.value.filter((s) => !status.value || isPaid(s) === (status.value === 'paid')))
+const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(filtered, 10)
+watch([search, status, period, dateFrom, dateTo], reset)
+
+function showAllUnpaid() {
+  search.value = ''
+  status.value = 'unpaid'
+  period.value = ''
 }
 function clearFilters() {
-  filters.value = { productId: '', paymentStatus: '', dateFrom: '', dateTo: '' }
+  search.value = ''
+  status.value = ''
+  period.value = ''
+}
+const hasFilter = computed(() => !!(search.value || status.value || period.value))
+
+const sum = (list, key) => list.reduce((a, r) => a + (r[key] || 0), 0)
+const cards = computed(() => {
+  const list = inRange.value
+  const open = rows.value.filter((s) => !isPaid(s))
+  const late = open.filter((s) => saleLate(s, today)).length
+  return [
+    { label: 'Transaksi', value: `${list.length} penjualan`, note: periodNote(period.value) },
+    { label: 'Pendapatan kotor', value: formatIDR(sum(list, 'grossRevenue')), note: 'sebelum modal' },
+    { label: 'Pendapatan bersih', value: formatIDR(sum(list, 'netMargin')), note: 'setelah diskon dan modal barang', tone: sum(list, 'netMargin') < 0 ? 'text-red-600' : 'text-green-600' },
+    // Tagihan lama tetap dihitung walau daftar sedang dibatasi per bulan.
+    { label: 'Belum dibayar', value: formatIDR(sum(open, 'due')), note: open.length ? `${open.length} invoice${late ? `, ${late} terlambat` : ''}` : 'semua lunas', tone: late ? 'text-red-600' : '', onClick: open.length ? showAllUnpaid : null }
+  ]
+})
+
+const payTarget = ref(null)
+async function afterPay() {
+  payTarget.value = null
+  await refresh()
+}
+function rowActions(s) {
+  return [
+    { label: 'Buka invoice', icon: DocumentTextIcon, to: `/sales/${s.id}/invoice` },
+    { label: isPaid(s) ? 'Ubah pembayaran' : 'Catat pembayaran', icon: BanknotesIcon, onClick: () => (payTarget.value = s) },
+    isPaid(s) && { label: 'Tandai belum dibayar', icon: ArrowUturnLeftIcon, onClick: () => markUnpaid(s) },
+    { label: 'Hapus penjualan', icon: TrashIcon, danger: true, onClick: () => remove(s) }
+  ]
 }
 
-const query = computed(() => {
-  const q = {}
-  for (const [k, v] of Object.entries(filters.value)) if (v) q[k] = v
-  return q
-})
-const { data: sales, refresh } = await useFetch('/api/sales', { query })
-const { data: products, refresh: refreshProducts } = await useFetch('/api/products')
-
-const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(
-  computed(() => sales.value || []),
-  10
-)
-watch(query, reset, { deep: true })
-
-const totals = computed(() => {
-  const rows = sales.value || []
-  return {
-    count: rows.length,
-    gross: rows.reduce((a, r) => a + r.grossRevenue, 0),
-    net: rows.reduce((a, r) => a + r.netRevenue, 0),
-    unpaid: rows
-      .filter((r) => r.paymentStatus === 'unpaid')
-      .reduce((a, r) => a + remainingDue(r), 0)
-  }
-})
-
-// ——— Form catat penjualan ———
+// Form catat penjualan
 const showForm = ref(false)
 const form = ref({})
 const errorMsg = ref('')
@@ -115,38 +132,30 @@ const selectedProduct = computed(() =>
 )
 
 const preview = computed(() => {
-  const price = Math.max(Number(form.value.salePricePerUnit) || 0, 0)
-  const goodsCost = selectedProduct.value?.hasRab ? selectedProduct.value.goodsCost || 0 : 0
-  const gross = price
-  const discount =
-    form.value.discountKind === 'percent'
-      ? Math.round(gross * (Math.min(Math.max(Number(form.value.discountPercent) || 0, 0), 100) / 100))
-      : Math.min(Math.max(Math.round(Number(form.value.discountAmount) || 0), 0), gross)
-  const net = gross - discount
-  const margin = net - goodsCost
-  const downPayment = Math.min(
-    Math.max(
-      Math.round(Number(selectedProduct.value?.downPaymentTotal ?? form.value.downPaymentAmount) || 0),
-      0
-    ),
-    net
+  const p = selectedProduct.value
+  const totals = discountedTotal(
+    Math.max(Number(form.value.salePricePerUnit) || 0, 0),
+    // Diskon hanya diisi saat langsung lunas.
+    form.value.paymentStatus === 'paid' ? form.value : {},
+    p?.downPaymentTotal ?? form.value.downPaymentAmount
   )
   return {
-    goodsCost,
-    hasCost: !!selectedProduct.value?.hasRab,
-    rabRevenue: selectedProduct.value?.grossRevenue || selectedProduct.value?.revenue || 0,
-    goodsSale: selectedProduct.value?.goodsSale || 0,
-    serviceSale: selectedProduct.value?.serviceSale || 0,
-    gross,
-    discount,
-    downPayment,
-    due: net - downPayment,
-    net,
-    margin,
-    marginPercent: net ? Math.round((margin / net) * 100) : 0
+    ...totals,
+    hasCost: !!p?.hasRab,
+    goodsCost: p?.hasRab ? p.goodsCost || 0 : 0,
+    goodsSale: p?.goodsSale || 0,
+    serviceSale: p?.serviceSale || 0
   }
 })
 const belowCost = computed(() => preview.value.hasCost && preview.value.net < preview.value.goodsCost)
+const rabValue = computed(() => selectedProduct.value?.grossRevenue || selectedProduct.value?.revenue || 0)
+const projectOptions = computed(() =>
+  sellableProducts.value.map((p) => ({
+    value: p.id,
+    label: [p.name, p.customerName].filter(Boolean).join(', '),
+    hint: [p.hasRab ? formatIDR(p.grossRevenue || p.revenue) : '', p.downPaymentTotal ? `DP ${formatIDR(p.downPaymentTotal)}` : ''].filter(Boolean).join(', ')
+  }))
+)
 
 watch(
   () => form.value.productId,
@@ -175,8 +184,10 @@ watch(
 async function save() {
   errorMsg.value = ''
   saving.value = true
+  // Isian khusus "sudah dibayar" yang tersembunyi jangan ikut tersimpan.
+  const unpaidReset = form.value.paymentStatus === 'paid' ? {} : { discountKind: 'amount', discountAmount: 0, discountPercent: 0, paymentNotes: '' }
   try {
-    await $fetch('/api/sales', { method: 'POST', body: { ...form.value, channel: 'direct', marketplaceFeePercent: 0 } })
+    await $fetch('/api/sales', { method: 'POST', body: { ...form.value, ...unpaidReset, channel: 'direct', marketplaceFeePercent: 0 } })
     showForm.value = false
     await refresh()
     await refreshProducts()
@@ -185,107 +196,6 @@ async function save() {
     errorMsg.value = e.data?.statusMessage || 'Gagal menyimpan'
   } finally {
     saving.value = false
-  }
-}
-function saleGross(s) {
-  return (s.salePricePerUnit || 0) * (s.quantity || 0)
-}
-function remainingDue(s) {
-  if (s?.dueAmount != null) return Math.max(Math.round(Number(s.dueAmount) || 0), 0)
-  return Math.max((s?.netRevenue || 0) - (s?.downPaymentAmount || 0), 0)
-}
-function invoiceDueState(s) {
-  const due = String(s?.dueDate || '').slice(0, 10)
-  if (s?.paymentStatus === 'paid' || !due) return null
-  const today = todayStr()
-  if (due < today) return 'overdue'
-  if (due === today) return 'today'
-  return 'upcoming'
-}
-function dueDateNote(s) {
-  const state = invoiceDueState(s)
-  if (!state || !s?.dueDate) return ''
-  if (state === 'overdue') return `Telat · tempo ${formatDate(s.dueDate)}`
-  if (state === 'today') return 'Jatuh tempo hari ini'
-  return `Tempo ${formatDate(s.dueDate)}`
-}
-function discountLine(s) {
-  if (!s.discountAmount) return ''
-  if (s.discountKind === 'percent') return `diskon ${s.discountPercent}% (${formatIDR(s.discountAmount)})`
-  return `diskon ${formatIDR(s.discountAmount)}`
-}
-
-async function markPaid(s) {
-  payTarget.value = s
-  payForm.value = {
-    paymentMethod: s.paymentMethod === 'marketplace' ? 'other' : s.paymentMethod || 'cash',
-    paidAt: todayStr(),
-    discountKind: s.discountKind === 'percent' ? 'percent' : 'amount',
-    discountAmount: s.discountAmount || 0,
-    discountPercent: s.discountPercent || 0,
-    paymentNotes: s.paymentNotes || ''
-  }
-  payError.value = ''
-}
-const payTarget = ref(null)
-const payForm = ref({})
-const payError = ref('')
-const paySaving = ref(false)
-const payPreview = computed(() => {
-  const s = payTarget.value
-  if (!s) return null
-  const gross = saleGross(s)
-  const discount =
-    payForm.value.discountKind === 'percent'
-      ? Math.round(gross * (Math.min(Math.max(Number(payForm.value.discountPercent) || 0, 0), 100) / 100))
-      : Math.min(Math.max(Math.round(Number(payForm.value.discountAmount) || 0), 0), gross)
-  const net = gross - discount
-  const downPayment = Math.min(Math.max(Math.round(Number(s.downPaymentAmount) || 0), 0), net)
-  return { gross, discount, net, downPayment, due: net - downPayment }
-})
-function setDiscountKind(target, kind) {
-  const cap = target === 'pay' ? payPreview.value?.gross || 0 : preview.value?.gross || 0
-  const formRef = target === 'pay' ? payForm : form
-  if (formRef.value.discountKind === kind) return
-  if (kind === 'percent') {
-    formRef.value.discountPercent = cap
-      ? Math.min(100, Math.round(((Number(formRef.value.discountAmount) || 0) / cap) * 1000) / 10)
-      : 0
-  } else {
-    const p = Math.min(Math.max(Number(formRef.value.discountPercent) || 0, 0), 100)
-    formRef.value.discountAmount = Math.round(cap * (p / 100))
-  }
-  formRef.value.discountKind = kind
-}
-function closePay() {
-  payTarget.value = null
-  payError.value = ''
-}
-async function submitPay() {
-  const s = payTarget.value
-  if (!s) return
-  paySaving.value = true
-  payError.value = ''
-  try {
-    await $fetch(`/api/sales/${s.id}/payment`, {
-      method: 'PUT',
-      body: {
-        paymentStatus: 'paid',
-        paymentMethod: payForm.value.paymentMethod,
-        paidAt: payForm.value.paidAt,
-        discountKind: payForm.value.discountKind,
-        discountAmount: payForm.value.discountAmount,
-        discountPercent: payForm.value.discountPercent,
-        paymentNotes: payForm.value.paymentNotes
-      }
-    })
-    closePay()
-    await refresh()
-    useToast().success('Pembayaran dicatat.')
-  } catch (e) {
-    payError.value = e.data?.statusMessage || 'Gagal mencatat pembayaran'
-  } finally {
-    paySaving.value = false
   }
 }
 async function markUnpaid(s) {
@@ -303,523 +213,209 @@ async function remove(s) {
   await refresh()
   await refreshProducts()
 }
+
+useOpenFromQuery(({ projectId }) => {
+  openAdd()
+  const p = sellableProducts.value.find((row) => row.id === projectId)
+  if (!p) return
+  form.value.productId = p.id
+  applyProject(p)
+})
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between gap-2">
-      <h1 class="text-xl font-bold">Penjualan</h1>
-      <button class="btn-primary" @click="openAdd">
-        <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Catat Penjualan</span><span class="sm:hidden">Catat</span>
-      </button>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-title">Penjualan & Invoice</h1>
+        <p class="mt-0.5 text-sm text-ink-500">{{ periodTitle(period, today) }}</p>
+      </div>
+      <button class="btn-primary shrink-0" @click="openAdd"><PlusIcon />Catat<span class="hidden sm:inline -ml-1">penjualan</span></button>
     </div>
 
-    <!-- Filter -->
-    <div class="panel p-3 space-y-2 overflow-hidden">
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end gap-2 min-w-0">
-        <div class="min-w-0 lg:w-44">
-          <label class="label">Proyek</label>
-          <AppSelect v-model="filters.productId" :options="[{ value: '', label: 'Semua' }, ...(products || []).map((p) => ({ value: p.id, label: p.name }))]" search-placeholder="Cari proyek…" />
+    <StatStrip :cards="cards" />
+
+    <div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      <div class="tab-bar order-last lg:order-first" role="group" aria-label="Status pembayaran">
+        <button v-for="t in tabs" :key="t.id" type="button" class="tab" :class="status === t.id ? 'tab--active' : ''" :aria-pressed="status === t.id" @click="status = t.id">
+          {{ t.label }}<span class="text-xs font-medium" :class="status === t.id ? 'text-accent-500' : 'text-ink-500'">{{ t.count }}</span>
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-2 md:flex-nowrap">
+        <div class="relative flex-1 min-w-0 md:order-last lg:w-60 lg:flex-none">
+          <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+          <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Pelanggan atau invoice" aria-label="Cari penjualan" />
         </div>
-        <div class="min-w-0 lg:w-36">
-          <label class="label">Pembayaran</label>
-          <AppSelect v-model="filters.paymentStatus" :options="[{ value: '', label: 'Semua' }, { value: 'unpaid', label: 'Belum bayar' }, { value: 'paid', label: 'Lunas' }]" />
-        </div>
-        <div class="date-range col-span-full lg:contents">
-          <div class="date-field lg:w-40">
-            <label class="label">Dari</label>
-            <DateInput v-model="filters.dateFrom" />
-          </div>
-          <div class="date-field lg:w-40">
-            <label class="label">Sampai</label>
-            <DateInput v-model="filters.dateTo" />
-          </div>
-        </div>
-        <div class="flex gap-2 col-span-full lg:col-auto">
-          <button type="button" class="btn-secondary flex-1 lg:flex-none" @click="setThisMonth">
-            <CalendarDaysIcon class="w-3.5 h-3.5" />Bulan ini
-          </button>
-          <button type="button" class="btn-secondary flex-1 lg:flex-none" @click="clearFilters">
-            <ArrowPathIcon class="w-3.5 h-3.5" />Reset
-          </button>
-        </div>
+        <button type="button" class="btn-secondary !px-2.5 md:hidden" aria-label="Filter" :aria-expanded="showFilters" :class="period !== 'month' ? '!border-accent-500 !text-accent-500' : ''" @click="showFilters = !showFilters"><AdjustmentsHorizontalIcon /></button>
+        <AppSelect v-model="period" class="w-full md:!block md:w-44" :class="showFilters ? '' : 'hidden'" :options="PERIOD_OPTIONS" aria-label="Filter tanggal" />
       </div>
     </div>
-
-    <!-- Running totals -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500 uppercase font-semibold">Transaksi</div>
-        <div class="font-mono text-lg sm:text-xl font-semibold">{{ formatNumber(totals.count) }}</div>
-      </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500 uppercase font-semibold">Revenue kotor</div>
-        <div class="font-mono text-lg sm:text-xl font-semibold">{{ formatIDR(totals.gross) }}</div>
-      </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500 uppercase font-semibold">Revenue bersih</div>
-        <div class="font-mono text-lg sm:text-xl font-semibold text-teal-600">{{ formatIDR(totals.net) }}</div>
-      </div>
-      <div class="panel p-3">
-        <div class="text-xs text-ink-500 uppercase font-semibold">Belum dibayar</div>
-        <div class="font-mono text-lg sm:text-xl font-semibold text-amber-600">{{ formatIDR(totals.unpaid) }}</div>
-      </div>
+    <div v-if="period === 'range'" class="grid grid-cols-2 gap-2 max-w-sm lg:ml-auto">
+      <div class="date-field"><label class="label">Dari</label><DateInput v-model="dateFrom" /></div>
+      <div class="date-field"><label class="label">Sampai</label><DateInput v-model="dateTo" /></div>
     </div>
 
-    <!-- Kartu (mobile) -->
-    <div class="md:hidden space-y-2">
-      <div v-for="s in paged" :key="s.id" class="panel p-3 space-y-1">
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <div class="font-medium break-words">
-              {{ s.productName }}
-              <span v-if="s.isCustom" class="badge bg-ink-100 text-ink-500 ml-1">RAB</span>
-            </div>
-            <div class="text-xs font-mono text-ink-500">{{ formatDate(s.date) }}<span v-if="s.invoiceNumber"> · {{ s.invoiceNumber }}</span></div>
-            <div v-if="s.customerName" class="text-xs text-ink-500">{{ s.customerName }}</div>
-          </div>
-        </div>
-        <div class="flex flex-wrap gap-1">
-          <span
-            class="badge"
-            :class="s.paymentStatus === 'paid' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'"
-          >
-            {{ paymentLabel[s.paymentStatus] || 'Belum bayar' }}
-          </span>
-          <span v-if="s.paymentStatus === 'paid' && s.paymentMethod" class="badge bg-ink-100 text-ink-600">
-            {{ paymentMethodLabel[s.paymentMethod] || s.paymentMethod }}
-          </span>
-        </div>
-        <div v-if="s.notes" class="text-xs text-ink-400">{{ s.notes }}</div>
-        <div v-if="s.paymentStatus === 'paid' && s.discountAmount" class="text-xs text-ink-400">{{ discountLine(s) }}</div>
-        <div v-if="s.paymentNotes" class="text-xs text-ink-400 break-words">{{ s.paymentNotes }}</div>
-        <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-sm pt-1">
-          <div class="flex justify-between"><dt class="text-ink-500">Nilai</dt><dd class="font-mono">{{ formatIDR(s.salePricePerUnit) }}</dd></div>
-          <div class="flex justify-between">
-            <dt class="text-ink-500">Bersih</dt>
-            <dd class="font-mono">{{ formatIDR(s.netRevenue) }}</dd>
-          </div>
-          <div v-if="s.downPaymentAmount" class="flex justify-between col-span-2">
-            <dt class="text-ink-500">Uang muka (DP)</dt>
-            <dd class="font-mono">− {{ formatIDR(s.downPaymentAmount) }}</dd>
-          </div>
-          <div v-if="s.paymentStatus === 'unpaid'" class="flex justify-between col-span-2 font-medium">
-            <dt>Sisa tagihan</dt>
-            <dd class="font-mono text-amber-700">{{ formatIDR(remainingDue(s)) }}</dd>
-          </div>
-          <div v-if="s.paymentStatus === 'unpaid' && dueDateNote(s)" class="col-span-2 text-xs" :class="invoiceDueState(s) === 'overdue' ? 'text-red-600' : 'text-amber-700'">
-            {{ dueDateNote(s) }}
-          </div>
-        </dl>
-        <div class="pt-1 btn-actions">
-          <NuxtLink :to="`/sales/${s.id}/invoice`" class="btn-action">
-            <PrinterIcon class="w-3.5 h-3.5" />Invoice
-          </NuxtLink>
-          <button v-if="s.paymentStatus !== 'paid'" class="btn-action" @click="markPaid(s)">
-            <BanknotesIcon class="w-3.5 h-3.5" />Lunas
-          </button>
-          <button v-else class="btn-action" @click="markUnpaid(s)">Belum bayar</button>
-          <button class="btn-action-danger" @click="remove(s)"><TrashIcon class="w-3.5 h-3.5" />Hapus</button>
-        </div>
-      </div>
-      <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">Belum ada penjualan pada filter ini.</p>
-      <div v-else class="panel">
-        <AppPagination
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-        />
-      </div>
-    </div>
+    <EmptyState v-if="!total" :icon="ShoppingCartIcon" :filtered="rows.length > 0" title="Belum ada penjualan" none="Tidak ada penjualan yang cocok" text="Catat penjualan dari proyek yang sudah berjalan. Invoice dibuat otomatis." action="Catat penjualan" @action="openAdd" @reset="clearFilters" />
 
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
+    <div v-else class="panel overflow-hidden">
+      <!-- Tabel (desktop) -->
+      <div class="hidden md:block overflow-x-auto">
+        <table class="table-std table-roomy">
           <thead>
             <tr>
-              <th>Tgl. jual</th>
               <th>Proyek</th>
+              <th>Tanggal</th>
+              <th>Invoice</th>
+              <th>Status</th>
+              <th class="text-right">Belum dibayar</th>
               <th class="text-right">Nilai</th>
-              <th class="text-right">Bersih</th>
-              <th>Bayar</th>
-              <th></th>
+              <th><span class="sr-only">Aksi</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="s in paged" :key="s.id">
-              <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(s.date) }}</td>
-              <td class="font-medium">
-                {{ s.productName }}
-                <span v-if="s.isCustom" class="badge bg-ink-100 text-ink-500 ml-1">RAB</span>
+            <tr v-for="s in paged" :key="s.id" class="hover:bg-ink-50/60">
+              <td class="min-w-[12rem]">
+                <NuxtLink :to="`/sales/${s.id}/invoice`" class="font-semibold hover:text-accent-600">{{ s.title }}</NuxtLink>
                 <div v-if="s.customerName" class="text-xs text-ink-500">{{ s.customerName }}</div>
-                <div v-if="s.notes" class="text-xs text-ink-400">{{ s.notes }}</div>
+                <div v-if="s.notes" class="text-xs text-ink-500">{{ s.notes }}</div>
               </td>
-              <td class="num">{{ formatIDR(s.salePricePerUnit) }}</td>
-              <td class="num">
-                {{ formatIDR(s.netRevenue) }}
-                <div v-if="s.downPaymentAmount" class="text-xs text-ink-400 font-normal">
-                  DP − {{ formatIDR(s.downPaymentAmount) }}
-                </div>
-                <div v-if="s.paymentStatus === 'unpaid'" class="text-xs text-amber-700 font-normal">
-                  Sisa {{ formatIDR(remainingDue(s)) }}
-                </div>
-                <div
-                  v-if="s.paymentStatus === 'unpaid' && dueDateNote(s)"
-                  class="text-xs font-normal mt-0.5"
-                  :class="invoiceDueState(s) === 'overdue' ? 'text-red-600' : 'text-ink-400'"
-                >
-                  {{ dueDateNote(s) }}
-                </div>
-              </td>
+              <td class="whitespace-nowrap">{{ shortDate(s.date, today) }}</td>
+              <td class="whitespace-nowrap">{{ s.invoiceNumber || '–' }}</td>
               <td>
-                <span
-                  class="badge"
-                  :class="s.paymentStatus === 'paid' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'"
-                >
-                  {{ paymentLabel[s.paymentStatus] || 'Belum bayar' }}
-                </span>
-                <div v-if="s.paymentStatus === 'paid'" class="text-xs text-ink-400 mt-0.5">
-                  {{ paymentMethodLabel[s.paymentMethod] || s.paymentMethod || '—' }}
-                  <span v-if="s.paidAt"> · {{ formatDate(s.paidAt) }}</span>
-                  <span v-if="s.discountAmount"> · {{ discountLine(s) }}</span>
-                </div>
-                <div v-if="s.paymentNotes" class="text-xs text-ink-400 mt-0.5 break-words">{{ s.paymentNotes }}</div>
+                <span class="badge" :class="s.state.class">{{ s.state.label }}</span>
+                <div v-if="s.state.note" class="mt-1 text-xs text-ink-500 whitespace-nowrap">{{ s.state.note }}</div>
+                <div v-if="s.paymentNotes" class="text-xs text-ink-500 break-words">{{ s.paymentNotes }}</div>
               </td>
-              <td class="text-right whitespace-nowrap">
-                <div class="btn-actions justify-end">
-                  <NuxtLink :to="`/sales/${s.id}/invoice`" class="btn-action">
-                    <PrinterIcon class="w-3.5 h-3.5" />Invoice
-                  </NuxtLink>
-                  <button v-if="s.paymentStatus !== 'paid'" class="btn-action" @click="markPaid(s)">
-                    <BanknotesIcon class="w-3.5 h-3.5" />Lunas
-                  </button>
-                  <button class="btn-action-danger" @click="remove(s)"><TrashIcon class="w-3.5 h-3.5" />Hapus</button>
-                </div>
+              <td class="num">
+                <template v-if="s.due">
+                  {{ formatIDR(s.due) }}
+                  <div v-if="s.state.due" class="text-xs" :class="s.state.bad ? 'text-red-600' : 'text-ink-500'">{{ s.state.due }}</div>
+                </template>
+                <span v-else class="text-ink-500">–</span>
               </td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="6" class="text-center text-ink-500 py-6">Belum ada penjualan pada filter ini.</td>
+              <td class="num">
+                <span class="font-medium">{{ formatIDR(s.gross) }}</span>
+                <div v-if="s.discountAmount" class="text-xs text-ink-500">{{ saleDiscountText(s, formatIDR) }}</div>
+              </td>
+              <td class="!py-1 text-right"><RowMenu :items="rowActions(s)" :label="`Aksi untuk ${s.title}`" /></td>
             </tr>
           </tbody>
         </table>
       </div>
-      <AppPagination
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :total="total"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-      />
+
+      <!-- Daftar (HP) -->
+      <ul class="md:hidden divide-y divide-ink-200 px-4">
+        <li v-for="s in paged" :key="s.id" class="relative py-3.5">
+          <div class="flex items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <NuxtLink :to="`/sales/${s.id}/invoice`" class="block text-sm font-semibold break-words after:absolute after:inset-0">{{ s.title }}</NuxtLink>
+              <p v-if="s.customerName" class="text-xs text-ink-500">{{ s.customerName }}</p>
+            </div>
+            <div class="shrink-0 text-right">
+              <p class="text-sm font-semibold">{{ formatIDR(s.gross) }}</p>
+              <span class="badge mt-1" :class="s.state.class">{{ s.state.label }}</span>
+            </div>
+          </div>
+          <div class="mt-1 flex items-center justify-between gap-2">
+            <p class="min-w-0 text-xs text-ink-600">
+              {{ [shortDate(s.date, today), s.invoiceNumber, s.due ? `sisa ${formatIDR(s.due)}` : s.state.note && `dibayar ${s.state.note}`, s.discountAmount ? saleDiscountText(s, formatIDR) : ''].filter(Boolean).join(' / ') }}
+              <span v-if="s.state.bad" class="text-red-600">{{ s.state.due }}</span>
+              <span v-if="s.notes || s.paymentNotes" class="block text-ink-500">{{ [s.notes, s.paymentNotes].filter(Boolean).join(', ') }}</span>
+            </p>
+            <RowMenu class="relative -my-2 -mr-2" :items="rowActions(s)" :label="`Aksi untuk ${s.title}`" />
+          </div>
+        </li>
+      </ul>
+      <AppPagination v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
     </div>
 
-    <!-- Form catat penjualan: input di kiri, ringkasan revenue di kanan -->
-    <AppModal v-if="showForm" title="Catat Penjualan" size="lg" @close="showForm = false">
-      <form class="grid grid-cols-1 lg:grid-cols-5 gap-4" @submit.prevent="save">
-        <div class="lg:col-span-3 space-y-3">
+    <AppModal v-if="showForm" title="Catat penjualan" size="lg" @close="showForm = false">
+      <form class="space-y-4" @submit.prevent="save">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="date-field">
             <label class="label">Tanggal</label>
             <DateInput v-model="form.date" required />
           </div>
-
-          <div>
+          <div class="min-w-0">
             <label class="label">Proyek</label>
-            <AppSelect
-              v-model="form.productId"
-              :options="sellableProducts.map((p) => ({ value: p.id, label: p.name, hint: [p.customerName, p.hasRab ? formatIDR(p.grossRevenue || p.revenue) : '', p.downPaymentTotal ? `DP ${formatIDR(p.downPaymentTotal)}` : ''].filter(Boolean).join(' · ') }))"
-              :placeholder="sellableProducts.length ? 'Pilih proyek' : 'Tidak ada proyek yang belum tercatat'"
-              :disabled="!sellableProducts.length"
-              searchable
-              search-placeholder="Cari proyek / klien…"
-              required
-            />
-            <div v-if="selectedProduct" class="mt-2 space-y-1">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="badge" :class="productStatusClass(selectedProduct.status)">
-                  {{ productStatusLabel[selectedProduct.status] || selectedProduct.status }}
-                </span>
-                <span v-if="selectedProduct.hasRab" class="badge bg-ink-100 text-ink-600">RAB</span>
-              </div>
-              <p v-if="selectedProduct.hasRab" class="text-xs text-ink-500">
-                Nilai RAB {{ formatIDR(selectedProduct.grossRevenue || selectedProduct.revenue) }}
-                <span v-if="selectedProduct.goodsCost"> · modal {{ formatIDR(selectedProduct.goodsCost) }}</span>
-                <span v-if="selectedProduct.downPaymentTotal"> · DP {{ formatIDR(selectedProduct.downPaymentTotal) }}</span>
-              </p>
-              <p v-else class="text-xs text-amber-600">
-                Proyek ini belum tertaut RAB — isi nilai penjualan manual.
-              </p>
-              <p v-if="selectedProduct.downPaymentTotal" class="text-xs text-teal-700">
-                DP proyek akan dipotong di invoice. Sisa tagihan {{ formatIDR(preview.due) }}.
-              </p>
+            <AppSelect v-model="form.productId" :options="projectOptions" :placeholder="projectOptions.length ? 'Pilih proyek' : 'Tidak ada proyek yang belum tercatat'" :disabled="!projectOptions.length" searchable search-placeholder="Cari proyek atau pelanggan…" required aria-label="Proyek" />
+          </div>
+        </div>
+        <p v-if="selectedProduct?.hasRab" class="note-box bg-accent-100 text-accent-700">
+          Nilai RAB {{ formatIDR(rabValue) }}.<template v-if="selectedProduct.downPaymentTotal"> DP {{ formatIDR(selectedProduct.downPaymentTotal) }} dipotong di invoice.</template>
+        </p>
+        <p v-else-if="selectedProduct" class="note-box bg-amber-100 text-amber-700">
+          Proyek ini belum punya RAB, jadi nilai penjualan diisi sendiri.<template v-if="selectedProduct.downPaymentTotal"> DP {{ formatIDR(selectedProduct.downPaymentTotal) }} dipotong di invoice.</template>
+        </p>
+        <p v-else-if="!projectOptions.length" class="note-box bg-ink-50 text-ink-600">Semua proyek sudah tercatat atau belum ada proyek. Buat RAB deal dulu, lalu catat penjualannya di sini.</p>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <div class="flex items-baseline justify-between gap-2">
+              <label class="label">Nilai penjualan</label>
+              <button v-if="selectedProduct?.hasRab" type="button" class="link-action" @click="form.salePricePerUnit = rabValue">Pakai nilai RAB</button>
             </div>
-            <p v-else-if="!sellableProducts.length" class="text-xs text-ink-500 mt-2">
-              Semua proyek sudah tercatat, atau belum ada proyek. Deal RAB dulu, lalu catat penjualannya di sini.
-            </p>
+            <IdrInput v-model="form.salePricePerUnit" required input-class="w-full" />
           </div>
-
+          <label class="block">
+            <span class="label">Nama pelanggan</span>
+            <input v-model="form.customerName" class="input" placeholder="Opsional, tampil di invoice" />
+          </label>
           <div>
-            <div class="flex items-end justify-between gap-2 mb-1">
-              <label class="label !mb-0">Nilai penjualan</label>
-              <button
-                v-if="selectedProduct?.hasRab"
-                type="button"
-                class="text-xs font-medium text-accent-600 hover:text-accent-700"
-                @click="form.salePricePerUnit = selectedProduct.grossRevenue || selectedProduct.revenue || 0"
-              >
-                Pakai nilai RAB
-              </button>
-            </div>
-            <IdrInput v-model="form.salePricePerUnit" required />
+            <label class="label">Status bayar</label>
+            <AppSelect v-model="form.paymentStatus" :options="[{ value: 'unpaid', label: 'Belum dibayar' }, { value: 'paid', label: 'Sudah dibayar' }]" aria-label="Status bayar" />
           </div>
-
-          <div>
-            <label class="label">Nama pelanggan</label>
-            <input v-model="form.customerName" class="input" placeholder="untuk invoice — opsional" />
-          </div>
-
-          <div>
-            <label class="label">Catatan</label>
-            <input v-model="form.notes" class="input" placeholder="opsional" />
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <template v-if="form.paymentStatus === 'paid'">
             <div>
-              <label class="label">Status bayar</label>
-              <AppSelect v-model="form.paymentStatus" :options="[{ value: 'unpaid', label: 'Belum dibayar' }, { value: 'paid', label: 'Sudah dibayar' }]" />
-            </div>
-            <div v-if="form.paymentStatus === 'paid'" class="sm:col-span-2">
-              <label class="label">Diskon</label>
-              <div class="flex gap-2">
-                <div class="inline-flex rounded-panel border border-ink-200 overflow-hidden shrink-0 h-10">
-                  <button
-                    type="button"
-                    class="px-2.5 text-sm"
-                    :class="form.discountKind === 'amount' ? 'bg-ink-100 text-ink-800' : 'text-ink-500 hover:bg-ink-50'"
-                    @click="setDiscountKind('form', 'amount')"
-                  >
-                    Rp
-                  </button>
-                  <button
-                    type="button"
-                    class="px-2.5 text-sm border-l border-ink-200"
-                    :class="form.discountKind === 'percent' ? 'bg-ink-100 text-ink-800' : 'text-ink-500 hover:bg-ink-50'"
-                    @click="setDiscountKind('form', 'percent')"
-                  >
-                    %
-                  </button>
-                </div>
-                <IdrInput v-if="form.discountKind !== 'percent'" v-model="form.discountAmount" input-class="w-full" />
-                <input
-                  v-else
-                  v-model.number="form.discountPercent"
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  class="input-num flex-1"
-                />
-              </div>
-              <p class="text-xs text-ink-400 mt-1">Rp atau % dari subtotal.</p>
-            </div>
-            <div v-if="form.paymentStatus === 'paid'" class="sm:col-span-2">
-              <label class="label">Catatan pembayaran</label>
-              <textarea v-model="form.paymentNotes" class="input min-h-[4rem]" rows="2" placeholder="opsional — mis. transfer BCA / potong voucher"></textarea>
-            </div>
-            <div v-if="form.paymentStatus === 'paid'">
               <label class="label">Metode</label>
-              <AppSelect v-model="form.paymentMethod" :options="PAYMENT_METHOD_OPTIONS" />
+              <AppSelect v-model="form.paymentMethod" :options="SALE_METHOD_OPTIONS" aria-label="Metode" />
             </div>
-            <div v-if="form.paymentStatus === 'paid'" class="date-field">
+            <div class="date-field">
               <label class="label">Tanggal bayar</label>
               <DateInput v-model="form.paidAt" />
             </div>
-            <div v-if="form.paymentStatus === 'unpaid'" class="date-field sm:col-span-2">
+            <DiscountInput :form="form" :gross="preview.gross" @update="Object.assign(form, $event)" />
+            <label class="block sm:col-span-2">
+              <span class="label">Catatan pembayaran</span>
+              <textarea v-model="form.paymentNotes" class="input min-h-[4rem]" rows="2" placeholder="Opsional"></textarea>
+            </label>
+          </template>
+          <template v-else>
+            <div class="date-field">
               <label class="label">Jatuh tempo</label>
               <DateInput v-model="form.dueDate" />
-              <p class="text-xs text-ink-400 mt-1">Pengingat dikirim pada tanggal ini, lalu setiap hari jika masih belum lunas.</p>
             </div>
-          </div>
+            <p class="-mt-1 text-xs text-ink-500 sm:col-span-2">Pengingat dikirim pada tanggal jatuh tempo, lalu setiap hari sampai lunas.</p>
+          </template>
         </div>
+        <label class="block">
+          <span class="label">Catatan</span>
+          <input v-model="form.notes" class="input" placeholder="Opsional" />
+        </label>
 
-        <!-- Ringkasan transaksi -->
-        <div class="lg:col-span-2">
-          <div class="rounded-panel border border-ink-200 bg-ink-50 p-3 space-y-2 text-sm lg:sticky lg:top-2">
-            <div class="panel-title">Ringkasan</div>
-            <dl class="space-y-1.5">
-              <div v-if="preview.hasCost && preview.goodsSale" class="flex justify-between gap-2">
-                <dt class="text-ink-500">Barang</dt>
-                <dd class="font-mono">{{ formatIDR(preview.goodsSale) }}</dd>
-              </div>
-              <div v-if="preview.hasCost && preview.serviceSale" class="flex justify-between gap-2">
-                <dt class="text-ink-500">Jasa</dt>
-                <dd class="font-mono">{{ formatIDR(preview.serviceSale) }}</dd>
-              </div>
-              <div v-if="preview.hasCost" class="flex justify-between gap-2">
-                <dt class="text-ink-500">Nilai RAB</dt>
-                <dd class="font-mono">{{ formatIDR(preview.rabRevenue) }}</dd>
-              </div>
-              <div v-if="preview.hasCost && preview.goodsCost" class="flex justify-between gap-2">
-                <dt class="text-ink-500">Modal barang</dt>
-                <dd class="font-mono">{{ formatIDR(preview.goodsCost) }}</dd>
-              </div>
-              <div class="flex justify-between gap-2">
-                <dt class="text-ink-500">Revenue kotor</dt>
-                <dd class="font-mono">{{ formatIDR(preview.gross) }}</dd>
-              </div>
-              <div v-if="preview.discount" class="flex justify-between gap-2">
-                <dt class="text-ink-500">
-                  Diskon
-                  <span v-if="form.discountKind === 'percent'" class="font-normal">({{ form.discountPercent }}%)</span>
-                </dt>
-                <dd class="font-mono text-red-600">− {{ formatIDR(preview.discount) }}</dd>
-              </div>
-              <div class="flex justify-between gap-2 pt-1.5 border-t border-ink-200">
-                <dt class="text-ink-600 font-medium">Revenue bersih</dt>
-                <dd class="font-mono font-semibold text-teal-600">{{ formatIDR(preview.net) }}</dd>
-              </div>
-              <div v-if="preview.downPayment" class="flex justify-between gap-2">
-                <dt class="text-ink-500">Uang muka (DP)</dt>
-                <dd class="font-mono text-red-600">− {{ formatIDR(preview.downPayment) }}</dd>
-              </div>
-              <div v-if="preview.downPayment" class="flex justify-between gap-2 pt-1.5 border-t border-ink-200">
-                <dt class="text-ink-600 font-medium">{{ form.paymentStatus === 'unpaid' ? 'Sisa tagihan' : 'Tagihan invoice' }}</dt>
-                <dd class="font-mono font-semibold">{{ formatIDR(preview.due) }}</dd>
-              </div>
-            </dl>
-            <div v-if="belowCost" class="flex gap-2 rounded bg-red-50 border border-red-200 p-2 text-xs text-red-700">
-              <ExclamationTriangleIcon class="w-4 h-4 shrink-0" />
-              <span>Nilai penjualan di bawah modal barang — transaksi ini rugi.</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="lg:col-span-5 space-y-2">
-          <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
-          <div class="flex justify-end gap-2">
-            <button type="button" class="btn-secondary" @click="showForm = false"><XMarkIcon class="w-4 h-4" />Batal</button>
-            <button type="submit" class="btn-primary" :disabled="saving || !form.productId">
-              <CheckIcon class="w-4 h-4" />{{ saving ? 'Menyimpan…' : 'Simpan Penjualan' }}
-            </button>
-          </div>
-        </div>
-      </form>
-    </AppModal>
-
-    <AppModal v-if="payTarget" title="Catat pembayaran" @close="closePay">
-      <form class="space-y-3" @submit.prevent="submitPay">
-        <div class="rounded-panel border border-ink-200 bg-ink-50 p-3">
-          <div class="panel-title mb-2">Item</div>
-          <div class="flex gap-3">
-            <div class="w-16 h-16 rounded-panel border border-ink-200 bg-white overflow-hidden flex items-center justify-center shrink-0">
-              <img
-                v-if="payTarget.productId && payTarget.imageKey"
-                :src="`/api/products/${payTarget.productId}/image`"
-                alt=""
-                class="w-full h-full object-cover"
-              />
-              <PhotoIcon v-else class="w-6 h-6 text-ink-300" />
-            </div>
-            <div class="min-w-0 flex-1 space-y-0.5">
-              <div class="font-medium break-words">
-                {{ payTarget.productName }}
-                <span v-if="payTarget.isCustom" class="badge bg-ink-100 text-ink-500 ml-1">RAB</span>
-              </div>
-              <div class="text-xs text-ink-500">
-                {{ formatDate(payTarget.date) }}
-                <span v-if="payTarget.invoiceNumber"> · {{ payTarget.invoiceNumber }}</span>
-              </div>
-              <div v-if="payTarget.customerName" class="text-xs text-ink-500">{{ payTarget.customerName }}</div>
-              <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                <span class="text-xs font-mono text-ink-600">{{ formatIDR(payTarget.salePricePerUnit) }}</span>
-              </div>
-            </div>
-            <div class="text-right shrink-0">
-              <div class="text-xs text-ink-400">Subtotal</div>
-              <div class="font-mono font-semibold">{{ formatIDR((payTarget.salePricePerUnit || 0) * (payTarget.quantity || 0)) }}</div>
-            </div>
-          </div>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="label">Metode</label>
-            <AppSelect v-model="payForm.paymentMethod" :options="PAYMENT_METHOD_OPTIONS" required />
-          </div>
-          <div class="date-field">
-            <label class="label">Tanggal bayar</label>
-            <DateInput v-model="payForm.paidAt" required />
-          </div>
-          <div class="sm:col-span-2">
-            <label class="label">Diskon</label>
-            <div class="flex gap-2">
-              <div class="inline-flex rounded-panel border border-ink-200 overflow-hidden shrink-0 h-10">
-                <button
-                  type="button"
-                  class="px-2.5 text-sm"
-                  :class="payForm.discountKind === 'amount' ? 'bg-ink-100 text-ink-800' : 'text-ink-500 hover:bg-ink-50'"
-                  @click="setDiscountKind('pay', 'amount')"
-                >
-                  Rp
-                </button>
-                <button
-                  type="button"
-                  class="px-2.5 text-sm border-l border-ink-200"
-                  :class="payForm.discountKind === 'percent' ? 'bg-ink-100 text-ink-800' : 'text-ink-500 hover:bg-ink-50'"
-                  @click="setDiscountKind('pay', 'percent')"
-                >
-                  %
-                </button>
-              </div>
-              <IdrInput v-if="payForm.discountKind !== 'percent'" v-model="payForm.discountAmount" input-class="w-full" />
-              <input
-                v-else
-                v-model.number="payForm.discountPercent"
-                type="number"
-                min="0"
-                max="100"
-                step="0.1"
-                class="input-num flex-1"
-              />
-            </div>
-            <p class="text-xs text-ink-400 mt-1">Rp atau % dari subtotal.</p>
-          </div>
-          <div class="sm:col-span-2">
-            <label class="label">Catatan pembayaran</label>
-            <textarea v-model="payForm.paymentNotes" class="input min-h-[4rem]" rows="2" placeholder="opsional — mis. transfer BCA / potong voucher"></textarea>
-          </div>
-        </div>
-        <dl v-if="payPreview" class="rounded-panel border border-ink-200 bg-ink-50 p-3 space-y-1.5 text-sm">
-          <div class="panel-title">Detail pembayaran</div>
-          <div class="flex justify-between gap-2">
-            <dt class="text-ink-500">Subtotal</dt>
-            <dd class="font-mono">{{ formatIDR(payPreview.gross) }}</dd>
-          </div>
-          <div class="flex justify-between gap-2">
-            <dt class="text-ink-500">
-              Diskon
-              <span v-if="payForm.discountKind === 'percent'" class="font-normal">({{ payForm.discountPercent }}%)</span>
-            </dt>
-            <dd class="font-mono text-red-600">− {{ formatIDR(payPreview.discount) }}</dd>
-          </div>
-          <div v-if="payPreview.downPayment" class="flex justify-between gap-2">
-            <dt class="text-ink-500">Uang muka (DP)</dt>
-            <dd class="font-mono text-red-600">− {{ formatIDR(payPreview.downPayment) }}</dd>
-          </div>
-          <div class="flex justify-between gap-2 pt-1.5 border-t border-ink-200">
-            <dt class="font-medium">{{ payPreview.downPayment ? 'Sisa dilunasi' : 'Diterima' }}</dt>
-            <dd class="font-mono font-semibold text-teal-600">{{ formatIDR(payPreview.downPayment ? payPreview.due : payPreview.net) }}</dd>
+        <dl class="sum-box">
+          <template v-if="preview.hasCost">
+            <div v-if="preview.goodsSale"><dt>Barang</dt><dd>{{ formatIDR(preview.goodsSale) }}</dd></div>
+            <div v-if="preview.serviceSale"><dt>Jasa</dt><dd>{{ formatIDR(preview.serviceSale) }}</dd></div>
+            <div v-if="preview.goodsCost"><dt>Modal barang</dt><dd>{{ formatIDR(preview.goodsCost) }}</dd></div>
+          </template>
+          <div><dt>Pendapatan</dt><dd>{{ formatIDR(preview.gross) }}</dd></div>
+          <div v-if="preview.discount"><dt>Diskon</dt><dd>- {{ formatIDR(preview.discount) }}</dd></div>
+          <div v-if="preview.downPayment"><dt>Uang muka</dt><dd>- {{ formatIDR(preview.downPayment) }}</dd></div>
+          <div class="sum-box__total">
+            <dt>{{ form.paymentStatus === 'paid' ? 'Diterima' : 'Sisa tagihan' }}</dt>
+            <dd :class="form.paymentStatus === 'paid' ? 'text-green-600' : ''">{{ formatIDR(preview.due) }}</dd>
           </div>
         </dl>
-        <p v-if="payError" class="text-sm text-red-600">{{ payError }}</p>
+        <p v-if="belowCost" class="note-box bg-red-100 text-red-700">Nilai penjualan di bawah modal barang, jadi transaksi ini rugi.</p>
+        <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="closePay"><XMarkIcon class="w-4 h-4" />Batal</button>
-          <button type="submit" class="btn-primary" :disabled="paySaving">
-            <CheckIcon class="w-4 h-4" />{{ paySaving ? 'Menyimpan…' : 'Simpan lunas' }}
-          </button>
+          <button type="button" class="btn-secondary" @click="showForm = false">Batal</button>
+          <button type="submit" class="btn-primary flex-1 sm:flex-none" :disabled="saving || !form.productId"><CheckIcon />{{ saving ? 'Menyimpan…' : 'Simpan penjualan' }}</button>
         </div>
       </form>
     </AppModal>
+
+    <SalePayModal v-if="payTarget" :sale="payTarget" @close="payTarget = null" @saved="afterPay" />
   </div>
 </template>

@@ -13,11 +13,11 @@ export const BLOCK_MODES = {
 }
 
 export const SERVICE_STATUSES = {
-  none: { label: 'Tidak terhubung', badge: 'bg-ink-100 text-ink-500' },
-  active: { label: 'Aktif', badge: 'bg-emerald-50 text-emerald-700' },
-  warning: { label: 'Peringatan', badge: 'bg-amber-50 text-amber-700' },
-  suspended: { label: 'Ditangguhkan', badge: 'bg-red-50 text-red-700' },
-  exempt: { label: 'Pengecualian', badge: 'bg-violet-50 text-violet-700' }
+  none: { label: 'Tidak terhubung', badge: 'bg-ink-100 text-ink-600' },
+  active: { label: 'Aktif', badge: 'bg-emerald-100 text-emerald-700' },
+  warning: { label: 'Peringatan', badge: 'bg-amber-100 text-amber-700' },
+  suspended: { label: 'Ditangguhkan', badge: 'bg-amber-100 text-amber-700' },
+  exempt: { label: 'Pengecualian', badge: 'bg-accent-100 text-accent-700' }
 }
 
 export const TEMP_ACTIVE_DAYS = 3

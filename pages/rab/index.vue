@@ -1,22 +1,59 @@
 <script setup>
-import { PlusIcon, TrashIcon, CheckIcon, XMarkIcon, EyeIcon, DocumentTextIcon } from '@heroicons/vue/24/outline'
+import { AdjustmentsHorizontalIcon, CheckIcon, ClipboardDocumentListIcon, DocumentTextIcon, FolderIcon, MagnifyingGlassIcon, PlusIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { RAB_STATUSES, rabStatusLabel, rabStatusBadge } from '~/utils/rab.js'
-import { JOB_TYPES, jobTypeLabel, jobTypeClass } from '~/utils/jobType.js'
+import { JOB_TYPES, jobTypeLabel } from '~/utils/jobType.js'
+import { RAB_FOLLOW_UP_DAYS, rabAge, rabSummary } from '~/utils/rabView.js'
+import { shortDate } from '~/utils/dateText.js'
+import { PERIOD_OPTIONS, inPeriod } from '~/utils/period.js'
 
 const route = useRoute()
-const filters = ref({ status: typeof route.query.status === 'string' ? route.query.status : '', jobType: '', dateFrom: '', dateTo: '' })
-const query = computed(() => {
-  const q = {}
-  for (const [k, v] of Object.entries(filters.value)) if (v) q[k] = v
-  return q
-})
-const { data: orders, refresh } = await useFetch('/api/custom-orders', { query })
+const { data: orders, refresh } = await useFetch('/api/custom-orders')
+const today = todayStr()
 
-const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(
-  computed(() => orders.value || []),
-  10
+const search = ref('')
+const status = ref(RAB_STATUSES.includes(route.query.status) ? route.query.status : '')
+const jobType = ref('')
+const period = ref('')
+const dateFrom = ref('')
+const dateTo = ref('')
+const showFilters = ref(false)
+const typeOptions = [{ value: '', label: 'Semua tipe' }, ...JOB_TYPES.map((t) => ({ value: t, label: jobTypeLabel[t] }))]
+const rowInPeriod = (row) => inPeriod(row.date, period.value, { today, from: dateFrom.value, to: dateTo.value })
+
+const matching = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return (orders.value || []).filter((row) =>
+    (!jobType.value || row.jobType === jobType.value) &&
+    rowInPeriod(row) &&
+    (!q || `${row.title} ${row.customerName}`.toLowerCase().includes(q)))
+})
+const tabs = computed(() => [
+  { id: '', label: 'Semua', count: matching.value.length },
+  ...RAB_STATUSES.map((s) => ({ id: s, label: rabStatusLabel[s], count: matching.value.filter((r) => r.status === s).length }))
+])
+const filtered = computed(() =>
+  matching.value.filter((r) => !status.value || r.status === status.value).map((r) => ({ ...r, age: rabAge(r, today) }))
 )
-watch(query, reset, { deep: true })
+const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd, reset } = usePagination(filtered, 10)
+watch([search, status, jobType, period, dateFrom, dateTo], reset)
+
+const hasFilter = computed(() => !!(search.value || status.value || jobType.value || period.value))
+
+const cards = computed(() => {
+  const s = rabSummary(orders.value, today)
+  return [
+    { label: 'Menunggu jawaban', value: formatIDR(s.waiting.amount), note: `${s.waiting.count} penawaran dikirim` },
+    { label: 'Deal bulan ini', value: formatIDR(s.dealMonth.amount), note: `${s.dealMonth.count} penawaran`, tone: s.dealMonth.count ? 'text-green-600' : '' },
+    { label: 'Tingkat deal', value: s.rate.percent == null ? '–' : `${s.rate.percent}%`, note: s.rate.answered ? `${s.rate.deal} dari ${s.rate.answered} yang dijawab` : 'belum ada jawaban' },
+    { label: 'Belum dibalas', value: `${s.stale} penawaran`, note: s.stale ? `${RAB_FOLLOW_UP_DAYS} hari atau lebih` : 'tidak ada yang terlambat', tone: s.stale ? 'text-red-600' : '' }
+  ]
+})
+function rowActions(row) {
+  return [
+    { label: 'Versi pelanggan', icon: DocumentTextIcon, to: `/rab/${row.id}/quote` },
+    row.projectId ? { label: 'Buka proyek', icon: FolderIcon, to: `/projects/${row.projectId}` } : { label: 'Hapus RAB', icon: TrashIcon, danger: true, onClick: () => remove(row) }
+  ]
+}
 
 const showForm = ref(false)
 const form = ref({})
@@ -62,123 +99,110 @@ async function remove(row) {
     useToast().error(e.data?.statusMessage || 'Gagal menghapus')
   }
 }
+
+useOpenFromQuery(() => openAdd())
+
+function clearFilters() {
+  search.value = status.value = jobType.value = period.value = ''
+}
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between gap-2">
-      <div>
-        <h1 class="text-xl font-bold">RAB</h1>
-        <p class="text-xs text-ink-500">
-          Penawaran ke pelanggan dari katalog, produk stok, atau jasa. Belum Deal = belum proyek. Kas dan stok tidak bergerak.
-        </p>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-title">RAB & Penawaran</h1>
+        <p class="mt-0.5 text-sm text-ink-500">Belum deal berarti belum jadi proyek. Kas dan stok tidak bergerak.</p>
       </div>
-      <button class="btn-primary" @click="openAdd">
-        <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Tambah RAB</span><span class="sm:hidden">Catat</span>
-      </button>
+      <button class="btn-primary shrink-0" @click="openAdd"><PlusIcon />Buat<span class="hidden sm:inline -ml-1">RAB</span></button>
     </div>
 
-    <div class="panel p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-      <div>
-        <label class="label">Status</label>
-        <AppSelect v-model="filters.status" :options="[{ value: '', label: 'Semua' }, ...RAB_STATUSES.map((s) => ({ value: s, label: rabStatusLabel[s] }))]" />
-      </div>
-      <div>
-        <label class="label">Tipe</label>
-        <AppSelect v-model="filters.jobType" :options="[{ value: '', label: 'Semua' }, ...JOB_TYPES.map((t) => ({ value: t, label: jobTypeLabel[t] }))]" />
-      </div>
-      <div>
-        <label class="label">Dari</label>
-        <DateInput v-model="filters.dateFrom" />
-      </div>
-      <div>
-        <label class="label">Sampai</label>
-        <DateInput v-model="filters.dateTo" />
-      </div>
-    </div>
+    <StatStrip :cards="cards" />
 
-    <div class="md:hidden space-y-2">
-      <NuxtLink v-for="row in paged" :key="row.id" :to="`/rab/${row.id}`" class="panel p-3 block space-y-1">
-        <div class="flex items-start justify-between gap-2">
-          <span class="font-medium break-words">{{ row.title }}</span>
-          <span class="badge shrink-0" :class="rabStatusBadge[row.status]">{{ rabStatusLabel[row.status] }}</span>
+    <div class="flex flex-col gap-2 xl:flex-row xl:items-center xl:justify-between">
+      <div class="tab-bar order-last xl:order-first" role="group" aria-label="Status RAB">
+        <button v-for="t in tabs" :key="t.id" type="button" class="tab" :class="status === t.id ? 'tab--active' : ''" :aria-pressed="status === t.id" @click="status = t.id">
+          {{ t.label }}<span class="text-xs font-medium" :class="status === t.id ? 'text-accent-500' : 'text-ink-500'">{{ t.count }}</span>
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-2 md:flex-nowrap">
+        <div class="relative flex-1 min-w-0 md:order-last xl:w-56 xl:flex-none">
+          <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+          <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Judul atau pelanggan" aria-label="Cari RAB" />
         </div>
-        <div class="text-xs text-ink-500">{{ row.customerName }} · {{ formatDate(row.date) }}</div>
-        <div v-if="row.jobType" class="text-xs">
-          <span class="badge" :class="jobTypeClass(row.jobType)">{{ jobTypeLabel[row.jobType] }}</span>
-        </div>
-        <div class="text-xs font-mono text-ink-400">{{ formatIDR(row.totalSale) }}</div>
-      </NuxtLink>
-      <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">Belum ada RAB.</p>
-      <div v-else class="panel">
-        <AppPagination
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-        />
+        <button type="button" class="btn-secondary !px-2.5 md:hidden" aria-label="Filter" :aria-expanded="showFilters" :class="jobType || period ? '!border-accent-500 !text-accent-500' : ''" @click="showFilters = !showFilters"><AdjustmentsHorizontalIcon /></button>
+        <AppSelect v-model="jobType" class="w-full md:!block md:w-36" :class="showFilters ? '' : 'hidden'" :options="typeOptions" aria-label="Filter tipe" />
+        <AppSelect v-model="period" class="w-full md:!block md:w-44" :class="showFilters ? '' : 'hidden'" :options="PERIOD_OPTIONS" aria-label="Filter tanggal" />
       </div>
+    </div>
+    <div v-if="period === 'range'" class="grid grid-cols-2 gap-2 max-w-sm xl:ml-auto">
+      <div class="date-field"><label class="label">Dari</label><DateInput v-model="dateFrom" /></div>
+      <div class="date-field"><label class="label">Sampai</label><DateInput v-model="dateTo" /></div>
     </div>
 
-    <div class="panel hidden md:block">
-      <div class="overflow-x-auto">
-        <table class="table-std">
-          <thead>
-            <tr>
-              <th>Tanggal</th>
-              <th>Pelanggan</th>
-              <th>Judul</th>
-              <th class="text-right">Harga jual</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in paged" :key="row.id">
-              <td class="whitespace-nowrap font-mono text-xs">{{ formatDate(row.date) }}</td>
-              <td>{{ row.customerName }}</td>
-              <td>
-                <NuxtLink :to="`/rab/${row.id}`" class="font-medium hover:underline">{{ row.title }}</NuxtLink>
-                <div v-if="row.jobType" class="mt-0.5">
-                  <span class="badge" :class="jobTypeClass(row.jobType)">{{ jobTypeLabel[row.jobType] }}</span>
-                </div>
-              </td>
-              <td class="num">{{ formatIDR(row.totalSale) }}</td>
-              <td><span class="badge" :class="rabStatusBadge[row.status]">{{ rabStatusLabel[row.status] }}</span></td>
-              <td class="text-right whitespace-nowrap">
-                <div class="btn-actions justify-end">
-                  <NuxtLink :to="`/rab/${row.id}`" class="btn-action"><EyeIcon class="w-3.5 h-3.5" />Detail</NuxtLink>
-                  <NuxtLink :to="`/rab/${row.id}/quote`" class="btn-action">
-                    <DocumentTextIcon class="w-3.5 h-3.5" />Penawaran
-                  </NuxtLink>
-                  <button
-                    v-if="!row.projectId"
-                    class="btn-action-danger"
-                    @click="remove(row)"
-                  >
-                    <TrashIcon class="w-3.5 h-3.5" />Hapus
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="!total">
-              <td colspan="6" class="text-center text-ink-500 py-6">Belum ada RAB.</td>
-            </tr>
-          </tbody>
-        </table>
+    <EmptyState v-if="!total" :icon="ClipboardDocumentListIcon" :filtered="hasFilter" title="Belum ada RAB" none="Tidak ada RAB yang cocok" text="Buat RAB pertama, lalu kirim penawarannya ke pelanggan lewat tautan." action="Buat RAB" @action="openAdd" @reset="clearFilters" />
+
+    <template v-else>
+      <div class="md:hidden space-y-2">
+        <div v-for="row in paged" :key="row.id" class="panel relative p-4">
+          <div class="flex items-start gap-2">
+            <div class="min-w-0 flex-1">
+              <NuxtLink :to="`/rab/${row.id}`" class="block font-semibold break-words after:absolute after:inset-0">{{ row.title }}</NuxtLink>
+              <p class="text-xs text-ink-500 truncate">{{ row.customerName }}</p>
+            </div>
+            <span class="badge shrink-0 mt-1.5" :class="rabStatusBadge[row.status]">{{ rabStatusLabel[row.status] }}</span>
+            <RowMenu class="relative -mr-2" :items="rowActions(row)" :label="`Aksi untuk ${row.title}`" />
+          </div>
+          <dl class="mt-2 space-y-1.5 text-sm">
+            <div class="flex justify-between gap-3">
+              <dt class="text-xs leading-5 text-ink-500">Tanggal</dt>
+              <dd class="text-right">{{ shortDate(row.date, today) }}<span class="block text-xs" :class="row.age.bad ? 'text-red-600' : 'text-ink-500'">{{ row.age.text }}</span></dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt class="text-xs leading-5 text-ink-500">Harga jual</dt>
+              <dd class="font-medium">{{ formatIDR(row.totalSale) }}</dd>
+            </div>
+          </dl>
+        </div>
+        <div class="panel"><AppPagination class="!border-t-0" v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" /></div>
       </div>
-      <AppPagination
-        v-if="total"
-        v-model:page="page"
-        v-model:pageSize="pageSize"
-        :total-pages="totalPages"
-        :total="total"
-        :range-start="rangeStart"
-        :range-end="rangeEnd"
-      />
-    </div>
+
+      <div class="panel hidden md:block overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="table-std table-roomy">
+            <thead>
+              <tr>
+                <th>Judul</th>
+                <th>Tanggal</th>
+                <th>Tipe</th>
+                <th>Status</th>
+                <th class="text-right">Harga jual</th>
+                <th><span class="sr-only">Aksi</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in paged" :key="row.id" class="hover:bg-ink-50/60">
+                <td>
+                  <NuxtLink :to="`/rab/${row.id}`" class="font-semibold hover:text-accent-600">{{ row.title }}</NuxtLink>
+                  <div class="text-xs text-ink-500">{{ row.customerName }}</div>
+                </td>
+                <td class="whitespace-nowrap">{{ shortDate(row.date, today) }}<div class="text-xs" :class="row.age.bad ? 'text-red-600' : 'text-ink-500'">{{ row.age.text }}</div></td>
+                <td class="whitespace-nowrap">{{ jobTypeLabel[row.jobType] || '–' }}</td>
+                <td><span class="badge" :class="rabStatusBadge[row.status]">{{ rabStatusLabel[row.status] }}</span></td>
+                <td class="num font-medium">{{ formatIDR(row.totalSale) }}</td>
+                <td class="!py-1.5">
+                  <div class="flex items-center justify-end gap-1">
+                    <NuxtLink :to="`/rab/${row.id}`" class="btn-secondary !h-9 !min-h-9">Buka</NuxtLink>
+                    <RowMenu :items="rowActions(row)" :label="`Aksi untuk ${row.title}`" />
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <AppPagination v-model:page="page" v-model:page-size="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
+      </div>
+    </template>
 
     <AppModal v-if="showForm" title="RAB baru" @close="showForm = false">
       <form class="space-y-3" @submit.prevent="save">
@@ -188,23 +212,23 @@ async function remove(row) {
         </div>
         <div>
           <label class="label">Nama pelanggan</label>
-          <input v-model="form.customerName" class="input" required placeholder="nama / toko" />
+          <input v-model="form.customerName" class="input" required placeholder="Nama atau toko" />
         </div>
         <div>
           <label class="label">Judul pekerjaan</label>
-          <input v-model="form.title" class="input" required placeholder="mis. pasang CCTV 8 channel gudang" />
+          <input v-model="form.title" class="input" required placeholder="Pasang CCTV 8 titik" />
         </div>
         <JobTypePicker v-model="form.jobType" />
         <div>
           <label class="label">Catatan</label>
-          <input v-model="form.notes" class="input" placeholder="opsional" />
+          <input v-model="form.notes" class="input" placeholder="Opsional" />
         </div>
-        <p class="text-xs text-ink-500">Setelah simpan, isi barang katalog dan jasa di halaman detail.</p>
-        <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
+        <p class="text-xs text-ink-500">Barang dan jasa diisi di halaman berikutnya.</p>
+        <p v-if="errorMsg" class="note-box bg-red-100 text-red-600" role="alert">{{ errorMsg }}</p>
         <div class="flex justify-end gap-2 pt-2">
-          <button type="button" class="btn-secondary" @click="showForm = false"><XMarkIcon class="w-4 h-4" />Batal</button>
+          <button type="button" class="btn-secondary" @click="showForm = false">Batal</button>
           <button type="submit" class="btn-primary" :disabled="saving">
-            <CheckIcon class="w-4 h-4" />{{ saving ? 'Menyimpan…' : 'Simpan & isi item' }}
+            <CheckIcon class="w-4 h-4" />{{ saving ? 'Menyimpan…' : 'Simpan' }}
           </button>
         </div>
       </form>

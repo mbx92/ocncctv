@@ -1,13 +1,12 @@
 <script setup>
 import {
-  ArrowLeftIcon, PlusIcon, TrashIcon, XMarkIcon, CheckIcon, PaperAirplaneIcon, ArrowPathIcon,
-  DocumentDuplicateIcon, ShareIcon, EyeIcon, ChevronUpIcon, ChevronDownIcon, Squares2X2Icon, HandThumbUpIcon, HandThumbDownIcon
+  PlusIcon, TrashIcon, XMarkIcon, CheckIcon, PaperAirplaneIcon, ArrowPathIcon, ArrowUturnLeftIcon, XCircleIcon,
+  DocumentDuplicateIcon, ShareIcon, DocumentTextIcon, ArrowUpIcon, ArrowDownIcon, MagnifyingGlassIcon
 } from '@heroicons/vue/24/outline'
 import {
   systemQuoteTotals, systemQuoteStatusLabel, systemQuoteStatusBadge, SYSTEM_TERM_TRIGGERS
 } from '~/utils/systemQuote.js'
 import { CYCLE_OPTIONS } from '~/utils/subscriptions.js'
-import { formatNumber } from '~/composables/useFormat.js'
 
 const route = useRoute()
 const quoteId = computed(() => route.params.quoteId)
@@ -16,7 +15,7 @@ if (error.value) throw createError({ statusCode: error.value.statusCode || 404, 
 const { data: roles } = await useFetch('/api/system-roles', { default: () => [] })
 const { data: templates } = await useFetch('/api/system-module-templates', { default: () => [] })
 
-useHead({ title: () => (quote.value ? `${quote.value.number} v${quote.value.version}` : 'Penawaran') })
+useHead({ title: () => (quote.value ? `${quote.value.number} versi ${quote.value.version}` : 'Penawaran') })
 
 const roleById = computed(() => new Map((roles.value || []).map((r) => [r.id, r])))
 const activeRoles = computed(() => (roles.value || []).filter((r) => r.active))
@@ -110,7 +109,7 @@ function roleOptions(line) {
   return (roles.value || []).map((r) => ({
     value: r.id,
     label: r.name,
-    hint: `${formatIDR(r.dayRate)} / hari${r.active ? '' : ' · nonaktif'}`,
+    hint: `${formatIDR(r.dayRate)} per hari${r.active ? '' : ', nonaktif'}`,
     disabled: !r.active && r.id !== line.roleId
   }))
 }
@@ -159,7 +158,7 @@ async function setStatus(status, message, opts) {
   try {
     await $fetch(`/api/system-quotes/${quoteId.value}/status`, { method: 'POST', body: { status } })
     await refresh()
-    useToast().success(`Status: ${systemQuoteStatusLabel(status)}`)
+    useToast().success(`Penawaran sekarang ${systemQuoteStatusLabel(status).toLowerCase()}.`)
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal mengubah status')
   } finally {
@@ -181,12 +180,13 @@ async function refreshRates() {
   }
 }
 
+const versionNote = ref(null)
 async function newVersion() {
-  const note = window.prompt('Catatan perubahan untuk versi baru (opsional):', '')
-  if (note === null) return
+  const note = versionNote.value
   busy.value = true
   try {
     const q = await $fetch(`/api/system-projects/${quote.value.projectId}/quotes`, { method: 'POST', body: { fromQuoteId: quote.value.id, changeNote: note } })
+    versionNote.value = null
     await navigateTo(`/system-projects/quotes/${q.id}`)
   } catch (e) {
     useToast().error(e.data?.statusMessage || 'Gagal membuat versi baru')
@@ -215,269 +215,218 @@ onBeforeRouteLeave(async () => {
   }
   return true
 })
+
+const markSent = () => setStatus('sent', 'Tandai penawaran sudah dikirim ke klien? Setelah itu isinya terkunci, perubahan dibuat sebagai versi baru.', { title: 'Tandai terkirim', confirmText: 'Ya, terkirim', variant: 'primary' })
+const markApproved = () => setStatus('approved', 'Klien menyetujui penawaran ini? Proyek pindah ke tahap Deal.', { title: 'Penawaran disetujui', confirmText: 'Ya, disetujui', variant: 'primary' })
+const isSent = computed(() => quote.value?.status === 'sent')
+const replaced = computed(() => quote.value?.status === 'replaced')
+const menu = computed(() => [
+  !replaced.value && { label: 'Lihat dokumen klien', icon: DocumentTextIcon, disabled: shareBusy.value, onClick: () => shareClient('open') },
+  !replaced.value && { label: 'Bagikan ke klien', icon: ShareIcon, hint: 'Klien hanya melihat harga per modul', disabled: shareBusy.value, onClick: () => shareClient('share') },
+  !replaced.value && !isDraft.value && { label: 'Buat versi baru', icon: DocumentDuplicateIcon, disabled: busy.value, onClick: () => { versionNote.value = '' } },
+  isSent.value && { label: 'Tandai ditolak', icon: XCircleIcon, disabled: busy.value, onClick: () => setStatus('rejected', 'Tandai penawaran ditolak?', { title: 'Penawaran ditolak', confirmText: 'Ya, ditolak', variant: 'warning' }) },
+  isSent.value && { label: 'Kembalikan ke draf', icon: ArrowUturnLeftIcon, disabled: busy.value, onClick: () => setStatus('draft', 'Kembalikan ke draf untuk diubah?', { title: 'Kembali ke draf', confirmText: 'Ya, ke draf', variant: 'warning' }) },
+  isDraft.value && { label: 'Hapus draf', icon: TrashIcon, danger: true, disabled: busy.value, onClick: removeDraft }
+])
+const moduleMenu = (i) => [
+  i > 0 && { label: 'Naikkan', icon: ArrowUpIcon, onClick: () => moveModule(i, -1) },
+  i < form.value.modules.length - 1 && { label: 'Turunkan', icon: ArrowDownIcon, onClick: () => moveModule(i, 1) },
+  { label: 'Hapus modul', icon: TrashIcon, danger: true, onClick: () => removeModule(i) }
+]
+const pct = (n) => formatNumber(n, n % 1 ? 1 : 0)
 </script>
 
+
 <template>
-  <div v-if="quote && form" class="space-y-4">
-    <NuxtLink :to="`/system-projects/${quote.projectId}`" class="text-sm text-ink-500 hover:text-ink-800 inline-flex items-center gap-1">
-      <ArrowLeftIcon class="w-4 h-4" />{{ quote.project.name }}
-    </NuxtLink>
-
-    <div class="flex items-start justify-between gap-3 flex-wrap">
-      <div>
-        <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-xl font-bold font-mono">{{ quote.number }} <span class="text-ink-400">v{{ quote.version }}</span></h1>
-          <span class="badge" :class="systemQuoteStatusBadge(quote.status)">{{ systemQuoteStatusLabel(quote.status) }}</span>
-        </div>
-        <p class="text-sm text-ink-500">{{ quote.project.customerName }}</p>
-        <div v-if="quote.versions.length > 1" class="flex gap-1 mt-2 flex-wrap">
-          <NuxtLink
-            v-for="v in quote.versions"
-            :key="v.id"
-            :to="`/system-projects/quotes/${v.id}`"
-            class="px-2 py-0.5 rounded-full text-xs border"
-            :class="v.id === quote.id ? 'bg-ink-900 text-white border-ink-900' : 'border-ink-200 text-ink-600 hover:border-ink-400'"
-          >
-            v{{ v.version }} · {{ systemQuoteStatusLabel(v.status) }}
-          </NuxtLink>
+  <div v-if="quote && form" class="space-y-3 md:space-y-4">
+    <div>
+      <NuxtLink :to="`/system-projects/${quote.projectId}`" class="link-action">‹ {{ quote.project.name }}</NuxtLink>
+      <div class="mt-0.5 flex items-start justify-between gap-3">
+        <h1 class="page-title min-w-0 break-words">{{ quote.number }}, versi {{ quote.version }}</h1>
+        <div class="flex shrink-0 items-center gap-2">
+          <button v-if="!replaced" type="button" class="btn-secondary hidden lg:inline-flex" :disabled="shareBusy" @click="shareClient('open')">Lihat dokumen</button>
+          <template v-if="isDraft">
+            <button type="button" class="btn-secondary hidden md:inline-flex" :disabled="busy || !dirty" @click="save()">Simpan</button>
+            <button type="button" class="btn-primary" :disabled="busy" @click="markSent"><PaperAirplaneIcon /><span class="hidden sm:inline">Tandai terkirim</span><span class="sm:hidden">Kirim</span></button>
+          </template>
+          <button v-else-if="isSent" type="button" class="btn-primary" :disabled="busy" @click="markApproved"><CheckIcon />Disetujui</button>
+          <button v-else-if="!replaced" type="button" class="btn-secondary hidden md:inline-flex" :disabled="busy" @click="versionNote = ''"><DocumentDuplicateIcon />Versi baru</button>
+          <RowMenu v-if="!replaced" :items="menu" label="Aksi penawaran" />
         </div>
       </div>
-      <div class="flex gap-2 flex-wrap">
-        <template v-if="isDraft">
-          <button type="button" class="btn-secondary text-red-600" :disabled="busy" @click="removeDraft"><TrashIcon class="w-4 h-4" /></button>
-          <button type="button" class="btn-secondary" :disabled="busy || !dirty" @click="save()"><CheckIcon class="w-4 h-4" />Simpan</button>
-          <button type="button" class="btn-primary" :disabled="busy" @click="setStatus('sent', 'Tandai penawaran sudah dikirim ke klien? Setelah itu isi tidak bisa diubah (buat versi baru).', { title: 'Tandai terkirim', confirmText: 'Ya, terkirim', variant: 'primary' })">
-            <PaperAirplaneIcon class="w-4 h-4" />Tandai terkirim
-          </button>
-        </template>
-        <template v-else-if="quote.status === 'sent'">
-          <button type="button" class="btn-secondary" :disabled="busy" @click="setStatus('draft', 'Kembalikan ke draf untuk diubah?', { title: 'Kembali ke draf', confirmText: 'Ya, ke draf', variant: 'warning' })">Kembali ke draf</button>
-          <button type="button" class="btn-secondary" :disabled="busy" @click="setStatus('rejected', 'Tandai penawaran ditolak?', { title: 'Penawaran ditolak', confirmText: 'Ya, ditolak', variant: 'warning' })"><HandThumbDownIcon class="w-4 h-4" />Ditolak</button>
-          <button type="button" class="btn-primary" :disabled="busy" @click="setStatus('approved', 'Klien menyetujui penawaran ini? Proyek akan pindah ke tahap Deal.', { title: 'Penawaran disetujui', confirmText: 'Ya, disetujui', variant: 'primary' })"><HandThumbUpIcon class="w-4 h-4" />Disetujui</button>
-        </template>
-        <template v-if="quote.status !== 'replaced'">
-          <button type="button" class="btn-secondary" :disabled="shareBusy" title="Lihat dokumen klien (hanya per modul)" @click="shareClient('open')"><EyeIcon class="w-4 h-4" /></button>
-          <button type="button" class="btn-secondary" :disabled="shareBusy" title="Bagikan tautan ke klien" @click="shareClient('share')"><ShareIcon class="w-4 h-4" /></button>
-        </template>
-        <button v-if="quote.status !== 'replaced' && !isDraft" type="button" class="btn-secondary" :disabled="busy" @click="newVersion">
-          <DocumentDuplicateIcon class="w-4 h-4" />Versi baru
-        </button>
+      <div class="mt-1 flex flex-wrap items-center gap-2 text-sm text-ink-500">
+        <span>{{ quote.project.customerName }}</span>
+        <span class="badge" :class="systemQuoteStatusBadge(quote.status)">{{ systemQuoteStatusLabel(quote.status) }}</span>
+        <NuxtLink v-for="v in quote.versions.filter((x) => x.id !== quote.id)" :key="v.id" :to="`/system-projects/quotes/${v.id}`" class="link-action">Versi {{ v.version }} {{ systemQuoteStatusLabel(v.status).toLowerCase() }}</NuxtLink>
       </div>
     </div>
 
-    <div v-if="staleRates" class="panel p-3 flex items-center justify-between gap-3 bg-amber-50 border-amber-200 text-sm text-amber-800">
-      <span>{{ staleRates }} baris memakai tarif lama (berbeda dari Pengaturan → Harga).</span>
-      <button type="button" class="btn-secondary" :disabled="busy" @click="refreshRates"><ArrowPathIcon class="w-4 h-4" />Perbarui ke tarif terbaru</button>
-    </div>
-    <p v-if="!isDraft" class="text-xs text-ink-500">Penawaran {{ systemQuoteStatusLabel(quote.status).toLowerCase() }} hanya bisa dilihat. Untuk mengubah isi, buat versi baru.</p>
+    <p v-if="!isDraft" class="note-box bg-ink-100 text-ink-600">Penawaran {{ systemQuoteStatusLabel(quote.status).toLowerCase() }} hanya bisa dilihat.<template v-if="!replaced"> Untuk mengubah isinya, buat versi baru.</template></p>
 
-    <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
-      <div class="xl:col-span-2 space-y-4">
-        <!-- Modul -->
-        <div class="panel">
-          <div class="panel-header">
-            <div>
-              <span class="panel-title">Modul</span>
-              <p class="text-xs text-ink-500">Klien hanya melihat nama, deskripsi & harga per modul.</p>
-            </div>
-            <div v-if="isDraft" class="flex gap-2">
-              <button type="button" class="btn-secondary" @click="showPicker = true"><Squares2X2Icon class="w-4 h-4" />Dari template</button>
-              <button type="button" class="btn-secondary" @click="addBlankModule"><PlusIcon class="w-4 h-4" />Kosong</button>
-            </div>
-          </div>
-          <div class="divide-y divide-ink-100">
-            <div v-for="(mod, i) in form.modules" :key="i" class="p-3 space-y-2">
-              <div class="flex flex-wrap sm:flex-nowrap items-start gap-2">
-                <span class="text-xs text-ink-400 font-mono pt-2 w-5">{{ i + 1 }}</span>
-                <div class="flex-1 space-y-1.5 min-w-0 basis-[calc(100%-2rem)] sm:basis-auto">
-                  <input v-model="mod.name" class="input font-medium" placeholder="Nama modul" :disabled="!isDraft" required />
-                  <textarea v-model="mod.description" class="input text-sm" rows="1" placeholder="Deskripsi untuk klien (opsional)" :disabled="!isDraft" />
-                </div>
-                <div class="ml-7 sm:ml-0 w-full sm:w-40 sm:shrink-0 flex flex-row-reverse sm:flex-col items-center sm:items-end justify-between gap-2">
-                  <div class="text-right sm:pt-1">
-                    <div class="num font-semibold">{{ formatIDR(totals.modules[i]?.price) }}</div>
-                    <div class="text-xs text-ink-500">{{ fmtDays(totals.modules[i]?.days || 0) }} hari</div>
-                  </div>
-                  <div v-if="isDraft" class="flex items-center gap-1.5">
-                    <button type="button" class="btn-icon" title="Naikkan" aria-label="Naikkan modul" :disabled="i === 0" @click="moveModule(i, -1)"><ChevronUpIcon /></button>
-                    <button type="button" class="btn-icon" title="Turunkan" aria-label="Turunkan modul" :disabled="i === form.modules.length - 1" @click="moveModule(i, 1)"><ChevronDownIcon /></button>
-                    <span class="w-px h-6 bg-ink-200 mx-0.5" />
-                    <button type="button" class="btn-icon-danger" title="Hapus modul" aria-label="Hapus modul" @click="removeModule(i)"><TrashIcon /></button>
-                  </div>
-                </div>
-              </div>
-              <div class="ml-7 rounded-panel bg-ink-50 p-2 space-y-1.5">
-                <div v-for="(line, j) in mod.roles" :key="j" class="grid grid-cols-[minmax(0,1fr)_72px_36px] sm:grid-cols-[minmax(0,1fr)_80px_110px_110px_36px] gap-x-2 gap-y-1 items-center text-sm">
-                  <AppSelect
-                    v-if="isDraft"
-                    :model-value="line.roleId"
-                    :options="roleOptions(line)"
-                    :placeholder="line.roleName || 'Pilih peran'"
-                    searchable
-                    search-placeholder="Cari peran…"
-                    @change="(v) => changeRole(line, v)"
-                  />
-                  <span v-else>{{ line.roleName }}</span>
-                  <input v-model.number="line.days" type="number" min="0.5" step="0.5" class="input-num" :disabled="!isDraft" />
-                  <span class="num text-xs text-ink-500 sm:text-right order-last sm:order-none">× {{ formatIDR(line.dayRate) }}</span>
-                  <span class="num text-right whitespace-nowrap order-last col-span-2 sm:order-none sm:col-span-1">{{ formatIDR((Number(line.days) || 0) * line.dayRate) }}</span>
-                  <button v-if="isDraft" type="button" class="btn-icon-danger" title="Hapus peran" aria-label="Hapus peran" @click="mod.roles.splice(j, 1)"><XMarkIcon /></button>
-                  <span v-else />
-                </div>
-                <button v-if="isDraft" type="button" class="btn-action" @click="addRole(mod)"><PlusIcon class="w-3.5 h-3.5" />Peran</button>
-              </div>
-            </div>
-            <p v-if="!form.modules.length" class="p-6 text-center text-sm text-ink-500">Belum ada modul. Tambahkan dari template modul.</p>
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-4 items-start">
+      <div class="lg:col-span-2 space-y-3 md:space-y-4 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="panel-title px-1">Modul</h2>
+          <div v-if="isDraft" class="flex gap-2">
+            <button type="button" class="btn-secondary" @click="showPicker = true">Dari template</button>
+            <button type="button" class="btn-secondary" @click="addBlankModule"><PlusIcon />Modul kosong</button>
           </div>
         </div>
+        <p v-if="!form.modules.length" class="panel px-4 py-10 text-center text-sm text-ink-500">Belum ada modul. Ambil dari template atau mulai dari modul kosong.</p>
+        <section v-for="(mod, i) in form.modules" :key="i" class="panel p-4 md:p-6" :aria-label="mod.name || `Modul ${i + 1}`">
+          <div class="flex items-start gap-3">
+            <span class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink-100 text-xs font-semibold max-sm:hidden sm:mt-1.5">{{ i + 1 }}</span>
+            <div class="min-w-0 flex-1 space-y-2">
+              <template v-if="isDraft">
+                <input v-model="mod.name" class="input font-semibold" placeholder="Nama modul" :aria-label="`Nama modul ${i + 1}`" required />
+                <textarea v-model="mod.description" class="input" rows="1" placeholder="Deskripsi untuk klien, opsional" :aria-label="`Deskripsi modul ${i + 1}`" />
+              </template>
+              <div v-else class="sm:pt-2"><p class="text-sm font-semibold">{{ mod.name }}</p><p v-if="mod.description" class="text-xs text-ink-500">{{ mod.description }}</p></div>
+            </div>
+            <div class="shrink-0 text-right pt-1.5 max-sm:hidden sm:w-28"><p class="text-sm font-semibold">{{ formatIDR(totals.modules[i]?.price) }}</p><p class="text-xs text-ink-500">{{ fmtDays(totals.modules[i]?.days || 0) }} hari</p></div>
+            <RowMenu v-if="isDraft" class="-mr-2" :items="moduleMenu(i)" :label="`Aksi modul ${mod.name || i + 1}`" />
+          </div>
+          <div class="mt-4 space-y-3 sm:space-y-2 sm:pl-10">
+            <div v-for="(line, j) in mod.roles" :key="j" class="grid items-center gap-x-2 gap-y-1 text-sm" :class="isDraft ? 'grid-cols-[minmax(0,1fr)_6.5rem_2.25rem] xl:grid-cols-[minmax(0,1fr)_6.5rem_7rem_7rem_2.25rem]' : 'grid-cols-[minmax(0,1fr)_4rem_7rem] sm:grid-cols-[minmax(0,1fr)_4rem_7rem_7rem]'">
+              <AppSelect v-if="isDraft" :model-value="line.roleId" :options="roleOptions(line)" :placeholder="line.roleName || 'Pilih peran'" searchable search-placeholder="Cari peran" :aria-label="`Peran ${j + 1} modul ${i + 1}`" @change="(v) => changeRole(line, v)" />
+              <span v-else class="text-ink-600">{{ line.roleName }}</span>
+              <label v-if="isDraft" class="unit-input"><input v-model.number="line.days" type="number" min="0.5" step="0.5" :aria-label="`Hari peran ${j + 1} modul ${i + 1}`" /><span>hari</span></label>
+              <span v-else class="text-right">{{ fmtDays(line.days) }} hari</span>
+              <span class="hidden text-right text-ink-500" :class="isDraft ? 'xl:block' : 'sm:block'">× {{ formatIDR(line.dayRate) }}</span>
+              <span class="text-right font-medium" :class="isDraft ? 'hidden xl:block' : ''">{{ formatIDR((Number(line.days) || 0) * line.dayRate) }}</span>
+              <button v-if="isDraft" type="button" class="grid h-10 w-9 place-items-center rounded-lg text-ink-500 hover:bg-red-50 hover:text-red-600" :aria-label="`Hapus peran ${j + 1} modul ${i + 1}`" @click="mod.roles.splice(j, 1)"><XMarkIcon class="w-5 h-5" /></button>
+              <span v-if="isDraft" class="col-span-3 flex justify-between text-xs text-ink-500 xl:hidden"><span>× {{ formatIDR(line.dayRate) }} per hari</span><span>{{ formatIDR((Number(line.days) || 0) * line.dayRate) }}</span></span>
+            </div>
+            <button v-if="isDraft" type="button" class="link-add" @click="addRole(mod)"><PlusIcon />Tambah peran</button>
+          </div>
+          <div class="mt-2 flex justify-between gap-3 border-t border-ink-200 pt-3 text-sm sm:hidden"><span class="text-ink-500">{{ fmtDays(totals.modules[i]?.days || 0) }} hari kerja</span><span class="font-semibold">{{ formatIDR(totals.modules[i]?.price) }}</span></div>
+        </section>
 
-        <!-- Biaya tetap -->
-        <div class="panel">
-          <div class="panel-header">
-            <div>
-              <span class="panel-title">Biaya tetap</span>
-              <p class="text-xs text-ink-500">Setup server, domain, lisensi, pelatihan, dll.</p>
+        <section class="panel p-4 md:p-6">
+          <h2 class="panel-title">Biaya tetap</h2>
+          <p class="text-xs text-ink-500">Server, domain, lisensi, pelatihan</p>
+          <div class="mt-3 space-y-2">
+            <div v-for="(f, i) in form.fixedItems" :key="i" class="grid grid-cols-[minmax(0,1fr)_2.25rem] sm:grid-cols-[minmax(0,1fr)_8.5rem_2.25rem] items-center gap-2 max-sm:pb-2">
+              <input v-model="f.name" class="input" placeholder="Nama biaya" :aria-label="`Biaya tetap ${i + 1}`" :disabled="!isDraft" />
+              <IdrInput v-model="f.amount" class="max-sm:order-last" input-class="input-num" :aria-label="`Jumlah biaya tetap ${i + 1}`" :disabled="!isDraft" />
+              <button v-if="isDraft" type="button" class="grid h-10 w-9 place-items-center rounded-lg text-ink-500 hover:bg-red-50 hover:text-red-600" :aria-label="`Hapus biaya tetap ${i + 1}`" @click="form.fixedItems.splice(i, 1)"><XMarkIcon class="w-5 h-5" /></button>
             </div>
-            <button v-if="isDraft" type="button" class="btn-secondary" @click="form.fixedItems.push({ name: '', amount: 0 })"><PlusIcon class="w-4 h-4" />Biaya</button>
+            <button v-if="isDraft" type="button" class="link-add" @click="form.fixedItems.push({ name: '', amount: 0 })"><PlusIcon />Tambah biaya</button>
+            <p v-else-if="!form.fixedItems.length" class="text-sm text-ink-500">Tidak ada.</p>
           </div>
-          <div class="p-3 space-y-2">
-            <div v-for="(f, i) in form.fixedItems" :key="i" class="grid grid-cols-[1fr_160px_auto] gap-2 items-center">
-              <input v-model="f.name" class="input" placeholder="Setup server & deploy" :disabled="!isDraft" />
-              <IdrInput v-model="f.amount" :disabled="!isDraft" />
-              <button v-if="isDraft" type="button" class="btn-icon-danger shrink-0" title="Hapus" aria-label="Hapus biaya" @click="form.fixedItems.splice(i, 1)"><XMarkIcon /></button>
-              <span v-else />
-            </div>
-            <p v-if="!form.fixedItems.length" class="text-sm text-ink-400">Tidak ada.</p>
-          </div>
-        </div>
+        </section>
 
-        <!-- Biaya berulang -->
-        <div class="panel">
-          <div class="panel-header">
-            <div>
-              <span class="panel-title">Biaya berulang (setelah serah terima)</span>
-              <p class="text-xs text-ink-500">Menjadi langganan saat BAST. Jatuh tempo mengikuti tanggal serah terima.</p>
-            </div>
-            <div class="flex gap-2 items-center">
-              <AppSelect v-model="form.recurringCycle" class="w-32" :options="CYCLE_OPTIONS" :disabled="!isDraft" />
-              <button v-if="isDraft" type="button" class="btn-secondary" @click="form.recurringItems.push({ name: '', description: '', amount: 0, costAmount: 0 })"><PlusIcon class="w-4 h-4" /></button>
-            </div>
+        <section class="panel p-4 md:p-6">
+          <div class="flex items-start justify-between gap-3">
+            <div><h2 class="panel-title">Biaya berulang per {{ cycleLabel }}</h2><p class="text-xs text-ink-500">Menjadi langganan setelah serah terima</p></div>
+            <AppSelect v-model="form.recurringCycle" class="w-32 shrink-0" :options="CYCLE_OPTIONS" :disabled="!isDraft" required aria-label="Siklus biaya berulang" />
           </div>
-          <div class="p-3 space-y-2">
-            <div v-if="form.recurringItems.length" class="hidden sm:grid grid-cols-[1fr_140px_140px_auto] gap-2 text-xs text-ink-500">
-              <span>Item</span><span>Harga / {{ cycleLabel }}</span><span>Biaya internal</span><span />
-            </div>
-            <div v-for="(r, i) in form.recurringItems" :key="i" class="grid grid-cols-1 sm:grid-cols-[1fr_140px_140px_auto] gap-2 items-center">
-              <input v-model="r.name" class="input" placeholder="Hosting & pemeliharaan" :disabled="!isDraft" />
-              <IdrInput v-model="r.amount" :disabled="!isDraft" />
-              <IdrInput v-model="r.costAmount" :disabled="!isDraft" />
-              <button v-if="isDraft" type="button" class="btn-icon-danger shrink-0" title="Hapus" aria-label="Hapus biaya" @click="form.recurringItems.splice(i, 1)"><XMarkIcon /></button>
-              <span v-else />
-            </div>
-            <p v-if="!form.recurringItems.length" class="text-sm text-ink-400">Tidak ada.</p>
-          </div>
-        </div>
-
-        <!-- Termin -->
-        <div class="panel">
-          <div class="panel-header">
-            <div>
-              <span class="panel-title">Usulan termin pembayaran</span>
-              <p class="text-xs" :class="totals.termsValid ? 'text-ink-500' : 'text-red-600 font-medium'">Total {{ formatNumber(totals.percentSum, totals.percentSum % 1 ? 2 : 0) }}% {{ totals.termsValid ? '' : '— harus 100%' }}</p>
-            </div>
-            <button v-if="isDraft" type="button" class="btn-secondary" @click="form.terms.push({ label: `Termin ${form.terms.length + 1}`, trigger: '', percent: 0 })"><PlusIcon class="w-4 h-4" /></button>
-          </div>
-          <div class="p-3 space-y-2">
-            <div v-for="(t, i) in form.terms" :key="i" class="grid grid-cols-[minmax(0,1fr)_88px_36px] sm:grid-cols-[1fr_1.4fr_80px_130px_36px] gap-2 items-center pb-2 border-b border-ink-100 last:border-0 sm:pb-0 sm:border-0">
-              <input v-model="t.label" class="input col-span-3 sm:col-span-1" placeholder="Nama termin" :disabled="!isDraft" />
-              <input v-model="t.trigger" class="input col-span-3 sm:col-span-1" list="term-triggers" placeholder="Pemicu" :disabled="!isDraft" />
-              <div class="relative order-1 sm:order-none">
-                <input v-model.number="t.percent" type="number" min="0" max="100" step="0.5" class="input-num pr-6" :disabled="!isDraft" />
-                <span class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-ink-400">%</span>
+          <div class="mt-3 space-y-4 sm:space-y-2">
+            <div v-if="form.recurringItems.length" class="hidden sm:grid grid-cols-[minmax(0,1fr)_8rem_8rem_2.25rem] gap-2 text-sm font-medium" aria-hidden="true"><span>Item</span><span>Harga</span><span>Biaya internal</span></div>
+            <div v-for="(r, i) in form.recurringItems" :key="i" class="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_8rem_8rem_2.25rem] items-end gap-2">
+              <div class="col-span-2 sm:col-span-1 flex gap-1">
+                <input v-model="r.name" class="input" placeholder="Hosting dan pemeliharaan" :aria-label="`Biaya berulang ${i + 1}`" :disabled="!isDraft" />
+                <button v-if="isDraft" type="button" class="sm:hidden grid h-10 w-9 shrink-0 place-items-center rounded-lg text-ink-500" :aria-label="`Hapus biaya berulang ${i + 1}`" @click="form.recurringItems.splice(i, 1)"><XMarkIcon class="w-5 h-5" /></button>
               </div>
-              <span class="num text-right text-sm hidden sm:block">{{ formatIDR(totals.termAmounts[i]) }}</span>
-              <span class="num text-sm sm:hidden">{{ formatIDR(totals.termAmounts[i]) }}</span>
-              <button v-if="isDraft" type="button" class="btn-icon-danger shrink-0 order-2 sm:order-none" title="Hapus" aria-label="Hapus termin" @click="form.terms.splice(i, 1)"><XMarkIcon /></button>
-              <span v-else class="order-2 sm:order-none" />
+              <div><span class="label sm:hidden">Harga</span><IdrInput v-model="r.amount" input-class="input-num" :aria-label="`Harga biaya berulang ${i + 1}`" :disabled="!isDraft" /></div>
+              <div><span class="label sm:hidden">Biaya internal</span><IdrInput v-model="r.costAmount" input-class="input-num" :aria-label="`Biaya internal biaya berulang ${i + 1}`" :disabled="!isDraft" /></div>
+              <button v-if="isDraft" type="button" class="hidden sm:grid h-10 w-9 place-items-center rounded-lg text-ink-500 hover:bg-red-50 hover:text-red-600" :aria-label="`Hapus biaya berulang ${i + 1}`" @click="form.recurringItems.splice(i, 1)"><XMarkIcon class="w-5 h-5" /></button>
             </div>
+            <button v-if="isDraft" type="button" class="link-add" @click="form.recurringItems.push({ name: '', description: '', amount: 0, costAmount: 0 })"><PlusIcon />Tambah biaya</button>
+            <p v-else-if="!form.recurringItems.length" class="text-sm text-ink-500">Tidak ada.</p>
+          </div>
+        </section>
+
+        <section class="panel p-4 md:p-6">
+          <div class="flex items-baseline justify-between gap-3">
+            <h2 class="panel-title">Usulan termin</h2>
+            <span class="text-sm" :class="totals.termsValid ? 'text-ink-500' : 'font-medium text-red-600'">{{ pct(totals.percentSum) }}%{{ totals.termsValid ? '' : ', harus 100%' }}</span>
+          </div>
+          <div class="mt-3 space-y-4 sm:space-y-2">
+            <div v-for="(t, i) in form.terms" :key="i" class="grid grid-cols-[minmax(0,1fr)_5.5rem_2.25rem] xl:grid-cols-[8rem_minmax(0,1fr)_5.5rem_7rem_2.25rem] items-center gap-2">
+              <input v-model="t.label" class="input" placeholder="Nama termin" :aria-label="`Nama termin ${i + 1}`" :disabled="!isDraft" />
+              <input v-model="t.trigger" class="input max-xl:order-last max-xl:col-span-2" list="term-triggers" placeholder="Pemicu" :aria-label="`Pemicu termin ${i + 1}`" :disabled="!isDraft" />
+              <label class="unit-input" :class="isDraft ? '' : '!bg-ink-50'"><input v-model.number="t.percent" type="number" min="0" max="100" step="0.5" :aria-label="`Persen termin ${i + 1}`" :disabled="!isDraft" /><span>%</span></label>
+              <span class="hidden text-right text-sm font-medium xl:block">{{ formatIDR(totals.termAmounts[i]) }}</span>
+              <button v-if="isDraft" type="button" class="grid h-10 w-9 place-items-center rounded-lg text-ink-500 hover:bg-red-50 hover:text-red-600" :aria-label="`Hapus termin ${i + 1}`" @click="form.terms.splice(i, 1)"><XMarkIcon class="w-5 h-5" /></button>
+              <span v-else class="xl:hidden" />
+              <span class="order-last col-span-3 text-xs text-ink-500 xl:hidden">{{ formatIDR(totals.termAmounts[i]) }}</span>
+            </div>
+            <button v-if="isDraft" type="button" class="link-add" @click="form.terms.push({ label: `Termin ${form.terms.length + 1}`, trigger: '', percent: 0 })"><PlusIcon />Tambah termin</button>
             <datalist id="term-triggers"><option v-for="tr in SYSTEM_TERM_TRIGGERS" :key="tr" :value="tr" /></datalist>
           </div>
-        </div>
+        </section>
 
-        <div class="panel p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div><label class="label">Berlaku sampai</label><DateInput v-model="form.validUntil" :disabled="!isDraft" /></div>
-          <div><label class="label">Catatan perubahan versi</label><input v-model="form.changeNote" class="input" :disabled="!isDraft" placeholder="Tambah modul laporan…" /></div>
-          <div class="sm:col-span-2">
-            <label class="label">Syarat & ketentuan (untuk klien)</label>
-            <textarea v-model="form.termsText" class="input" rows="3" :disabled="!isDraft" placeholder="Garansi bug 3 bulan setelah serah terima…" />
-          </div>
-        </div>
+        <section class="panel p-4 md:p-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="date-field"><span class="label">Berlaku sampai</span><DateInput v-model="form.validUntil" :disabled="!isDraft" /></div>
+          <label class="block"><span class="label">Catatan perubahan versi</span><input v-model="form.changeNote" class="input" :disabled="!isDraft" placeholder="Modul laporan ditambahkan" /></label>
+          <label class="sm:col-span-2 block"><span class="label">Syarat, tampil ke klien</span><textarea v-model="form.termsText" class="input" rows="4" :disabled="!isDraft" placeholder="Garansi perbaikan 3 bulan setelah serah terima" /></label>
+        </section>
       </div>
 
-      <!-- Ringkasan -->
-      <div class="space-y-4 xl:sticky xl:top-4">
-        <div class="panel">
-          <div class="panel-header"><span class="panel-title">Ringkasan</span></div>
-          <div class="p-4 space-y-2 text-sm">
-            <div class="flex justify-between"><span class="text-ink-500">{{ form.modules.length }} modul · {{ fmtDays(totals.totalDays) }} hari</span><span class="num">{{ formatIDR(totals.modulesTotal) }}</span></div>
-            <div class="flex justify-between"><span class="text-ink-500">Biaya tetap</span><span class="num">{{ formatIDR(totals.fixedTotal) }}</span></div>
-            <div class="flex justify-between items-center gap-2">
-              <span class="text-ink-500">Diskon</span>
-              <IdrInput v-if="isDraft" v-model="form.discount" input-class="w-36 text-right" />
-              <span v-else class="num">− {{ formatIDR(totals.discount) }}</span>
+      <div class="space-y-3 md:space-y-4 min-w-0 lg:sticky lg:top-4">
+        <section class="panel-dark p-4 md:p-6">
+          <h2 class="text-[1.0625rem] leading-6 font-semibold tracking-[-0.01em]">Ringkasan</h2>
+          <dl class="mt-3 space-y-2.5 text-sm">
+            <div class="flex justify-between gap-3"><dt class="text-ink-300">{{ form.modules.length }} modul, {{ fmtDays(totals.totalDays) }} hari</dt><dd class="font-medium">{{ formatIDR(totals.modulesTotal) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-300">Biaya tetap</dt><dd class="font-medium">{{ formatIDR(totals.fixedTotal) }}</dd></div>
+            <div class="flex items-center justify-between gap-3">
+              <dt class="text-ink-300">Diskon</dt>
+              <dd v-if="isDraft" class="w-36 text-ink-900"><IdrInput v-model="form.discount" input-class="input-num" aria-label="Diskon" /></dd>
+              <dd v-else class="font-medium">{{ totals.discount ? '-' : '' }}{{ formatIDR(totals.discount) }}</dd>
             </div>
-            <div class="flex justify-between border-t border-ink-100 pt-2 text-base font-bold"><span>Total</span><span class="num">{{ formatIDR(totals.total) }}</span></div>
-            <div v-if="totals.recurringTotal" class="flex justify-between text-ink-600"><span>+ Berulang</span><span class="num">{{ formatIDR(totals.recurringTotal) }} / {{ cycleLabel }}</span></div>
-          </div>
-        </div>
-        <div class="panel">
-          <div class="panel-header">
-            <span class="panel-title">Internal</span>
-            <span class="text-xs text-ink-400">tidak tampil di dokumen klien</span>
-          </div>
-          <div class="p-4 space-y-3 text-sm">
-            <table class="w-full text-xs">
-              <thead><tr class="text-ink-500"><th class="text-left font-medium">Peran</th><th class="text-right font-medium">Hari</th><th class="text-right font-medium">Nilai</th></tr></thead>
-              <tbody>
-                <tr v-for="r in totals.byRole" :key="r.roleId || r.roleName">
-                  <td class="py-0.5">{{ r.roleName }}</td>
-                  <td class="text-right num">{{ fmtDays(r.days) }}</td>
-                  <td class="text-right num">{{ formatIDR(r.amount) }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <div class="border-t border-ink-100 pt-2 space-y-1">
-              <div class="flex justify-between"><span class="text-ink-500">Biaya tim</span><span class="num">{{ formatIDR(totals.internalCost) }}</span></div>
-              <div class="flex justify-between font-semibold">
-                <span>Margin</span>
-                <span class="num" :class="totals.margin < 0 ? 'text-red-600' : 'text-emerald-700'">{{ formatIDR(totals.margin) }} · {{ formatNumber(totals.marginPercent, 1) }}%</span>
-              </div>
-              <div v-if="totals.recurringTotal" class="flex justify-between text-ink-600">
-                <span>Margin berulang</span><span class="num">{{ formatIDR(totals.recurringMargin) }} / {{ cycleLabel }}</span>
-              </div>
-            </div>
-          </div>
+            <div class="flex items-baseline justify-between gap-3 pt-1"><dt class="font-semibold">Total</dt><dd class="text-xl font-semibold tracking-[-0.02em]">{{ formatIDR(totals.total) }}</dd></div>
+            <div v-if="totals.recurringTotal" class="flex justify-between gap-3"><dt class="text-ink-300">Berulang per {{ cycleLabel }}</dt><dd class="font-medium">{{ formatIDR(totals.recurringTotal) }}</dd></div>
+          </dl>
+        </section>
+        <section class="panel p-4 md:p-6">
+          <h2 class="panel-title">Internal</h2>
+          <dl class="mt-3 space-y-2.5 text-sm">
+            <div v-for="r in totals.byRole" :key="r.roleId || r.roleName" class="flex justify-between gap-3"><dt class="text-ink-500">{{ r.roleName }}, {{ fmtDays(r.days) }} hari</dt><dd class="font-medium">{{ formatIDR(r.amount) }}</dd></div>
+            <div class="flex justify-between gap-3 border-t border-ink-200 pt-2.5"><dt class="text-ink-500">Biaya tim</dt><dd class="font-medium">{{ formatIDR(totals.internalCost) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Margin, {{ formatNumber(totals.marginPercent) }}%</dt><dd class="font-medium" :class="totals.margin < 0 ? 'text-red-600' : ''">{{ formatIDR(totals.margin) }}</dd></div>
+            <div v-if="totals.recurringTotal" class="flex justify-between gap-3"><dt class="text-ink-500">Margin berulang per {{ cycleLabel }}</dt><dd class="font-medium" :class="totals.recurringMargin < 0 ? 'text-red-600' : ''">{{ formatIDR(totals.recurringMargin) }}</dd></div>
+          </dl>
+        </section>
+        <p class="note-box bg-accent-100 text-accent-700">Bagian Internal tidak tampil di dokumen klien.</p>
+        <div v-if="staleRates" class="note-box bg-amber-100 text-amber-700">
+          <p>{{ staleRates }} baris memakai tarif lama.</p>
+          <button type="button" class="btn-secondary mt-3 text-ink-900" :disabled="busy" @click="refreshRates"><ArrowPathIcon />Pakai tarif terbaru</button>
         </div>
       </div>
     </div>
+
+    <!-- HP: Simpan selalu terjangkau selama ada perubahan -->
+    <div v-if="isDraft && dirty" class="md:hidden sticky bottom-20 z-10 flex items-center justify-between gap-3 rounded-card bg-ink-900 p-3 pl-4 text-sm text-white">
+      <span>Belum disimpan</span>
+      <button type="button" class="btn-primary" :disabled="busy" @click="save()"><CheckIcon />Simpan</button>
+    </div>
+
+    <AppModal v-if="versionNote !== null" title="Buat versi baru" :subtitle="`Isinya disalin dari ${quote.number} versi ${quote.version}`" @close="versionNote = null">
+      <form class="space-y-4" @submit.prevent="newVersion">
+        <label class="block"><span class="label">Catatan perubahan</span><input v-model="versionNote" class="input" placeholder="Modul laporan ditambahkan" /><span class="mt-1 block text-xs text-ink-500">Opsional</span></label>
+        <div class="flex justify-end gap-2">
+          <button type="button" class="btn-secondary" @click="versionNote = null">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="busy"><DocumentDuplicateIcon />Buat versi</button>
+        </div>
+      </form>
+    </AppModal>
 
     <AppModal v-if="showPicker" title="Tambah modul dari template" size="lg" @close="showPicker = false">
       <div class="space-y-3">
-        <input v-model="pickerSearch" class="input" placeholder="Cari modul…" />
-        <div class="divide-y divide-ink-100 max-h-[60vh] overflow-y-auto">
-          <div v-for="t in pickerList" :key="t.id" class="py-2 flex items-center gap-3">
-            <div class="flex-1 min-w-0">
-              <div class="font-medium text-sm">{{ t.name }} <span v-if="t.category" class="text-xs text-ink-400">· {{ t.category }}</span></div>
-              <div class="text-xs text-ink-500">{{ t.roles.map((r) => `${r.roleName} ${fmtDays(r.days)} hr`).join(' · ') }}</div>
-            </div>
-            <span class="num text-sm">{{ formatIDR(t.price) }}</span>
-            <button type="button" class="btn-action" @click="addFromTemplate(t)"><PlusIcon class="w-3.5 h-3.5" />Tambah</button>
-          </div>
-          <p v-if="!pickerList.length" class="py-6 text-center text-sm text-ink-500">
-            Tidak ada template. <NuxtLink to="/system-projects/templates" class="underline">Buat template modul</NuxtLink>.
-          </p>
+        <div class="relative">
+          <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+          <input v-model="pickerSearch" class="input pl-9" type="search" autocomplete="off" placeholder="Cari modul" aria-label="Cari modul" />
         </div>
-        <div class="flex justify-end"><button type="button" class="btn-primary" @click="showPicker = false">Selesai</button></div>
+        <ul class="max-h-[60vh] divide-y divide-ink-200 overflow-y-auto">
+          <li v-for="t in pickerList" :key="t.id" class="flex items-center gap-3 py-3">
+            <div class="min-w-0 flex-1"><p class="text-sm font-semibold break-words">{{ t.name }}</p><p class="text-xs text-ink-500">{{ t.roles.map((r) => `${r.roleName} ${fmtDays(r.days)} hari`).join(', ') }}</p></div>
+            <span class="shrink-0 text-sm font-medium">{{ formatIDR(t.price) }}</span>
+            <button type="button" class="btn-secondary shrink-0" :aria-label="`Tambah ${t.name}`" @click="addFromTemplate(t)">Tambah</button>
+          </li>
+        </ul>
+        <p v-if="!pickerList.length" class="py-6 text-center text-sm text-ink-500">Tidak ada template. <NuxtLink to="/system-projects/templates" class="link-action">Buat template modul</NuxtLink></p>
+        <div class="flex justify-end"><button type="button" class="btn-primary" @click="showPicker = false"><CheckIcon />Selesai</button></div>
       </div>
     </AppModal>
   </div>

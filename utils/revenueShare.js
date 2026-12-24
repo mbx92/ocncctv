@@ -12,7 +12,7 @@
 
 export const SYSTEM_COST_KINDS = [
   { value: '', label: 'Biaya proyek' },
-  { value: 'maintenance', label: 'Maintenance (cadangan)' },
+  { value: 'maintenance', label: 'Pemeliharaan (cadangan)' },
   { value: 'partner_payout', label: 'Bayar ke rekan' }
 ]
 

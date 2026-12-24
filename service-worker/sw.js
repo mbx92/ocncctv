@@ -1,12 +1,8 @@
 import { clientsClaim } from 'workbox-core'
-import {
-  cleanupOutdatedCaches,
-  createHandlerBoundToURL,
-  precacheAndRoute
-} from 'workbox-precaching'
+import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 
-self.skipWaiting()
+// Versi baru menunggu sampai pengguna menekan "Muat ulang" (pesan SKIP_WAITING di bawah).
 clientsClaim()
 precacheAndRoute(self.__WB_MANIFEST)
 cleanupOutdatedCaches()
@@ -15,15 +11,19 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
 })
 
-try {
-  registerRoute(
-    new NavigationRoute(createHandlerBoundToURL('/'), {
-      denylist: [/^\/api\//, /^\/oauth\//, /^\/mcp$/, /^\/\.well-known\//, /^\/i\//, /^\/q\//, /^\/p\//, /^\/sw\.js$/]
-    })
+// Halaman selalu diambil dari server; tanpa sinyal, tampilkan halaman "Tidak ada koneksi".
+registerRoute(
+  new NavigationRoute(
+    async ({ request }) => {
+      try {
+        return await fetch(request)
+      } catch {
+        return (await matchPrecache('/offline.html')) || Response.error()
+      }
+    },
+    { denylist: [/^\/api\//, /^\/oauth\//, /^\/mcp$/, /^\/\.well-known\//] }
   )
-} catch {
-  /* index.html belum ada di precache pada sebagian build */
-}
+)
 
 function reminderPayload(event) {
   let data = { title: 'OCN', body: 'Ada pengingat baru.', url: '/', tag: 'ocn-reminder' }

@@ -16,6 +16,7 @@
     "test:server": "node --import ./tests/server/setup.mjs --test \"tests/server/*.test.mjs\""
   },
   "dependencies": {
+    "@fontsource-variable/mona-sans": "5.3.1",
     "@heroicons/vue": "^2.1.5",
     "@modelcontextprotocol/server": "^2.6.0",
     "@vite-pwa/nuxt": "^2.0.5",

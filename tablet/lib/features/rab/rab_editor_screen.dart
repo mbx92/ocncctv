@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:heroicons_flutter/heroicons_flutter.dart';
 
 import '../../core/format.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
+import '../../widgets/app_table.dart';
 import '../../widgets/common.dart';
 import 'rab_data.dart';
 import 'rab_detail_data.dart';
@@ -15,7 +17,7 @@ import 'rab_editor_controller.dart';
 import 'item_picker.dart';
 import 'rab_share.dart';
 
-/// T1 · RAB editor (survei): katalog di kiri, isi RAB + total di kanan, tersimpan otomatis.
+/// Editor RAB: isi di kiri, harga dan tambah item di kanan, tersimpan otomatis.
 class RabEditorScreen extends ConsumerWidget {
   const RabEditorScreen({super.key, required this.id});
 
@@ -24,129 +26,29 @@ class RabEditorScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(rabEditorProvider(id));
-    return switch (async) {
-      AsyncValue(:final value?) => _Editor(id: id, s: value),
-      AsyncValue(:final error?) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const PageHeader(title: 'RAB'),
-          Expanded(
-            child: ErrorView(error: error, onRetry: () => ref.invalidate(rabEditorProvider(id))),
-          ),
-        ],
-      ),
-      _ => const Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PageHeader(title: 'RAB'),
-          Expanded(child: LoadingView()),
-        ],
-      ),
-    };
-  }
-}
-
-class _Editor extends ConsumerStatefulWidget {
-  const _Editor({required this.id, required this.s});
-
-  final int id;
-  final RabEditorState s;
-
-  @override
-  ConsumerState<_Editor> createState() => _EditorState();
-}
-
-class _EditorState extends ConsumerState<_Editor> {
-  /// Layar sempit (potret): 0 = isi RAB, 1 = tambah item.
-  int _pane = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = widget.s.detail;
+    if (async.value case final value?) return _Editor(id: id, s: value);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(id: widget.id, s: widget.s),
+        PageHeader(title: 'Isi RAB', back: 'RAB', onBack: () => context.go('/rab')),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final lines = _LinesPane(id: widget.id, s: widget.s);
-              if (d.locked) return lines;
-              if (c.maxWidth >= 1000) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SizedBox(
-                      width: 480,
-                      child: ItemPicker(
-                        lines: d.lines,
-                        onChanged: ref.read(rabEditorProvider(widget.id).notifier).setLines,
-                      ),
-                    ),
-                    const VerticalDivider(width: 1),
-                    Expanded(child: lines),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Material(
-                    color: context.tokens.surface,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                      child: Row(
-                        children: [
-                          PillChip(
-                            key: const Key('pane-lines'),
-                            label: 'Isi RAB',
-                            count: d.lines.length,
-                            selected: _pane == 0,
-                            onTap: () => setState(() => _pane = 0),
-                          ),
-                          const SizedBox(width: 8),
-                          PillChip(
-                            key: const Key('pane-picker'),
-                            label: 'Tambah item',
-                            icon: Icons.add,
-                            selected: _pane == 1,
-                            onTap: () => setState(() => _pane = 1),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const Divider(),
-                  Expanded(
-                    child: _pane == 0
-                        ? lines
-                        : ItemPicker(
-                            lines: d.lines,
-                            onChanged: ref.read(rabEditorProvider(widget.id).notifier).setLines,
-                          ),
-                  ),
-                ],
-              );
-            },
-          ),
+          child: async.hasError
+              ? ErrorView(error: async.error!, onRetry: () => ref.invalidate(rabEditorProvider(id)))
+              : const LoadingView(),
         ),
       ],
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Header
-
-class _Header extends ConsumerWidget {
-  const _Header({required this.id, required this.s});
+class _Editor extends ConsumerWidget {
+  const _Editor({required this.id, required this.s});
 
   final int id;
   final RabEditorState s;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = context.tokens;
     final d = s.detail;
     final ctl = ref.read(rabEditorProvider(id).notifier);
 
@@ -202,10 +104,10 @@ class _Header extends ConsumerWidget {
         case 'deal':
           if (!await confirmDialog(
             context,
-            title: 'Deal jadi proyek',
+            title: 'Deal, buat proyek',
             message:
                 'Deal RAB "${d.title}"? Akan dibuat proyek baru. Kas dan stok belum berubah. RAB tidak bisa diubah lagi.',
-            confirmText: 'Ya, Deal',
+            confirmText: 'Deal, buat proyek',
           )) {
             return;
           }
@@ -230,139 +132,129 @@ class _Header extends ConsumerWidget {
 
     final busy = s.busy != null;
     final compact = MediaQuery.sizeOf(context).width < 1000;
-    final shareIcon = s.busy == 'share'
-        ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-        : const Icon(Icons.share_outlined, size: 18);
-    return Material(
-      color: t.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 88,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
-              child: Row(
-                children: [
-                  IconButton(
-                    key: const Key('rab-back'),
-                    tooltip: 'Kembali ke daftar RAB',
-                    onPressed: back,
-                    icon: const Icon(Icons.arrow_back),
-                  ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'RAB · ${d.customerName} — ${d.title}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppFonts.sans(size: 20, weight: FontWeight.w600, color: t.textTitle),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            StatusBadge(d.status.label, tone: d.status.tone),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: _Subtitle(id: id, s: s),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  if (compact)
-                    IconButton.outlined(
-                      key: const Key('rab-share'),
-                      tooltip: 'Bagikan',
-                      onPressed: busy ? null : share,
-                      icon: shareIcon,
-                      style: IconButton.styleFrom(
-                        minimumSize: const Size(44, 44),
-                        side: BorderSide(color: t.borderInput),
-                      ),
-                    )
-                  else
-                    OutlinedButton.icon(
-                      key: const Key('rab-share'),
-                      onPressed: busy ? null : share,
-                      icon: shareIcon,
-                      label: const Text('Bagikan'),
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
-                    ),
-                  const SizedBox(width: 8),
-                  FilledButton.icon(
-                    key: const Key('rab-present'),
-                    onPressed: busy ? null : present,
-                    icon: const Icon(Icons.play_arrow_outlined, size: 20),
-                    label: const Text('Presentasikan'),
-                    style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-                  ),
-                  if (!d.locked) ...[
-                    const SizedBox(width: 4),
-                    PopupMenuButton<String>(
-                      key: const Key('rab-menu'),
-                      tooltip: 'Aksi RAB',
-                      enabled: !busy,
-                      onSelected: menu,
-                      icon: busy && s.busy != 'share'
-                          ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.more_vert),
-                      itemBuilder: (_) => [
-                        const PopupMenuItem(
-                          key: Key('menu-edit'),
-                          value: 'edit',
-                          child: ListTile(
-                            leading: Icon(Icons.edit_outlined),
-                            title: Text('Ubah data RAB'),
-                            dense: true,
-                          ),
-                        ),
-                        const PopupMenuDivider(),
-                        if (d.status == RabStatus.draft)
-                          const PopupMenuItem(
-                            key: Key('menu-sent'),
-                            value: 'sent',
-                            child: ListTile(
-                              leading: Icon(Icons.send_outlined),
-                              title: Text('Tandai dikirim'),
-                              dense: true,
-                            ),
-                          ),
-                        const PopupMenuItem(
-                          key: Key('menu-deal'),
-                          value: 'deal',
-                          child: ListTile(
-                            leading: Icon(Icons.handshake_outlined),
-                            title: Text('Deal → jadi proyek'),
-                            dense: true,
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          key: Key('menu-lost'),
-                          value: 'lost',
-                          child: ListTile(leading: Icon(Icons.block_outlined), title: Text('Tidak deal'), dense: true),
-                        ),
-                      ],
-                    ),
-                  ],
+    const spinner = SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2));
+
+    Future<void> addItems() async {
+      final lines = await pickItems(context, title: 'Tambah item', lines: d.lines);
+      if (lines != null && !identical(lines, d.lines)) ctl.setLines(lines);
+    }
+
+    final summary = _Summary(
+      totals: d.totals,
+      compact: compact,
+      actions: [
+        if (!d.locked)
+          FilledButton(
+            key: const Key('rab-deal'),
+            onPressed: busy ? null : () => menu('deal'),
+            child: s.busy == 'deal' ? spinner : const Text('Deal, buat proyek'),
+          )
+        else if (d.projectId != null)
+          FilledButton(onPressed: () => context.go('/projects/${d.projectId}'), child: const Text('Buka proyek')),
+        OutlinedButton(
+          key: const Key('rab-present'),
+          style: nightButtonStyle(context),
+          onPressed: busy ? null : present,
+          child: const Text('Presentasikan'),
+        ),
+      ],
+    );
+    final lines = _LinesPanel(id: id, s: s);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageHeader(
+          title: d.title,
+          back: 'RAB',
+          onBack: back,
+          subtitleWidget: _Subtitle(id: id, s: s),
+          actions: [
+            if (!d.locked && !compact)
+              OutlinedButton(
+                key: const Key('rab-edit'),
+                onPressed: busy ? null : () => menu('edit'),
+                child: const Text('Ubah data'),
+              ),
+            OutlinedButton.icon(
+              key: const Key('rab-share'),
+              onPressed: busy ? null : share,
+              icon: s.busy == 'share' ? spinner : const Icon(HeroiconsOutline.share),
+              label: const Text('Bagikan'),
+            ),
+            if (!d.locked) ...[
+              if (compact)
+                FilledButton.icon(
+                  key: const Key('rab-add-items'),
+                  onPressed: addItems,
+                  icon: const Icon(HeroiconsOutline.plus),
+                  label: const Text('Tambah item'),
+                ),
+              PopupMenuButton<String>(
+                key: const Key('rab-menu'),
+                tooltip: 'Aksi RAB',
+                enabled: !busy,
+                onSelected: menu,
+                icon: const Icon(HeroiconsOutline.ellipsisVertical),
+                itemBuilder: (_) => [
+                  if (compact) const PopupMenuItem(key: Key('menu-edit'), value: 'edit', child: Text('Ubah data')),
+                  if (d.status == RabStatus.draft)
+                    const PopupMenuItem(key: Key('menu-sent'), value: 'sent', child: Text('Tandai dikirim')),
+                  const PopupMenuItem(key: Key('menu-lost'), value: 'lost', child: Text('Tandai tidak deal')),
                 ],
               ),
-            ),
-          ),
-          const Divider(),
-        ],
-      ),
+            ],
+          ],
+        ),
+        Expanded(
+          child: compact
+              ? ListView(
+                  key: const Key('rab-lines'),
+                  padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
+                  children: [summary, const SizedBox(height: 20), lines],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: ListView(
+                        key: const Key('rab-lines'),
+                        padding: const EdgeInsets.fromLTRB(32, 0, 20, 32),
+                        children: [lines],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 0, 32, 24),
+                      child: SizedBox(
+                        width: 392,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            summary,
+                            if (!d.locked) ...[
+                              const SizedBox(height: 20),
+                              Expanded(
+                                child: Panel(
+                                  title: 'Tambah item',
+                                  fill: true,
+                                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                                  child: ItemPicker(lines: d.lines, onChanged: ctl.setLines),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ],
     );
   }
 }
 
-/// "Pasang baru · Survei 24 Nov · disimpan otomatis" — satu baris yang terpotong di ujung.
+/// Pelanggan, tanggal survei, status, dan keadaan simpan.
 /// Saat gagal menyimpan, baris ini bisa diketuk untuk mencoba lagi.
 class _Subtitle extends ConsumerWidget {
   const _Subtitle({required this.id, required this.s});
@@ -378,43 +270,54 @@ class _Subtitle extends ConsumerWidget {
     final save = d.locked
         ? null
         : switch (s.save) {
-            SaveState.saved => 'disimpan otomatis',
-            SaveState.pending || SaveState.saving => 'menyimpan…',
-            SaveState.failed => 'gagal menyimpan · ketuk untuk coba lagi',
+            SaveState.saved => 'Tersimpan',
+            SaveState.pending || SaveState.saving => 'Menyimpan',
+            SaveState.failed => 'Gagal menyimpan, coba lagi',
           };
-    final text = Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: [if (d.jobType != null) d.jobType!.label, 'Survei ${formatDayMonth(d.date)}'].join(' · ')),
-          if (save != null)
-            TextSpan(
-              text: ' · $save',
-              style: failed ? AppFonts.sans(size: 13, weight: FontWeight.w600, color: Palette.red600) : null,
+    final row = Row(
+      children: [
+        Flexible(
+          child: Text(
+            [d.customerName, formatDate(d.date), ?d.jobType?.label].join(', '),
+            key: const Key('rab-subtitle'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppFonts.sans(color: t.textMuted, height: 1.43),
+          ),
+        ),
+        const SizedBox(width: 10),
+        StatusBadge(d.status.label, tone: d.status.tone),
+        if (save != null) ...[
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              save,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppFonts.sans(
+                size: 12,
+                weight: failed ? FontWeight.w600 : FontWeight.w400,
+                color: failed ? Palette.red600 : t.textMuted,
+              ),
             ),
+          ),
         ],
-      ),
-      key: const Key('rab-subtitle'),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: AppFonts.sans(size: 13, color: t.textMuted),
+      ],
     );
-    if (!failed) return text;
+    if (!failed) return row;
     return Tooltip(
       message: s.saveError ?? '',
       child: InkWell(
         key: const Key('save-retry'),
         onTap: () => ref.read(rabEditorProvider(id).notifier).flush(),
-        child: text,
+        child: row,
       ),
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// Kanan: isi RAB + ringkasan.
-
-class _LinesPane extends ConsumerWidget {
-  const _LinesPane({required this.id, required this.s});
+class _LinesPanel extends ConsumerWidget {
+  const _LinesPanel({required this.id, required this.s});
 
   final int id;
   final RabEditorState s;
@@ -441,280 +344,161 @@ class _LinesPane extends ConsumerWidget {
       if (v != null) ctl.setLot(v);
     }
 
-    return ColoredBox(
-      color: t.bg,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (d.locked) ...[_LockedBanner(d: d), const SizedBox(height: 16)],
-            Padding(
-              padding: const EdgeInsets.only(left: 8, bottom: 10),
-              child: SmallLabel('Isi RAB · ${d.lines.length} baris'),
-            ),
-            Expanded(
-              child: ListView(
-                key: const Key('rab-lines'),
-                children: [
-                  if (d.lines.isEmpty)
-                    Container(
-                      padding: const EdgeInsets.all(28),
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: t.borderInput),
-                        borderRadius: BorderRadius.circular(t.radiusPanel),
-                      ),
-                      child: Text(
-                        editable
-                            ? 'Belum ada baris. Pilih barang katalog, stok gudang, atau jasa.'
-                            : 'RAB ini tidak punya baris.',
-                        textAlign: TextAlign.center,
-                        style: AppFonts.sans(size: 14, color: t.textMuted),
-                      ),
-                    ),
-                  for (final (i, l) in d.lines.indexed)
-                    _LineCard(
-                      key: Key('line-$i'),
-                      title: l.name.isEmpty ? '(tanpa nama)' : l.name,
-                      type: l.lineType.label,
-                      tone: l.lineType.tone,
-                      detail: '${formatNumber(l.quantity)} ${l.unit} × ${formatIDR(l.salePrice)}',
-                      amount: l.amount,
-                      onTap: editable ? () => editLine(i) : null,
-                      onDelete: editable ? () => ctl.removeLine(i) : null,
-                      deleteKey: Key('line-del-$i'),
-                    ),
-                  _LineCard(
-                    key: const Key('line-lot'),
-                    title: lotName,
-                    type: 'Lot',
-                    tone: Tone.gray,
-                    detail: '1 Lot × ${formatIDR(d.lotSale)}',
-                    amount: d.lotSale,
-                    onTap: editable ? editLot : null,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            _Summary(totals: d.totals),
-          ],
-        ),
-      ),
+    Widget trailing(Widget qty, int amount) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(width: 152, child: qty),
+        SizedBox(width: 116, child: CellMoney(formatIDR(amount))),
+      ],
     );
-  }
-}
+    Widget plain(String s) => Text(
+      s,
+      textAlign: TextAlign.center,
+      style: AppFonts.sans(weight: FontWeight.w600, color: t.text),
+    );
 
-class _LockedBanner extends StatelessWidget {
-  const _LockedBanner({required this.d});
-
-  final RabDetail d;
-
-  @override
-  Widget build(BuildContext context) {
-    final deal = d.status == RabStatus.deal;
-    final tone = deal ? Tone.green : Tone.gray;
-    return Container(
-      key: const Key('rab-locked'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(color: tone.bg, borderRadius: BorderRadius.circular(context.tokens.radiusPanel)),
-      child: Row(
-        children: [
-          Icon(deal ? Icons.check_circle_outline : Icons.lock_outline, color: tone.fg, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              deal
-                  ? 'RAB ini sudah Deal${d.projectName == null || d.projectName!.isEmpty ? '' : ' dan menjadi proyek "${d.projectName}"'}. Isinya tidak bisa diubah lagi.'
-                  : 'RAB ini ditandai Tidak deal. Isinya tidak bisa diubah lagi.',
-              style: AppFonts.sans(size: 14, weight: FontWeight.w500, color: tone.fg),
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (d.locked) ...[
+          NoteBox(
+            key: const Key('rab-locked'),
+            d.status == RabStatus.deal
+                ? 'RAB ini sudah deal${d.projectName == null || d.projectName!.isEmpty ? '' : ' dan menjadi proyek "${d.projectName}"'}. Isinya tidak bisa diubah lagi.'
+                : 'RAB ini ditandai tidak deal. Isinya tidak bisa diubah lagi.',
+            tone: d.status == RabStatus.deal ? Tone.green : Tone.gray,
           ),
-          if (deal && d.projectId != null)
-            TextButton(onPressed: () => context.go('/projects/${d.projectId}'), child: const Text('Buka proyek')),
+          const SizedBox(height: 20),
         ],
-      ),
-    );
-  }
-}
-
-class _LineCard extends StatelessWidget {
-  const _LineCard({
-    super.key,
-    required this.title,
-    required this.type,
-    required this.tone,
-    required this.detail,
-    required this.amount,
-    this.onTap,
-    this.onDelete,
-    this.deleteKey,
-  });
-
-  final String title;
-  final String type;
-  final Tone tone;
-  final String detail;
-  final int amount;
-  final VoidCallback? onTap;
-  final VoidCallback? onDelete;
-  final Key? deleteKey;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: t.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(t.radiusPanel),
-          side: BorderSide(color: t.border),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(t.radiusPanel),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(16, 10, onDelete == null ? 16 : 4, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppFonts.sans(size: 15, weight: FontWeight.w600, color: t.text),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          StatusBadge(type, tone: tone),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              detail,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppFonts.mono(size: 12, color: t.textMuted),
+        Panel(
+          title: 'Isi RAB',
+          trailing: Text('${d.lines.length + 1} baris', style: AppFonts.sans(color: t.textMuted)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (d.lines.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    editable
+                        ? 'Belum ada baris. Pilih barang katalog, stok gudang, atau jasa.'
+                        : 'RAB ini tidak punya baris barang.',
+                    style: AppFonts.sans(color: t.textMuted),
+                  ),
+                ),
+              for (final (i, l) in d.lines.indexed)
+                ListLine(
+                  key: Key('line-$i'),
+                  title: l.name.isEmpty ? 'Tanpa nama' : l.name,
+                  subtitle: '${formatIDR(l.salePrice)} per ${l.unit}',
+                  onTap: editable ? () => editLine(i) : null,
+                  trailing: trailing(
+                    editable
+                        ? QtyStepper(
+                            minusKey: Key('line-minus-$i'),
+                            plusKey: Key('line-plus-$i'),
+                            removes: l.quantity <= lineStep(l),
+                            onMinus: () => ctl.setQty(i, l.quantity - lineStep(l)),
+                            onPlus: () => ctl.setQty(i, l.quantity + lineStep(l)),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: plain('${formatNumber(l.quantity)} ${l.unit}'),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          )
+                        : plain('${formatNumber(l.quantity)} ${l.unit}'),
+                    l.amount,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Text(
-                  formatIDR(amount),
-                  style: AppFonts.mono(size: 16, weight: FontWeight.w700, color: t.text),
-                ),
-                if (onDelete != null)
-                  IconButton(
-                    key: deleteKey,
-                    tooltip: 'Hapus baris',
-                    onPressed: onDelete,
-                    icon: Icon(Icons.delete_outline, size: 20, color: t.textMuted),
-                  ),
-              ],
-            ),
+              ListLine(
+                key: const Key('line-lot'),
+                title: lotName,
+                subtitle: 'Klem, konektor, dan bahan habis pakai',
+                last: true,
+                onTap: editable ? editLot : null,
+                trailing: trailing(plain('1 lot'), d.lotSale),
+              ),
+            ],
           ),
         ),
-      ),
+      ],
     );
   }
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary({required this.totals});
+  const _Summary({required this.totals, required this.compact, required this.actions});
 
   final RabTotals totals;
+  final bool compact;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final negative = totals.margin < 0;
-    Widget row(String k, int v) => Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(k, style: AppFonts.sans(size: 13, color: onDarkMuted)),
-          ),
-          Text(formatIDR(v), style: AppFonts.mono(size: 13, color: Palette.white)),
-        ],
+    final red = negative ? Palette.red300 : null;
+    final price = [
+      Text('Harga ke pelanggan', style: AppFonts.sans(color: NightPanel.muted)),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          formatIDR(totals.sale),
+          key: const Key('rab-total'),
+          style: AppFonts.sans(size: 28, weight: FontWeight.w600, color: Palette.white),
+        ),
       ),
-    );
-    return Container(
+    ];
+    final rows = [
+      SumRow('Modal', formatIDR(totals.cost), night: true),
+      SumRow(
+        'Laba, margin ${formatPercent(totals.marginPercent)}',
+        formatIDR(totals.margin),
+        night: true,
+        color: red,
+        valueKey: const Key('rab-margin'),
+      ),
+    ];
+    if (compact) {
+      final share = totals.sale <= 0 ? 0.0 : (totals.margin / totals.sale).clamp(0.0, 1.0);
+      return NightPanel(
+        key: const Key('rab-summary'),
+        child: Row(
+          children: [
+            RingGauge(
+              outer: 1 - share,
+              inner: share,
+              value: formatPercent(totals.marginPercent, digits: 0),
+              caption: 'margin',
+            ),
+            const SizedBox(width: 28),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ...price,
+                  const SizedBox(height: 6),
+                  ...rows,
+                  const SizedBox(height: 14),
+                  Wrap(spacing: 8, runSpacing: 8, children: actions),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return NightPanel(
       key: const Key('rab-summary'),
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      decoration: BoxDecoration(color: t.navBg, borderRadius: BorderRadius.circular(t.radiusPanel)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          row('Barang & jasa', totals.goods),
-          row(lotName, totals.lot),
-          row('Modal', totals.cost),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Divider(color: Color(0x26FFFFFF)),
-          ),
+          ...price,
+          const SizedBox(height: 6),
+          ...rows,
+          const SizedBox(height: 14),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      t.label('Total penawaran'),
-                      style: AppFonts.sans(
-                        size: 11,
-                        weight: FontWeight.w600,
-                        color: onDarkFaint,
-                        letterSpacing: t.uppercaseLabels ? 0.8 : 0,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        formatIDR(totals.sale),
-                        key: const Key('rab-total'),
-                        style: AppFonts.mono(size: 30, weight: FontWeight.w700, color: Palette.white),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: negative ? marginChipBgNeg : marginChipBg,
-                  borderRadius: BorderRadius.circular(t.radiusControl),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Margin', style: AppFonts.sans(size: 11, color: negative ? marginChipFgNeg : marginChipFg)),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${formatPercent(totals.marginPercent)} · ${formatCompactIDR(totals.margin)}',
-                      key: const Key('rab-margin'),
-                      style: AppFonts.mono(
-                        size: 14,
-                        weight: FontWeight.w600,
-                        color: negative ? marginChipFgNeg : marginChipFg,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              for (final (i, a) in actions.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: a)],
             ],
           ),
         ],

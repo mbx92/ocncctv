@@ -1,5 +1,5 @@
 <script setup>
-import { ArrowPathIcon, ArrowTopRightOnSquareIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, ArrowTopRightOnSquareIcon, Cog6ToothIcon, MagnifyingGlassIcon, ServerStackIcon } from '@heroicons/vue/24/outline'
 import { APP_STATES, BACKUP_STATES, DISK_WARN_PERCENT, attentionItems, formatBytes, formatWhen, isUnbilled } from '~/utils/coolifyMonitor.js'
 
 useHead({ title: 'Server Coolify' })
@@ -50,22 +50,24 @@ const FILTERS = [
   { value: 'unbilled', label: 'Belum ditagih', test: isUnbilled }
 ]
 const counts = computed(() => Object.fromEntries(FILTERS.map((f) => [f.value, apps.value.filter(f.test).length])))
-const cards = computed(() => {
-  const paid = apps.value.filter((a) => a.state.key === 'down' && a.subscription?.status === 'active').length
-  return [
-    { id: 'running', label: 'Berjalan', note: `dari ${apps.value.length} aplikasi` },
-    { id: 'check', label: 'Perlu dicek', note: 'restarting atau tidak sehat', tone: 'text-amber-700' },
-    { id: 'down', label: 'Mati', note: paid ? `${paid} punya langganan aktif` : 'tidak ada yang berlangganan', tone: 'text-red-600' },
-    { id: 'unbilled', label: 'Jalan, belum ditagih', note: 'tidak terhubung ke langganan' }
-  ]
+const shownFilters = computed(() => FILTERS.filter((f) => ['all', 'running'].includes(f.value) || counts.value[f.value] || filter.value === f.value))
+const backed = computed(() => {
+  const list = (databases.value || []).filter((d) => d.backup.state !== 'unsupported')
+  return { total: list.length, ok: list.filter((d) => ['ok', 'running'].includes(d.backup.state)).length }
+})
+const share = (n, of) => (of ? (n / of) * 100 : 0)
+
+const view = computed({
+  get: () => (route.query.tampilan === 'topologi' ? 'topologi' : 'daftar'),
+  set: (v) => router.replace({ query: v === 'topologi' ? { tampilan: v } : {} })
 })
 const filter = ref('all')
 const search = ref('')
-const filtered = computed(() => {
+function matches(a) {
   const q = search.value.trim().toLowerCase()
-  const test = FILTERS.find((f) => f.value === filter.value).test
-  return apps.value.filter((a) => test(a) && (!q || `${a.name} ${a.domain || ''} ${a.subscription?.customerName || ''}`.toLowerCase().includes(q)))
-})
+  return FILTERS.find((f) => f.value === filter.value).test(a) && (!q || `${a.name} ${a.domain || ''} ${serverName(a.serverUuid) || ''} ${a.subscription?.customerName || ''}`.toLowerCase().includes(q))
+}
+const filtered = computed(() => apps.value.filter(matches))
 const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd } = usePagination(filtered)
 const listRef = ref(null)
 const backupRef = ref(null)
@@ -73,19 +75,31 @@ function setFilter(v) {
   filter.value = v
   page.value = 1
 }
-const scrollTo = (el) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+// Dari topologi, pindah dulu ke daftar supaya bagiannya ada.
+async function showInList(el) {
+  if (view.value !== 'daftar') {
+    await router.replace({ query: {} })
+    await nextTick()
+  }
+  el.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+function listServer(s) {
+  setFilter('all')
+  search.value = s.name
+  showInList(listRef)
+}
 
 const attention = computed(() => (connected.value ? attentionItems({ apps: apps.value, databases: databases.value || [], servers: servers.value }, metrics.value) : []))
-const TONES = { red: 'bg-red-600', amber: 'bg-amber-600', blue: 'bg-accent-600' }
+const ENGINES = { postgresql: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongodb: 'MongoDB', clickhouse: 'ClickHouse', redis: 'Redis', sqlite: 'SQLite' }
 function act(a) {
   if (a.type === 'app') open('app', a.id)
   else if (a.type === 'server') open('server', a.id)
-  else if (a.type === 'backup') scrollTo(backupRef.value)
+  else if (a.type === 'backup') showInList(backupRef)
   else if (a.type === 'settings') navigateTo('/settings?tab=integrasi')
-  else { setFilter(a.id); scrollTo(listRef.value) }
+  else { setFilter(a.id); search.value = ''; showInList(listRef) }
 }
 const serverName = (uuid) => servers.value.find((s) => s.uuid === uuid)?.name || null
-const place = (...parts) => parts.filter(Boolean).join(' · ')
+const place = (...parts) => parts.filter(Boolean).join(', ')
 const badBackups = computed(() => (databases.value || []).filter((d) => ['failed', 'none', 'waiting'].includes(d.backup.state)).length)
 const ago = (s) => (s < 90 ? `${s} detik` : s < 5400 ? `${Math.round(s / 60)} menit` : s < 172800 ? `${Math.round(s / 3600)} jam` : `${Math.round(s / 86400)} hari`)
 function traefikNote(s) {
@@ -97,10 +111,16 @@ function traefikNote(s) {
 // ---------- Panel samping (alamatnya bisa dibuka ulang) ----------
 const openApp = computed(() => apps.value.find((a) => a.uuid === route.query.app) || null)
 const openServer = computed(() => servers.value.find((s) => s.uuid === route.query.server) || null)
-const open = (kind, id) => router.replace({ query: { [kind]: id } })
-const close = () => router.replace({ query: {} })
+const base = () => (route.query.tampilan ? { tampilan: route.query.tampilan } : {})
+const open = (kind, id) => router.replace({ query: { ...base(), [kind]: id } })
+const close = () => router.replace({ query: base() })
 const appDatabases = computed(() => (openApp.value?.environmentId ? (databases.value || []).filter((d) => d.environmentId === openApp.value.environmentId) : []))
 const linking = ref(null)
+const menuItems = computed(() => [
+  { label: 'Muat ulang', icon: ArrowPathIcon, disabled: pending.value, onClick: () => refresh() },
+  { label: 'Buka Coolify', icon: ArrowTopRightOnSquareIcon, onClick: () => window.open(data.value.baseUrl, '_blank', 'noopener') },
+  { label: 'Pengaturan integrasi', icon: Cog6ToothIcon, to: '/settings?tab=integrasi' }
+])
 function onLinked() {
   linking.value = null
   refresh()
@@ -109,147 +129,173 @@ function onLinked() {
 
 <template>
   <div v-if="!isAdmin" class="panel p-8 text-center text-sm text-ink-600">Halaman ini khusus admin.</div>
-  <div v-else class="space-y-4">
-    <div class="flex items-start justify-between gap-3 flex-wrap">
-      <div class="min-w-0">
-        <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-xl font-bold">Server Coolify</h1>
-          <span v-if="data?.configured" class="badge" :class="connected ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'">{{ connected ? 'Terhubung' : 'Terputus' }}</span>
-        </div>
-        <p class="text-sm text-ink-500">
-          <template v-if="data?.configured">{{ place(data.baseUrl.replace(/^https?:\/\//, ''), data.version && `versi ${data.version}`, `dibaca ${formatWhen(data.checkedAt).toLowerCase()}`) }}</template>
-          <template v-else>Status aplikasi, backup, dan pemakaian server klien.</template>
+  <div v-else class="space-y-3 md:space-y-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0 max-md:flex-1">
+        <h1 class="page-title">Server Coolify</h1>
+        <p class="mt-0.5 text-sm text-ink-500">
+          <template v-if="data?.configured">{{ place(data.baseUrl.replace(/^https?:\/\//, ''), data.version && `versi ${data.version}`, `${connected ? 'dibaca' : 'dicoba'} ${formatWhen(data.checkedAt).toLowerCase()}`) }}
+            <span class="badge ml-1" :class="connected ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'">{{ connected ? 'Terhubung' : 'Terputus' }}</span></template>
+          <template v-else>Status aplikasi, backup, dan pemakaian server klien</template>
         </p>
       </div>
-      <div v-if="data?.configured" class="flex gap-2">
-        <button type="button" class="btn-secondary" :disabled="pending" @click="refresh()"><ArrowPathIcon class="w-4 h-4" :class="pending ? 'animate-spin' : ''" />{{ pending ? 'Memuat…' : connected ? 'Muat ulang' : 'Coba lagi' }}</button>
-        <a :href="data.baseUrl" target="_blank" rel="noopener" class="btn-secondary">Buka Coolify <ArrowTopRightOnSquareIcon class="w-4 h-4" /></a>
-      </div>
+      <template v-if="data?.configured">
+        <RowMenu class="md:hidden" :items="menuItems" label="Aksi Server Coolify" />
+        <div class="flex w-full flex-wrap gap-2 md:w-auto">
+          <div v-if="connected" class="tab-bar !h-10 max-md:w-full max-md:[&>*]:flex-1 max-md:[&>*]:justify-center" role="group" aria-label="Tampilan">
+            <button v-for="v in [['daftar', 'Daftar'], ['topologi', 'Topologi']]" :key="v[0]" type="button" class="tab" :class="view === v[0] ? 'tab--active' : ''" :aria-pressed="view === v[0]" @click="view = v[0]">{{ v[1] }}</button>
+          </div>
+          <button type="button" :class="connected ? 'btn-secondary max-md:hidden' : 'btn-primary max-md:flex-1'" :disabled="pending" @click="refresh()"><ArrowPathIcon :class="pending ? 'animate-spin' : ''" />{{ pending ? 'Memuat…' : connected ? 'Muat ulang' : 'Coba lagi' }}</button>
+          <a v-if="connected" :href="data.baseUrl" target="_blank" rel="noopener" class="btn-secondary max-md:hidden"><ArrowTopRightOnSquareIcon />Buka Coolify</a>
+          <NuxtLink v-else to="/settings?tab=integrasi" class="btn-secondary max-md:flex-1"><Cog6ToothIcon />Cek pengaturan</NuxtLink>
+        </div>
+      </template>
     </div>
 
-    <div v-if="error" class="panel p-6 text-sm"><p class="font-semibold text-red-700">Halaman gagal dimuat</p><p class="text-ink-600 mt-1">{{ errorText }}</p><button type="button" class="btn-secondary mt-3" @click="refresh()">Coba lagi</button></div>
-    <div v-else-if="!data" class="panel p-10 text-center text-sm text-ink-500" role="status">Membaca data dari Coolify…</div>
-    <div v-else-if="!data.configured" class="panel p-8 text-center space-y-3">
-      <p class="text-sm text-ink-600">Coolify belum dihubungkan. Isi alamat panel dan API token dulu.</p>
-      <NuxtLink to="/settings?tab=integrasi" class="btn-primary inline-flex">Buka pengaturan integrasi</NuxtLink>
+    <div v-if="error" class="panel px-4 py-10 text-center text-sm" role="alert"><p class="font-semibold">Halaman gagal dimuat</p><p class="mt-1 text-ink-500">{{ errorText }}</p><button type="button" class="btn-secondary mt-4" @click="refresh()"><ArrowPathIcon />Coba lagi</button></div>
+    <div v-else-if="!data" class="space-y-3 md:space-y-4" role="status">
+      <span class="sr-only">Membaca data dari Coolify…</span>
+      <div class="panel-dark h-48 animate-pulse" /><div class="panel h-72 animate-pulse" />
+    </div>
+    <div v-else-if="!data.configured" class="panel grid place-items-center px-6 py-20 text-center">
+      <ServerStackIcon class="h-9 w-9 text-ink-400" />
+      <h2 class="panel-title mt-3">Coolify belum dihubungkan</h2>
+      <p class="mt-1 max-w-sm text-sm text-ink-500">Isi alamat panel dan API token dulu. Setelah itu semua aplikasi klien, backup, dan servernya tampil di sini.</p>
+      <NuxtLink to="/settings?tab=integrasi" class="btn-primary mt-4"><Cog6ToothIcon />Buka pengaturan integrasi</NuxtLink>
     </div>
 
     <template v-else>
-      <div v-if="!connected" class="rounded-lg bg-red-50 px-4 py-4 text-sm space-y-1" role="alert">
-        <p class="font-semibold text-red-800">{{ data.error }}</p>
-        <p class="text-ink-700">Status aplikasi tidak bisa dibaca, jadi daftar di bawah hanya berisi aplikasi yang terhubung ke langganan. Situs klien bisa saja tetap berjalan normal.</p>
-        <p class="text-ink-700">Blokir lewat Traefik tetap bekerja karena server mengambil daftarnya langsung dari OCN.</p>
-        <NuxtLink to="/settings?tab=integrasi" class="inline-block pt-1 font-semibold text-accent-700 hover:underline">Cek pengaturan Coolify →</NuxtLink>
+      <div v-if="!connected" class="rounded-card bg-red-100 px-5 py-4 text-sm" role="alert">
+        <p class="font-semibold text-red-700">{{ data.error }}</p>
+        <p class="mt-1">Status aplikasi tidak terbaca, jadi daftar ini hanya berisi aplikasi yang terhubung ke langganan. Situs klien bisa saja tetap berjalan normal.</p>
+        <p class="mt-1">Blokir lewat Traefik tetap bekerja karena server mengambil daftarnya langsung dari OCN.</p>
       </div>
-      <div v-else-if="data.warnings?.length" class="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">Sebagian data tidak terbaca. {{ data.warnings.join('. ') }}</div>
+      <div v-else-if="data.warnings?.length" class="rounded-card bg-amber-100 px-5 py-4 text-sm text-amber-800" role="status">Sebagian data tidak terbaca. {{ data.warnings.join('. ') }}</div>
 
-      <div v-if="connected" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <button v-for="c in cards" :key="c.id" type="button" class="panel p-3 sm:p-4 text-left hover:border-ink-300" @click="setFilter(c.id)">
-          <span class="block text-sm text-ink-600">{{ c.label }}</span>
-          <span class="block text-xl sm:text-2xl font-bold font-mono tabular-nums mt-1" :class="counts[c.id] ? c.tone : ''">{{ counts[c.id] }}</span>
-          <span class="block text-xs text-ink-500 mt-1">{{ c.note }}</span>
-        </button>
+      <section v-if="connected && view === 'daftar'" class="panel-dark grid gap-6 p-5 md:p-7 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-10" aria-label="Ringkasan server">
+        <div class="flex items-center gap-4">
+          <DualRing :outer="share(counts.running, apps.length)" :inner="backed.total ? share(backed.ok, backed.total) : null" :label="`${counts.running} dari ${apps.length} aplikasi berjalan, ${backed.ok} dari ${backed.total} database aman`">
+            <span class="block text-xl font-semibold tracking-[-0.02em]">{{ counts.running }}/{{ apps.length }}</span><span class="block text-xs text-ink-300">berjalan</span>
+          </DualRing>
+          <dl class="space-y-3 text-sm">
+            <div class="flex gap-2"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-accent-400" /><div><dt class="text-ink-300">Aplikasi berjalan</dt><dd class="font-semibold">{{ counts.running }} dari {{ apps.length }}</dd></div></div>
+            <div v-if="backed.total" class="flex gap-2"><span class="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-green-400" /><div><dt class="text-ink-300">Backup aman</dt><dd class="font-semibold">{{ backed.ok }} dari {{ backed.total }}</dd></div></div>
+          </dl>
+        </div>
+        <ul class="grid min-w-0 content-center gap-x-8 gap-y-6" :class="servers.length > 1 ? 'md:grid-cols-2' : ''">
+          <li v-for="s in servers" :key="s.uuid" class="min-w-0">
+            <div class="flex items-baseline justify-between gap-3">
+              <h2 class="font-semibold break-words min-w-0">{{ s.name }}</h2>
+              <button v-if="metrics[s.uuid]?.state === 'ok'" type="button" class="shrink-0 text-sm font-medium text-accent-400 hover:text-accent-300" :aria-label="`Lihat grafik ${s.name}`" @click="open('server', s.uuid)">Lihat grafik</button>
+              <CoolifyServerBadge v-else-if="s.reachable === false" :server="s" />
+            </div>
+            <div v-if="s.reachable !== false" class="mt-2.5">
+              <p v-if="!metrics[s.uuid]" class="text-xs text-ink-300">Membaca pemakaian…</p>
+              <div v-else-if="metrics[s.uuid].state === 'ok'" class="space-y-2"><CoolifyMeter v-for="m in meters(metrics[s.uuid])" :key="m.label" v-bind="m" dark /></div>
+              <CoolifyMetricsOff v-else :metrics="metrics[s.uuid]" dark />
+            </div>
+            <p class="mt-2.5 text-xs" :class="s.traefik?.status === 'down' ? 'text-red-300' : 'text-ink-300'">{{ s.apps }} aplikasi. {{ traefikNote(s) }}</p>
+          </li>
+          <li v-if="!servers.length" class="text-sm text-ink-300">Belum ada server.</li>
+        </ul>
+      </section>
+
+      <div v-if="connected" ref="listRef" class="flex scroll-mt-20 flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <div class="tab-bar max-lg:order-last" role="group" aria-label="Status aplikasi">
+          <button v-for="f in shownFilters" :key="f.value" type="button" class="tab" :class="filter === f.value ? 'tab--active' : ''" :aria-pressed="filter === f.value" @click="setFilter(f.value)">{{ f.label }} <span class="text-xs font-medium" :class="filter === f.value ? 'text-accent-500' : 'text-ink-500'">{{ counts[f.value] }}</span></button>
+        </div>
+        <div class="relative w-full lg:w-60">
+          <MagnifyingGlassIcon class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-400" />
+          <input v-model="search" type="search" class="input pl-9" placeholder="Nama, domain, klien" aria-label="Cari aplikasi" autocomplete="off" @input="page = 1" />
+        </div>
       </div>
 
-      <div class="grid gap-4 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_340px] items-start">
-        <div class="max-lg:contents lg:space-y-4 min-w-0">
-          <section ref="listRef" class="panel scroll-mt-20">
-            <div class="panel-header flex-wrap gap-2">
-              <h2 class="panel-title">Aplikasi</h2>
-              <div class="relative w-full sm:w-56">
-                <MagnifyingGlassIcon class="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
-                <input v-model="search" class="input pl-8" placeholder="Cari nama atau domain…" aria-label="Cari aplikasi" @input="page = 1" />
-              </div>
-            </div>
-            <div v-if="connected" class="flex gap-2 overflow-x-auto px-4 py-3 border-b border-ink-200">
-              <button v-for="f in FILTERS.filter((x) => x.value !== 'suspended' || counts.suspended)" :key="f.value" type="button" class="shrink-0 rounded-full border px-3 py-1 text-xs font-medium" :class="filter === f.value ? 'bg-ink-900 border-ink-900 text-white' : 'border-ink-300 text-ink-700 hover:bg-ink-50'" :aria-pressed="filter === f.value" @click="setFilter(f.value)">{{ f.label }} {{ counts[f.value] }}</button>
-            </div>
+      <CoolifyTopology v-if="connected && view === 'topologi'" :apps="apps" :servers="servers" :databases="databases" :metrics="metrics" :connected="connected" :matches="matches" :filtering="filter !== 'all' || !!search.trim()" :traefik-note="traefikNote" @server="open('server', $event)" @app="open('app', $event)" @list="listServer" @changed="onChanged" />
 
-            <ul class="md:hidden divide-y divide-ink-200">
-              <li v-for="a in paged" :key="a.uuid" class="p-4 space-y-1">
-                <button type="button" class="w-full flex items-start justify-between gap-2 text-left" @click="open('app', a.uuid)">
-                  <span class="font-semibold text-sm [overflow-wrap:anywhere]">{{ a.name }}</span><span class="badge shrink-0" :class="APP_STATES[a.state.key].badge">{{ a.state.label }}</span>
+      <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_21.25rem]">
+        <div v-if="view === 'daftar' || !connected" class="max-lg:contents min-w-0 lg:space-y-4">
+          <section class="panel overflow-hidden">
+            <h2 class="panel-title px-4 pt-4 md:sr-only">Aplikasi</h2>
+            <ul class="divide-y divide-ink-200 px-4 md:hidden">
+              <li v-for="a in paged" :key="a.uuid" class="py-3.5">
+                <button type="button" class="flex w-full items-start justify-between gap-2 text-left" @click="open('app', a.uuid)">
+                  <span class="min-w-0"><span class="block text-sm font-semibold [overflow-wrap:anywhere]">{{ a.name }}</span><span class="block text-xs text-ink-500 [overflow-wrap:anywhere]">{{ place(a.domain, serverName(a.serverUuid)) || 'Tanpa domain' }}</span></span>
+                  <span class="badge shrink-0" :class="APP_STATES[a.state.key].badge">{{ a.state.label }}</span>
                 </button>
-                <p class="text-xs text-ink-500 [overflow-wrap:anywhere]">{{ place(a.domain, serverName(a.serverUuid)) || 'Tanpa domain' }}</p>
-                <NuxtLink v-if="a.subscription" :to="`/subscriptions/${a.subscription.id}`" class="block text-xs text-ink-700">{{ a.subscription.customerName }}<span v-if="a.subscription.invoice?.lateDays" class="text-red-700"> · telat {{ a.subscription.invoice.lateDays }} hari</span></NuxtLink>
-                <span v-else-if="a.own" class="badge bg-ink-100 text-ink-600">Milik sendiri</span>
-                <button v-else type="button" class="text-xs font-semibold text-accent-700 py-1" @click="linking = a">+ Hubungkan langganan</button>
+                <NuxtLink v-if="a.subscription" :to="`/subscriptions/${a.subscription.id}`" class="mt-1 block text-xs">{{ a.subscription.customerName }} <span :class="a.subscription.invoice?.lateDays ? 'text-red-600' : 'text-ink-500'">{{ a.subscription.invoice?.lateDays ? `telat ${a.subscription.invoice.lateDays} hari` : a.subscription.name }}</span></NuxtLink>
+                <span v-else-if="a.own" class="badge mt-1 bg-ink-50 text-ink-600">Milik sendiri</span>
+                <button v-else type="button" class="link-action mt-1 py-1" @click="linking = a">Hubungkan langganan</button>
               </li>
             </ul>
-            <div class="hidden md:block overflow-x-auto">
-              <table class="table-std">
-                <thead><tr><th>Aplikasi</th><th>Status</th><th>Langganan</th><th></th></tr></thead>
+            <div class="hidden overflow-x-auto md:block">
+              <table class="table-std table-roomy">
+                <thead><tr><th>Aplikasi</th><th>Status</th><th>Langganan</th><th><span class="sr-only">Aksi</span></th></tr></thead>
                 <tbody>
-                  <tr v-for="a in paged" :key="a.uuid">
-                    <td><div class="font-medium [overflow-wrap:anywhere]">{{ a.name }}</div><div class="text-xs text-ink-500 [overflow-wrap:anywhere]">{{ place(a.domain, serverName(a.serverUuid)) || 'Tanpa domain' }}</div></td>
-                    <td><span class="badge whitespace-nowrap" :class="APP_STATES[a.state.key].badge">{{ a.state.label }}</span><div v-if="a.suspendedMode && a.suspendedMode !== 'stop'" class="text-xs text-ink-500 mt-0.5">aplikasi tetap jalan</div></td>
+                  <tr v-for="a in paged" :key="a.uuid" class="hover:bg-ink-50/60">
+                    <td><p class="font-medium [overflow-wrap:anywhere]">{{ a.name }}</p><p class="text-xs text-ink-500 [overflow-wrap:anywhere]">{{ place(a.domain, serverName(a.serverUuid)) || 'Tanpa domain' }}</p></td>
+                    <td><span class="badge whitespace-nowrap" :class="APP_STATES[a.state.key].badge">{{ a.state.label }}</span><p v-if="a.suspendedMode && a.suspendedMode !== 'stop'" class="mt-0.5 text-xs text-ink-500">aplikasi tetap jalan</p></td>
                     <td>
-                      <template v-if="a.subscription"><NuxtLink :to="`/subscriptions/${a.subscription.id}`" class="hover:underline">{{ a.subscription.customerName }}</NuxtLink><div class="text-xs" :class="a.subscription.invoice?.lateDays ? 'text-red-700' : 'text-ink-500'">{{ a.subscription.invoice?.lateDays ? `telat ${a.subscription.invoice.lateDays} hari` : a.subscription.name }}</div></template>
-                      <span v-else-if="a.own" class="badge bg-ink-100 text-ink-600">Milik sendiri</span>
-                      <button v-else type="button" class="text-xs font-semibold text-accent-700 hover:underline whitespace-nowrap" @click="linking = a">+ Hubungkan langganan</button>
+                      <template v-if="a.subscription"><NuxtLink :to="`/subscriptions/${a.subscription.id}`" class="font-medium hover:text-accent-600">{{ a.subscription.customerName }}</NuxtLink><p class="text-xs" :class="a.subscription.invoice?.lateDays ? 'text-red-600' : 'text-ink-500'">{{ a.subscription.invoice?.lateDays ? `telat ${a.subscription.invoice.lateDays} hari` : a.subscription.name }}</p></template>
+                      <span v-else-if="a.own" class="badge bg-ink-50 text-ink-600">Milik sendiri</span>
+                      <button v-else type="button" class="link-action" @click="linking = a">Hubungkan langganan</button>
                     </td>
-                    <td class="text-right"><button type="button" class="text-xs font-semibold text-accent-700 hover:underline whitespace-nowrap" :aria-label="`Detail ${a.name}`" @click="open('app', a.uuid)">Detail →</button></td>
+                    <td class="!py-1.5 text-right"><button type="button" class="btn-secondary" :aria-label="`Detail ${a.name}`" @click="open('app', a.uuid)">Detail</button></td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p v-if="!total" class="p-6 text-center text-sm text-ink-500">{{ apps.length ? 'Tidak ada aplikasi yang cocok.' : connected ? 'Belum ada aplikasi di Coolify.' : 'Belum ada aplikasi yang terhubung ke langganan.' }}</p>
+            <p v-if="!total" class="px-4 py-10 text-center text-sm text-ink-500">{{ apps.length ? 'Tidak ada aplikasi yang cocok.' : connected ? 'Belum ada aplikasi di Coolify.' : 'Belum ada aplikasi yang terhubung ke langganan.' }}</p>
             <AppPagination v-if="total" v-model:page="page" v-model:page-size="pageSize" :total="total" :total-pages="totalPages" :range-start="rangeStart" :range-end="rangeEnd" />
           </section>
 
-          <section v-if="connected" ref="backupRef" class="panel scroll-mt-20">
-            <div class="panel-header"><h2 class="panel-title">Backup database</h2><span v-if="badBackups" class="text-xs font-semibold text-amber-800">{{ badBackups }} dari {{ databases.length }} perlu dicek</span></div>
-            <p v-if="!databases" class="p-6 text-center text-sm text-ink-500">Data database tidak terbaca.</p>
-            <p v-else-if="!databases.length" class="p-6 text-center text-sm text-ink-500">Tidak ada database terpisah di Coolify.</p>
-            <ul v-else class="divide-y divide-ink-200">
-              <li v-for="d in databases" :key="d.uuid" class="px-4 py-3 grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_9rem_10rem_5rem] gap-x-3 gap-y-1 items-center text-sm">
-                <div class="min-w-0"><div class="font-medium [overflow-wrap:anywhere]">{{ d.name }}</div><div class="text-xs text-ink-500">{{ place(d.customerName, d.engine, serverName(d.serverUuid)) }}</div></div>
-                <div><span class="badge whitespace-nowrap" :class="BACKUP_STATES[d.backup.state].badge">{{ BACKUP_STATES[d.backup.state].label }}</span></div>
-                <div class="text-xs md:text-sm text-ink-700">{{ d.backup.lastSuccessAt ? formatWhen(d.backup.lastSuccessAt) : d.backup.state === 'unsupported' ? '—' : 'Belum pernah berhasil' }}</div>
-                <div class="text-xs md:text-sm font-mono tabular-nums text-right text-ink-700">{{ formatBytes(d.backup.size) }}</div>
-              </li>
-            </ul>
-            <p class="px-4 py-3 border-t border-ink-200 text-xs text-ink-500">Waktu dan ukuran dari backup berhasil terakhir. Database di dalam Docker Compose tidak terbaca di sini.</p>
+          <section v-if="connected" ref="backupRef" class="panel scroll-mt-20 overflow-hidden">
+            <div class="flex items-baseline justify-between gap-3 px-4 pt-4 md:px-6 md:pt-6"><h2 class="panel-title">Backup database</h2><span v-if="badBackups" class="text-sm text-amber-700">{{ badBackups }} dari {{ databases.length }} perlu dicek</span></div>
+            <p v-if="!databases" class="px-4 py-8 text-center text-sm text-ink-500">Data database tidak terbaca.</p>
+            <p v-else-if="!databases.length" class="px-4 py-8 text-center text-sm text-ink-500">Tidak ada database terpisah di Coolify.</p>
+            <template v-else>
+              <ul class="mt-1 divide-y divide-ink-200 px-4 md:hidden">
+                <li v-for="d in databases" :key="d.uuid" class="flex items-start justify-between gap-3 py-3.5">
+                  <div class="min-w-0"><p class="text-sm font-semibold [overflow-wrap:anywhere]">{{ d.name }}</p><p class="text-xs text-ink-500">{{ d.backup.lastSuccessAt ? place(formatWhen(d.backup.lastSuccessAt), d.backup.size && formatBytes(d.backup.size)) : 'Belum pernah berhasil' }}</p></div>
+                  <span class="badge shrink-0" :class="BACKUP_STATES[d.backup.state].badge">{{ BACKUP_STATES[d.backup.state].label }}</span>
+                </li>
+              </ul>
+              <table class="table-std table-roomy mt-1 hidden md:table">
+                <thead><tr><th>Database</th><th>Status</th><th>Terakhir berhasil</th><th class="text-right !pr-6">Ukuran</th></tr></thead>
+                <tbody>
+                  <tr v-for="d in databases" :key="d.uuid">
+                    <td><p class="font-medium [overflow-wrap:anywhere]">{{ d.name }}</p><p class="text-xs text-ink-500">{{ place(d.customerName, ENGINES[d.engine] || d.engine) }}</p></td>
+                    <td><span class="badge whitespace-nowrap" :class="BACKUP_STATES[d.backup.state].badge">{{ BACKUP_STATES[d.backup.state].label }}</span></td>
+                    <td class="whitespace-nowrap">{{ d.backup.lastSuccessAt ? formatWhen(d.backup.lastSuccessAt) : d.backup.state === 'unsupported' ? '–' : 'Belum pernah' }}</td>
+                    <td class="num !pr-6">{{ d.backup.size ? formatBytes(d.backup.size) : '–' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
+            <p class="border-t border-ink-200 px-4 py-3 text-xs text-ink-500 md:px-6">Waktu dan ukuran dari backup berhasil terakhir. Database di dalam Docker Compose tidak terbaca di sini.</p>
           </section>
         </div>
 
-        <aside class="max-lg:contents lg:space-y-4 min-w-0">
-          <section v-if="connected" class="panel max-lg:order-first">
-            <div class="panel-header"><h2 class="panel-title">Perlu perhatian</h2><span v-if="attention.length" class="badge bg-amber-50 text-amber-700">{{ attention.length }}</span></div>
-            <p v-if="!attention.length" class="p-4 text-sm text-ink-500">Tidak ada masalah.</p>
-            <ul v-else class="divide-y divide-ink-200 px-4">
-              <li v-for="i in attention" :key="i.key" class="py-3 flex gap-2.5 text-sm">
-                <span class="mt-1.5 w-2 h-2 rounded-full shrink-0" :class="TONES[i.tone]" aria-hidden="true"></span>
-                <div class="min-w-0"><p class="font-semibold break-words">{{ i.title }}</p><p class="text-xs text-ink-600 break-words">{{ i.at ? `Terakhir berhasil ${formatWhen(i.at)}.` : i.text }}</p><button type="button" class="text-xs font-semibold text-accent-700 hover:underline py-0.5" @click="act(i.action)">{{ i.action.label }}</button></div>
-              </li>
+        <section v-if="connected && view === 'topologi'" class="panel p-5 md:p-6"><CoolifyAttention :items="attention" @act="act" /></section>
+
+        <aside class="max-lg:contents min-w-0 lg:space-y-4">
+          <section v-if="connected && view === 'daftar'" class="panel p-5 max-lg:order-first"><CoolifyAttention :items="attention" @act="act" /></section>
+          <section v-if="!connected" class="panel p-5">
+            <div class="flex items-baseline justify-between gap-3"><h2 class="panel-title">Server</h2><NuxtLink to="/settings?tab=integrasi" class="link-action">Atur server</NuxtLink></div>
+            <p v-if="!servers.length" class="mt-2 text-sm text-ink-500">Belum ada server.</p>
+            <ul v-else class="mt-1 divide-y divide-ink-200">
+              <li v-for="s in servers" :key="s.uuid" class="flex items-start justify-between gap-3 py-3 text-sm"><div class="min-w-0"><p class="font-semibold break-words">{{ s.name }}</p><p class="text-xs" :class="s.traefik?.status === 'down' ? 'text-red-600' : 'text-ink-500'">{{ traefikNote(s) }}</p></div><CoolifyServerBadge class="shrink-0" :server="s" /></li>
             </ul>
           </section>
-
-          <section class="panel">
-            <div class="panel-header"><h2 class="panel-title">Server</h2></div>
-            <p v-if="!servers.length" class="p-4 text-sm text-ink-500">Belum ada server.</p>
-            <ul v-else class="divide-y divide-ink-200 px-4">
-              <li v-for="s in servers" :key="s.uuid" class="py-3 space-y-2">
-                <div class="flex items-center justify-between gap-2"><span class="font-semibold text-sm [overflow-wrap:anywhere]">{{ s.name }}</span><CoolifyServerBadge :server="s" /></div>
-                <template v-if="connected && s.reachable !== false">
-                  <p v-if="!metrics[s.uuid]" class="text-xs text-ink-500">Membaca pemakaian…</p>
-                  <div v-else-if="metrics[s.uuid].state === 'ok'" class="space-y-1.5"><CoolifyMeter v-for="m in meters(metrics[s.uuid])" :key="m.label" v-bind="m" /></div>
-                  <CoolifyMetricsOff v-else :metrics="metrics[s.uuid]" />
-                </template>
-                <p class="text-xs" :class="s.traefik?.status === 'down' ? 'text-red-700' : 'text-ink-500'">{{ s.apps }} aplikasi · {{ traefikNote(s) }}</p>
-                <button v-if="metrics[s.uuid]?.state === 'ok'" type="button" class="text-xs font-semibold text-accent-700 hover:underline" @click="open('server', s.uuid)">Lihat grafik →</button>
-              </li>
-            </ul>
-            <div class="px-4 py-3 border-t border-ink-200"><NuxtLink to="/settings?tab=integrasi" class="text-xs font-semibold text-accent-700 hover:underline">Atur server &amp; Traefik →</NuxtLink></div>
-          </section>
-
-          <section class="panel">
-            <div class="panel-header"><h2 class="panel-title">Blokir otomatis</h2><span class="badge" :class="data.block.dryRun ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'">{{ data.block.dryRun ? 'Mode uji' : 'Menyala' }}</span></div>
-            <div class="p-4 text-sm text-ink-700 space-y-2">
-              <p>{{ data.block.suspended }} layanan ditangguhkan, {{ data.block.warning }} dalam masa peringatan. Peringatan H+{{ data.block.warnDays }}, tangguhkan H+{{ data.block.suspendDays }}.</p>
-              <p v-if="data.block.dryRun" class="text-xs text-ink-500">Mode uji hanya mencatat. Tidak ada aplikasi yang benar-benar diblokir otomatis.</p>
-              <NuxtLink to="/subscriptions" class="inline-block text-xs font-semibold text-accent-700 hover:underline">Buka langganan →</NuxtLink>
-            </div>
+          <section class="panel p-5">
+            <div class="flex items-baseline justify-between gap-3"><h2 class="panel-title">Blokir otomatis</h2><NuxtLink to="/subscriptions" class="link-action">Buka langganan</NuxtLink></div>
+            <dl class="mt-3 space-y-2.5 text-sm [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&_dt]:text-ink-500 [&_dd]:font-medium">
+              <div><dt>Status</dt><dd><span class="badge" :class="data.block.dryRun ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'">{{ data.block.dryRun ? 'Mode uji' : 'Menyala' }}</span></dd></div>
+              <div><dt>Ditangguhkan</dt><dd>{{ data.block.suspended ? `${data.block.suspended} layanan` : 'Tidak ada' }}</dd></div>
+              <div><dt>Masa peringatan</dt><dd>{{ data.block.warning ? `${data.block.warning} layanan` : 'Tidak ada' }}</dd></div>
+              <div><dt>Peringatan</dt><dd>H+{{ data.block.warnDays }}</dd></div>
+              <div><dt>Tangguhkan</dt><dd>H+{{ data.block.suspendDays }}</dd></div>
+            </dl>
+            <p v-if="data.block.dryRun" class="mt-3 text-xs text-ink-500">Mode uji hanya mencatat. Tidak ada aplikasi yang benar-benar diblokir otomatis.</p>
           </section>
         </aside>
       </div>

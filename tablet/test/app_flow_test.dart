@@ -9,7 +9,7 @@ import 'helpers.dart';
 void main() {
   testWidgets('login gagal menampilkan pesan server, login benar membuka dashboard', (tester) async {
     await pumpApp(tester);
-    expect(find.text('Selamat datang kembali.'), findsOneWidget);
+    expect(find.text('Masuk ke OCN'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('login-username')), 'wayan');
     await tester.enterText(find.byKey(const Key('login-password')), 'salah');
@@ -21,13 +21,13 @@ void main() {
     await tester.tap(find.byKey(const Key('login-submit')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Dashboard'), findsOneWidget);
+    expect(find.text('Sabtu, 28 November'), findsOneWidget);
     expect(find.text('Rp 84.250.000'), findsOneWidget);
-    expect(find.text('1 – 28 Nov 2026 · dibanding periode sama bulan lalu'), findsOneWidget);
-    expect(find.text('1 jadwal hari ini'), findsOneWidget);
-    expect(find.text('Klinik Sehat Waru'), findsOneWidget);
-    expect(find.text('44,0%'), findsOneWidget);
-    expect(find.text('Habis'), findsOneWidget);
+    expect(find.textContaining('proyek berjalan'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'(naik|turun) \d+%')), findsWidgets);
+    expect(find.text('Upah teknisi'), findsWidgets);
+    expect(find.text('margin 25,4%'), findsOneWidget);
+    expect(find.textContaining(RegExp('[Hh]abis')), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
@@ -48,9 +48,9 @@ void main() {
 
     expect(find.text('Lobby & Parkir'), findsOneWidget);
     expect(find.byKey(const ValueKey('rab-5')), findsOneWidget);
-    expect(find.text('26.420.000'), findsOneWidget);
+    expect(find.text('Rp 26.420.000'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(InkWell, 'Deal').first);
+    await tester.tap(find.byKey(const Key('rab-status-deal')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('rab-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('rab-4')), findsOneWidget);
@@ -75,21 +75,20 @@ void main() {
     await tester.tap(find.byKey(const Key('nav-/rab')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Dari tanggal'), findsOneWidget);
-    expect(find.text('Sampai tanggal'), findsOneWidget);
+    expect(find.text('Semua tanggal'), findsOneWidget);
     expect(find.byKey(const Key('rab-range-clear')), findsNothing);
 
-    final container = ProviderScope.containerOf(tester.element(find.byKey(const Key('rab-range-start'))));
+    final container = ProviderScope.containerOf(tester.element(find.byKey(const Key('rab-range'))));
     container
         .read(rabRangeProvider.notifier)
         .set(DateTimeRange(start: DateTime(2026, 11, 1), end: DateTime(2026, 11, 30)));
     await tester.pumpAndSettle();
-    expect(find.text('Dari tanggal'), findsNothing);
+    expect(find.text('Semua tanggal'), findsNothing);
 
     await tester.tap(find.byKey(const Key('rab-range-clear')));
     await tester.pumpAndSettle();
     expect(container.read(rabRangeProvider), isNull);
-    expect(find.text('Dari tanggal'), findsOneWidget);
+    expect(find.text('Semua tanggal'), findsOneWidget);
     expect(find.byKey(const Key('rab-range-clear')), findsNothing);
   });
 
@@ -103,7 +102,7 @@ void main() {
     expect(find.byKey(const Key('nav-/rab')), findsNothing);
     expect(find.byKey(const Key('nav-/settings')), findsOneWidget);
     expect(find.byKey(const Key('nav-/catalog')), findsNothing);
-    expect(find.text('Dashboard'), findsNothing);
+    expect(find.text('Buat RAB'), findsNothing);
   });
 
   testWidgets('potret 800×1280: masuk, dashboard, RAB tanpa overflow', (tester) async {
@@ -131,6 +130,6 @@ void main() {
     await tester.tap(find.byKey(const Key('menu-logout')));
     await tester.pumpAndSettle();
     expect(auth.logouts, 1);
-    expect(find.text('Selamat datang kembali.'), findsOneWidget);
+    expect(find.text('Masuk ke OCN'), findsOneWidget);
   });
 }

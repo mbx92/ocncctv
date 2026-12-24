@@ -1,8 +1,9 @@
 <script setup>
-import { PlusIcon, CheckIcon, XMarkIcon, Squares2X2Icon, MagnifyingGlassIcon, ArrowRightIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, CodeBracketSquareIcon, MagnifyingGlassIcon, PlusIcon, Squares2X2Icon } from '@heroicons/vue/24/outline'
 import { SYSTEM_PROJECT_STAGES, SYSTEM_PROJECT_CLOSED_STAGES, systemStageLabel, systemStageBadge } from '~/utils/systemQuote.js'
 import { monthlyEquivalent } from '~/utils/subscriptions.js'
 import { BUSINESS_MODELS, INVESTMENT_STAGES } from '~/utils/systemInvestment.js'
+import { plainText, shortDate } from '~/utils/dateText.js'
 
 useHead({ title: 'Proyek Sistem' })
 
@@ -11,22 +12,17 @@ const router = useRouter()
 const { data: projects } = await useFetch('/api/system-projects', { default: () => [] })
 const { data: subscriptions } = await useFetch('/api/subscriptions', { default: () => [] })
 
+const today = todayStr()
 const stageFilter = ref('all')
+const clientFilter = ref('')
 const search = ref('')
 const view = computed({
-  get: () => (route.query.view === 'papan' ? 'papan' : 'daftar'),
-  set: (v) => router.replace({ query: { ...route.query, view: v === 'papan' ? 'papan' : undefined } })
+  get: () => (route.query.view === 'daftar' ? 'daftar' : 'papan'),
+  set: (v) => router.replace({ query: { ...route.query, view: v === 'daftar' ? 'daftar' : undefined } })
 })
 
 const OPEN_PIPELINE = ['prospect', 'quote']
 const RUNNING = ['deal', 'development', 'uat', 'handover']
-
-function compactIDR(value) {
-  const n = Number(value) || 0
-  if (Math.abs(n) >= 1e9) return `Rp ${(n / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 2 })} M`
-  if (Math.abs(n) >= 1e6) return `Rp ${(n / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 2 })} jt`
-  return formatIDR(n)
-}
 
 function stageLabelOf(p) {
   if (p.investment) return INVESTMENT_STAGES.find((s) => s.value === p.stage)?.label || systemStageLabel(p.stage)
@@ -34,9 +30,16 @@ function stageLabelOf(p) {
 }
 
 function projectValue(p) {
-  if (p.investment) return 0
+  if (p.investment) return p.investment.cashInvested
   if (p.contract) return p.contract.value
   return p.latestQuote?.total ?? p.estimatedValue ?? 0
+}
+
+function valueNote(p) {
+  if (p.investment) return 'modal kas'
+  if (p.contract) return p.contract.crTotal ? `kontrak, termasuk CR ${formatIDR(p.contract.crTotal)}` : 'kontrak'
+  if (p.latestQuote) return `penawaran versi ${p.latestQuote.version}`
+  return p.estimatedValue ? 'perkiraan' : ''
 }
 
 function monthlyOf(p) {
@@ -46,45 +49,57 @@ function monthlyOf(p) {
   return monthlyEquivalent(q.recurringTotal, q.recurringCycle)
 }
 
+// Bagian yang sudah dibayar klien, atau sudah kembali dari partner.
+function progressOf(p) {
+  if (p.investment) return { percent: p.investment.paybackPercent, amount: p.investment.returned, done: p.investment.paidBack, doneText: 'Balik modal', word: 'kembali' }
+  if (p.contract) return { percent: p.contract.paidPercent, amount: p.contract.paid, done: p.contract.paidPercent >= 100, doneText: 'Lunas', word: 'terbayar' }
+  return null
+}
+
 const kpis = computed(() => {
   const list = (projects.value || []).filter((p) => !p.investment)
   const pipeline = list.filter((p) => OPEN_PIPELINE.includes(p.stage))
   const running = list.filter((p) => RUNNING.includes(p.stage))
   const withContract = list.filter((p) => p.contract)
   const activeSubs = (subscriptions.value || []).filter((s) => s.status === 'active')
+  const sum = (rows, fn) => rows.reduce((s, x) => s + fn(x), 0)
   return {
     pipelineCount: pipeline.length,
-    pipelineQuotes: pipeline.filter((p) => p.latestQuote && ['draft', 'sent'].includes(p.latestQuote.status)).length,
-    pipelineValue: pipeline.reduce((s, p) => s + projectValue(p), 0),
+    pipelineValue: sum(pipeline, projectValue),
     runningCount: running.length,
-    runningValue: running.reduce((s, p) => s + projectValue(p), 0),
-    receivable: withContract.reduce((s, p) => s + p.contract.invoicedOutstanding, 0),
+    runningValue: sum(running, projectValue),
+    receivable: sum(withContract, (p) => p.contract.invoicedOutstanding),
     overdueCount: withContract.filter((p) => p.contract.overdue > 0).length,
-    remaining: withContract.filter((p) => !['lost', 'cancelled'].includes(p.stage)).reduce((s, p) => s + p.contract.remaining, 0),
-    mrr: activeSubs.reduce((s, x) => s + monthlyEquivalent(x.amount, x.cycle), 0),
+    remaining: sum(withContract.filter((p) => !['lost', 'cancelled'].includes(p.stage)), (p) => p.contract.remaining),
+    mrr: sum(activeSubs, (x) => monthlyEquivalent(x.amount, x.cycle)),
     subCount: activeSubs.length
   }
 })
-
-const stageCounts = computed(() => {
-  const map = {}
-  for (const p of projects.value || []) {
-    map[p.stage] = (map[p.stage] || 0) + 1
-    if (p.investment) map.investment = (map.investment || 0) + 1
-  }
-  return map
-})
-
-const filterOptions = computed(() => {
-  const counts = stageCounts.value
-  const closed = SYSTEM_PROJECT_CLOSED_STAGES.filter((s) => counts[s.value])
+const cards = computed(() => {
+  const k = kpis.value
   return [
-    { value: 'all', label: 'Semua', count: (projects.value || []).length },
-    ...SYSTEM_PROJECT_STAGES.map((s) => ({ ...s, count: counts[s.value] || 0 })),
-    ...closed.map((s) => ({ ...s, count: counts[s.value] })),
-    ...(counts.investment ? [{ value: 'investment', label: 'Investasi', count: counts.investment }] : [])
+    { label: 'Nilai pipeline', value: formatIDR(k.pipelineValue), note: k.pipelineCount ? `${k.pipelineCount} proyek belum deal` : 'tidak ada prospek' },
+    { label: 'Kontrak berjalan', value: formatIDR(k.runningValue), note: `${k.runningCount} proyek` },
+    { label: 'Piutang termin', value: formatIDR(k.receivable), note: k.overdueCount ? `${k.overdueCount} proyek terlambat` : 'tidak ada yang terlambat', tone: k.overdueCount ? 'text-red-600' : '' },
+    { label: 'Pendapatan berulang', value: formatIDR(k.mrr), note: `per bulan, ${k.subCount} langganan`, tone: 'text-emerald-700', onClick: () => navigateTo('/subscriptions') }
   ]
 })
+
+const stageOptions = computed(() => {
+  const list = projects.value || []
+  const count = (v) => list.filter((p) => p.stage === v).length
+  const investments = list.filter((p) => p.investment).length
+  return [
+    { value: 'all', label: 'Semua tahap' },
+    ...SYSTEM_PROJECT_STAGES.map((s) => ({ ...s, hint: `${count(s.value)} proyek` })),
+    ...SYSTEM_PROJECT_CLOSED_STAGES.filter((s) => count(s.value)).map((s) => ({ ...s, hint: `${count(s.value)} proyek` })),
+    ...(investments ? [{ value: 'investment', label: 'Investasi', hint: `${investments} proyek` }] : [])
+  ]
+})
+const clientOptions = computed(() => [
+  { value: '', label: 'Semua klien' },
+  ...[...new Set((projects.value || []).filter((p) => !p.investment).map((p) => p.customerName))].sort((a, b) => a.localeCompare(b)).map((c) => ({ value: c, label: c }))
+])
 
 const searched = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -98,22 +113,36 @@ const filtered = computed(() => searched.value.filter((p) => {
   return p.stage === stageFilter.value
 }))
 
+// Papan: UAT dan Pemeliharaan baru muncul kalau ada isinya.
+const BOARD_LIMIT = 5
+const OPTIONAL_COLUMNS = ['uat', 'maintenance']
+const boardItems = computed(() => searched.value.filter((p) => !p.investment && (!clientFilter.value || p.customerName === clientFilter.value)))
 const board = computed(() => SYSTEM_PROJECT_STAGES.map((s) => {
-  const items = searched.value.filter((p) => p.stage === s.value)
-  return { ...s, items, value: items.reduce((sum, p) => sum + projectValue(p), 0) }
-}))
+  const items = boardItems.value.filter((p) => p.stage === s.value)
+  return { stage: s.value, label: s.label, items, sum: items.reduce((sum, p) => sum + projectValue(p), 0) }
+}).filter((c) => c.items.length || !OPTIONAL_COLUMNS.includes(c.stage)))
+const investments = computed(() => (clientFilter.value ? [] : searched.value.filter((p) => p.investment && !['lost', 'cancelled'].includes(p.stage))))
 
 const { page, pageSize, paged, total, totalPages, rangeStart, rangeEnd } = usePagination(filtered)
+function openStage(stage) {
+  stageFilter.value = stage
+  page.value = 1
+  view.value = 'daftar'
+}
 
 const NEXT_TONE = { red: 'text-red-600', amber: 'text-amber-700', ink: 'text-ink-500' }
 
 function nextSub(n) {
   if (!n) return ''
   const parts = []
-  if (n.sub) parts.push(n.sub.replace(/jatuh tempo (\d{4}-\d{2}-\d{2})/, (_, d) => `jatuh tempo ${formatDate(d)}`))
-  if (n.dueDate && !n.sub?.includes('jatuh tempo')) parts.push(formatDate(n.dueDate))
-  if (n.amount && n.tone === 'red') parts.push(formatIDR(n.amount))
-  return parts.join(' · ')
+  if (n.sub) parts.push(n.sub.replace(/jatuh tempo (\d{4}-\d{2}-\d{2})/, (_, d) => `tempo ${shortDate(d, today)}`).replaceAll(' · ', ', ').replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()))
+  if (n.dueDate && !n.sub?.includes('jatuh tempo')) parts.push(shortDate(n.dueDate, today))
+  return parts.join(', ')
+}
+const nextLine = (n) => [plainText(n?.title), nextSub(n)].filter(Boolean).join(', ')
+function mobileMeta(p) {
+  const g = progressOf(p)
+  return [g && (g.done ? g.doneText : `${g.word === 'kembali' ? 'Kembali' : 'Terbayar'} ${formatNumber(g.percent)}%`), nextLine(p.next)].filter(Boolean).join('  /  ')
 }
 
 const showForm = ref(false)
@@ -121,8 +150,8 @@ const saving = ref(false)
 const errorMsg = ref('')
 const form = ref({})
 
-function openAdd() {
-  form.value = { businessModel: 'sale', name: '', customerName: '', customerContact: '', picName: '', kind: '', estimatedValue: null, nextAction: '', nextActionDate: '' }
+function openAdd(businessModel = 'sale') {
+  form.value = { businessModel, name: '', customerName: '', customerContact: '', picName: '', kind: '', estimatedValue: null, nextAction: '', nextActionDate: '' }
   errorMsg.value = ''
   showForm.value = true
 }
@@ -141,300 +170,190 @@ async function save() {
   }
 }
 
+function clearFilters() {
+  search.value = clientFilter.value = ''
+  stageFilter.value = 'all'
+}
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-start justify-between gap-2 flex-wrap">
-      <div>
-        <h1 class="text-xl font-bold">Proyek Sistem</h1>
-        <p class="text-sm text-ink-500">Penjualan &amp; pengembangan sistem/aplikasi untuk klien — dari penawaran sampai maintenance — serta sistem investasi yang diserahkan ke partner.</p>
+  <div class="space-y-3 md:space-y-4">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h1 class="page-title">Proyek Sistem</h1>
+        <p class="mt-0.5 text-sm text-ink-500">Dari prospek sampai pemeliharaan</p>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        <NuxtLink to="/system-projects/templates" class="btn-secondary hidden md:inline-flex"><Squares2X2Icon />Template modul</NuxtLink>
+        <button type="button" class="btn-primary" @click="openAdd()"><PlusIcon />Buat<span class="hidden sm:inline -ml-1">proyek</span></button>
+        <RowMenu class="md:hidden" :items="[{ label: 'Template modul', icon: Squares2X2Icon, to: '/system-projects/templates' }]" label="Aksi proyek sistem" />
+      </div>
+    </div>
+
+    <StatStrip :cards="cards" />
+
+    <div class="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+      <div class="tab-bar order-last lg:order-first self-start" role="group" aria-label="Tampilan">
+        <button v-for="v in [{ id: 'papan', label: 'Papan' }, { id: 'daftar', label: 'Daftar' }]" :key="v.id" type="button" class="tab" :class="view === v.id ? 'tab--active' : ''" :aria-pressed="view === v.id" @click="view = v.id">
+          {{ v.label }}<span v-if="v.id === 'daftar' && projects.length" class="text-xs font-medium" :class="view === v.id ? 'text-accent-500' : 'text-ink-500'">{{ projects.length }}</span>
+        </button>
       </div>
       <div class="flex gap-2">
-        <NuxtLink to="/system-projects/templates" class="btn-secondary">
-          <Squares2X2Icon class="w-4 h-4" /><span class="hidden sm:inline">Template modul</span>
-        </NuxtLink>
-        <button class="btn-primary" @click="openAdd">
-          <PlusIcon class="w-4 h-4" /><span class="hidden sm:inline">Proyek baru</span><span class="sm:hidden">Tambah</span>
-        </button>
+        <div class="relative flex-1 min-w-0 md:order-last lg:w-56 lg:flex-none">
+          <MagnifyingGlassIcon class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 pointer-events-none" />
+          <input v-model="search" class="input pl-9" type="search" enterkeyhint="search" autocomplete="off" placeholder="Proyek atau klien" aria-label="Cari proyek sistem" @input="page = 1" />
+        </div>
+        <AppSelect v-if="view === 'papan'" v-model="clientFilter" class="w-40 shrink-0" :options="clientOptions" aria-label="Filter klien" />
+        <AppSelect v-else v-model="stageFilter" class="w-40 shrink-0" :options="stageOptions" aria-label="Filter tahap" @change="page = 1" />
       </div>
     </div>
 
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Nilai pipeline</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ compactIDR(kpis.pipelineValue) }}</div>
-        <div class="text-xs text-ink-500 mt-1">{{ kpis.pipelineCount }} prospek/penawaran · {{ kpis.pipelineQuotes }} penawaran aktif</div>
-      </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Kontrak berjalan</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ compactIDR(kpis.runningValue) }}</div>
-        <div class="text-xs text-ink-500 mt-1">{{ kpis.runningCount }} proyek deal s.d. serah terima</div>
-      </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Piutang termin</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ compactIDR(kpis.receivable) }}</div>
-        <div class="text-xs mt-1" :class="kpis.overdueCount ? 'text-red-600' : 'text-ink-500'">
-          {{ kpis.overdueCount ? `${kpis.overdueCount} proyek lewat jatuh tempo` : 'sudah ditagih, belum dibayar' }}
-        </div>
-      </div>
-      <div class="panel p-3 sm:p-4">
-        <div class="text-[11px] font-semibold uppercase tracking-wide text-ink-500">Pendapatan berulang</div>
-        <div class="text-lg sm:text-2xl font-bold font-mono tabular-nums mt-1">{{ compactIDR(kpis.mrr) }}<span class="text-sm font-normal text-ink-500">/bln</span></div>
-        <NuxtLink to="/subscriptions" class="text-xs text-accent-700 hover:underline mt-1 inline-flex items-center gap-1">
-          {{ kpis.subCount }} langganan aktif · Buka Langganan<ArrowRightIcon class="w-3 h-3" />
-        </NuxtLink>
-      </div>
-    </div>
+    <EmptyState v-if="!projects.length" :icon="CodeBracketSquareIcon" :filtered="false" title="Belum ada proyek sistem" none="" text="Catat prospek pertama untuk mulai membuat penawaran." action="Buat proyek" @action="openAdd()" />
 
-    <div class="flex flex-wrap items-center gap-2">
-      <div v-if="view === 'daftar'" class="flex gap-1 overflow-x-auto rounded-lg bg-ink-200/70 p-1 max-w-full">
-        <button
-          v-for="opt in filterOptions"
-          :key="opt.value"
-          type="button"
-          class="shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap"
-          :class="stageFilter === opt.value ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-600 hover:text-ink-900'"
-          @click="stageFilter = opt.value; page = 1"
-        >
-          {{ opt.label }}<span class="ml-1 font-mono text-[10px] text-ink-400">{{ opt.count }}</span>
-        </button>
-      </div>
-      <div class="flex items-center gap-2 ml-auto w-full sm:w-auto">
-        <div class="relative flex-1 sm:w-64">
-          <MagnifyingGlassIcon class="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
-          <input v-model="search" class="input pl-8" placeholder="Cari proyek atau klien…" @input="page = 1" />
-        </div>
-        <div class="hidden md:flex rounded-lg bg-ink-200/70 p-1">
-          <button
-            v-for="v in [{ id: 'daftar', label: 'Daftar' }, { id: 'papan', label: 'Papan' }]"
-            :key="v.id"
-            type="button"
-            class="rounded-md px-3 py-1 text-xs font-medium"
-            :class="view === v.id ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-600 hover:text-ink-900'"
-            @click="view = v.id"
-          >
-            {{ v.label }}
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Papan per tahap -->
-    <div v-if="view === 'papan'" class="hidden md:flex gap-3 overflow-x-auto pb-2">
-      <div v-for="col in board" :key="col.value" class="w-64 shrink-0 space-y-2">
-        <div class="flex items-center justify-between px-1">
-          <span class="badge" :class="systemStageBadge(col.value)">{{ col.label }}</span>
-          <span class="text-[11px] text-ink-500 font-mono">{{ col.items.length }} · {{ compactIDR(col.value) }}</span>
-        </div>
-        <NuxtLink
-          v-for="p in col.items"
-          :key="p.id"
-          :to="`/system-projects/${p.id}`"
-          class="panel p-3 block space-y-1 hover:border-ink-300"
-        >
-          <div class="font-medium text-sm leading-snug">{{ p.name }}</div>
-          <div class="text-xs text-ink-500">{{ p.customerName }}</div>
-          <div v-if="p.investment" class="text-xs"><span class="badge bg-violet-50 text-violet-700">Investasi</span> <span class="font-mono tabular-nums">kembali {{ p.investment.paybackPercent }}%</span></div>
-          <div v-else class="text-xs font-mono tabular-nums">{{ formatIDR(projectValue(p)) }}</div>
-          <div v-if="p.contract" class="h-1 rounded-full bg-ink-100 overflow-hidden">
-            <div class="h-full bg-teal-600" :style="{ width: `${Math.min(p.contract.paidPercent, 100)}%` }" />
-          </div>
-          <div v-if="p.next" class="text-xs" :class="NEXT_TONE[p.next.tone]">{{ p.next.title }}</div>
-        </NuxtLink>
-        <div v-if="!col.items.length" class="rounded-lg border border-dashed border-ink-200 p-3 text-center text-xs text-ink-400">Kosong</div>
-      </div>
-    </div>
-
-    <div :class="view === 'papan' ? 'md:hidden' : ''">
-      <div class="md:hidden space-y-2">
-        <NuxtLink v-for="p in paged" :key="p.id" :to="`/system-projects/${p.id}`" class="panel p-3 block space-y-1.5">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <div class="font-medium">{{ p.name }}</div>
-              <div class="text-xs text-ink-500">{{ p.customerName }}</div>
+    <!-- Papan per tahap; di HP kolom yang kosong disembunyikan -->
+    <template v-else-if="view === 'papan'">
+      <EmptyState v-if="!boardItems.length && !investments.length" :icon="CodeBracketSquareIcon" :filtered="true" title="" none="Tidak ada proyek yang cocok" @reset="clearFilters" />
+      <div v-if="boardItems.length" class="md:-mx-1 md:overflow-x-auto md:px-1 md:pb-1">
+        <div class="space-y-4 md:grid md:grid-flow-col md:auto-cols-[minmax(11rem,1fr)] md:gap-3 md:space-y-0">
+          <section v-for="col in board" :key="col.stage" :class="col.items.length ? '' : 'hidden md:block'">
+            <div class="flex items-baseline justify-between gap-2 px-1 md:block">
+              <h2 class="text-sm font-semibold">{{ col.label }}</h2>
+              <span class="text-xs text-ink-500 md:block md:min-h-4">{{ col.sum ? formatIDR(col.sum) : '' }}</span>
             </div>
-            <span class="badge shrink-0" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span>
-          </div>
-          <div v-if="p.investment" class="flex items-center justify-between gap-2 text-xs">
-            <span><span class="badge bg-violet-50 text-violet-700">Investasi</span> <span class="font-mono tabular-nums">modal {{ formatIDR(p.investment.cashInvested) }}</span></span>
-            <span class="text-ink-500">kembali {{ p.investment.paybackPercent }}%</span>
-          </div>
-          <div v-else class="flex items-center justify-between gap-2 text-xs">
-            <span class="font-mono tabular-nums">{{ formatIDR(projectValue(p)) }}</span>
-            <span v-if="p.contract" class="text-ink-500">terbayar {{ p.contract.paidPercent }}%</span>
-          </div>
-          <div v-if="p.investment" class="h-1 rounded-full bg-ink-100 overflow-hidden">
-            <div class="h-full bg-violet-500" :style="{ width: `${Math.min(p.investment.paybackPercent, 100)}%` }" />
-          </div>
-          <div v-if="p.contract" class="h-1 rounded-full bg-ink-100 overflow-hidden">
-            <div class="h-full bg-teal-600" :style="{ width: `${Math.min(p.contract.paidPercent, 100)}%` }" />
-          </div>
-          <div v-if="p.next" class="text-xs">
-            <span class="text-ink-800">{{ p.next.title }}</span>
-            <span v-if="nextSub(p.next)" :class="NEXT_TONE[p.next.tone]"> · {{ nextSub(p.next) }}</span>
-          </div>
-        </NuxtLink>
-        <p v-if="!total" class="panel p-6 text-center text-sm text-ink-500">Belum ada proyek sistem.</p>
+            <ul class="mt-2 space-y-2">
+              <li v-for="p in col.items.slice(0, BOARD_LIMIT)" :key="p.id">
+                <NuxtLink :to="`/system-projects/${p.id}`" class="panel block p-4 hover:ring-1 hover:ring-ink-300">
+                  <span class="block text-sm font-semibold leading-snug break-words">{{ p.name }}</span>
+                  <span class="block text-xs text-ink-500">{{ p.customerName }}</span>
+                  <span class="mt-2.5 block text-sm font-medium">{{ projectValue(p) ? formatIDR(projectValue(p)) : 'Belum ada nilai' }}</span>
+                  <span v-if="p.next" class="mt-2.5 block text-xs" :class="NEXT_TONE[p.next.tone]">{{ nextLine(p.next) }}</span>
+                </NuxtLink>
+              </li>
+              <li v-if="col.items.length > BOARD_LIMIT"><button type="button" class="link-action px-1" @click="openStage(col.stage)">{{ col.items.length - BOARD_LIMIT }} proyek lagi</button></li>
+              <li v-if="!col.items.length" class="rounded-card border border-dashed border-ink-300 p-4 text-center text-xs text-ink-500">Kosong</li>
+            </ul>
+          </section>
+        </div>
       </div>
 
-      <div class="panel hidden md:block">
-        <div class="overflow-x-auto">
-          <table class="table-std">
+      <section v-if="investments.length" class="panel p-4 md:p-6">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="panel-title">Investasi sendiri</h2>
+          <button type="button" class="link-action" @click="openAdd('investment')">Tambah</button>
+        </div>
+        <ul class="mt-1 divide-y divide-ink-200">
+          <li v-for="p in investments" :key="p.id">
+            <NuxtLink :to="`/system-projects/${p.id}`" class="group flex items-center gap-3 py-3">
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-semibold group-hover:text-accent-600">{{ p.name }}</span>
+                <span class="block text-xs text-ink-500">Partner {{ p.customerName }}, {{ p.investment.paidBack ? 'sudah balik modal' : `${formatNumber(p.investment.paybackPercent)}% kembali` }}</span>
+              </span>
+              <span class="shrink-0 text-right">
+                <span class="block text-sm font-medium">{{ formatIDR(p.investment.cashInvested) }}</span>
+                <span class="badge mt-1" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span>
+              </span>
+            </NuxtLink>
+          </li>
+        </ul>
+      </section>
+    </template>
+
+    <EmptyState v-else-if="!total" :icon="CodeBracketSquareIcon" :filtered="true" title="" none="Tidak ada proyek yang cocok" @reset="clearFilters" />
+
+    <template v-else>
+      <div class="panel overflow-hidden">
+        <div class="hidden md:block overflow-x-auto">
+          <table class="table-std table-roomy">
             <thead>
               <tr>
-                <th>Proyek / klien</th>
+                <th>Proyek</th>
                 <th>Tahap</th>
-                <th class="text-right">Nilai kontrak / modal</th>
-                <th class="w-40">Terbayar / kembali</th>
+                <th>Nilai atau modal</th>
+                <th>Terbayar atau kembali</th>
                 <th>Berikutnya</th>
-                <th class="text-right">Berulang/bln</th>
+                <th class="text-right !pr-6">Per bulan</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="p in paged" :key="p.id" class="cursor-pointer hover:bg-ink-50" @click="navigateTo(`/system-projects/${p.id}`)">
+              <tr v-for="p in paged" :key="p.id" class="cursor-pointer hover:bg-ink-50/60" @click="navigateTo(`/system-projects/${p.id}`)">
                 <td>
-                  <NuxtLink :to="`/system-projects/${p.id}`" class="font-medium hover:underline" @click.stop>{{ p.name }}</NuxtLink>
-                  <div class="text-xs text-ink-500"><template v-if="p.investment">Partner </template>{{ p.customerName }}<span v-if="p.kind"> · {{ p.kind }}</span></div>
+                  <NuxtLink :to="`/system-projects/${p.id}`" class="font-medium hover:text-accent-600" @click.stop>{{ p.name }}</NuxtLink>
+                  <p class="text-xs text-ink-500">{{ p.investment ? `Investasi, partner ${p.customerName}` : p.customerName }}</p>
                 </td>
-                <td>
-                  <span class="badge" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span>
-                  <span v-if="p.investment" class="badge bg-violet-50 text-violet-700 ml-1">Investasi</span>
-                </td>
-                <td class="num">
-                  <template v-if="p.investment">
-                    {{ formatIDR(p.investment.cashInvested) }}
-                    <div class="text-[11px] text-ink-500">modal kas</div>
-                  </template>
-                  <template v-else-if="p.contract">
-                    {{ formatIDR(p.contract.value) }}
-                    <div v-if="p.contract.crTotal" class="text-[11px] text-ink-500">incl. CR {{ compactIDR(p.contract.crTotal) }}</div>
-                  </template>
-                  <template v-else-if="p.latestQuote">
-                    {{ formatIDR(p.latestQuote.total) }}
-                    <div class="text-[11px] text-ink-500">{{ p.latestQuote.number }} v{{ p.latestQuote.version }}</div>
-                  </template>
-                  <template v-else-if="p.estimatedValue">
-                    <span class="text-ink-500">± {{ formatIDR(p.estimatedValue) }}</span>
-                    <div class="text-[11px] text-ink-400">perkiraan</div>
-                  </template>
-                  <span v-else class="text-ink-400">—</span>
+                <td><span class="badge whitespace-nowrap" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span></td>
+                <td class="whitespace-nowrap">
+                  {{ projectValue(p) || p.investment ? formatIDR(projectValue(p)) : '–' }}
+                  <p v-if="valueNote(p)" class="text-xs text-ink-500">{{ valueNote(p) }}</p>
                 </td>
                 <td>
-                  <template v-if="p.investment">
-                    <div class="text-xs font-mono tabular-nums">
-                      <template v-if="p.investment.paidBack">Balik modal</template>
-                      <template v-else>{{ compactIDR(p.investment.returned) }} · {{ p.investment.paybackPercent }}%</template>
+                  <div v-if="progressOf(p)" class="flex items-center gap-3 whitespace-nowrap">
+                    <ProgressRing :percent="progressOf(p).percent" :size="36" :label="`${formatNumber(progressOf(p).percent)}% ${progressOf(p).word}`" />
+                    <div>
+                      {{ progressOf(p).done ? progressOf(p).doneText : formatIDR(progressOf(p).amount) }}
+                      <p class="text-xs text-ink-500">{{ formatNumber(progressOf(p).percent) }}%<template v-if="p.investment"> kembali</template></p>
                     </div>
-                    <div class="mt-1 h-1 rounded-full bg-ink-100 overflow-hidden">
-                      <div class="h-full" :class="p.investment.paidBack ? 'bg-emerald-700' : 'bg-violet-500'" :style="{ width: `${Math.min(p.investment.paybackPercent, 100)}%` }" />
-                    </div>
-                  </template>
-                  <template v-else-if="p.contract">
-                    <div class="text-xs font-mono tabular-nums">
-                      <template v-if="p.contract.paidPercent >= 100">Lunas</template>
-                      <template v-else>{{ compactIDR(p.contract.paid) }} · {{ p.contract.paidPercent }}%</template>
-                    </div>
-                    <div class="mt-1 h-1 rounded-full bg-ink-100 overflow-hidden">
-                      <div class="h-full" :class="p.contract.paidPercent >= 100 ? 'bg-emerald-700' : 'bg-teal-600'" :style="{ width: `${Math.min(p.contract.paidPercent, 100)}%` }" />
-                    </div>
-                  </template>
-                  <span v-else-if="p.latestQuote" class="text-xs text-ink-500">Belum kontrak</span>
-                  <span v-else class="text-ink-400">—</span>
+                  </div>
+                  <template v-else>–<p class="text-xs text-ink-500">belum kontrak</p></template>
                 </td>
-                <td class="text-sm">
-                  <template v-if="p.next">
-                    <div>{{ p.next.title }}</div>
-                    <div v-if="nextSub(p.next)" class="text-xs" :class="NEXT_TONE[p.next.tone]">{{ nextSub(p.next) }}</div>
-                  </template>
-                  <span v-else class="text-ink-400">—</span>
+                <td>
+                  <template v-if="p.next">{{ plainText(p.next.title) }}<p v-if="nextSub(p.next)" class="text-xs" :class="NEXT_TONE[p.next.tone]">{{ nextSub(p.next) }}</p></template>
+                  <template v-else>–</template>
                 </td>
-                <td class="num">
-                  <span v-if="monthlyOf(p)">{{ formatIDR(monthlyOf(p)) }}</span>
-                  <span v-else class="text-ink-400">—</span>
-                </td>
-              </tr>
-              <tr v-if="!total">
-                <td colspan="6" class="text-center text-ink-500 py-6">Belum ada proyek sistem.</td>
+                <td class="num !pr-6 font-medium">{{ monthlyOf(p) ? formatIDR(monthlyOf(p)) : '–' }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div v-if="kpis.remaining" class="flex justify-end border-t border-ink-100 px-4 py-2 text-xs text-ink-600">
-          Sisa tagihan semua proyek: <span class="ml-1 font-mono tabular-nums font-semibold">{{ formatIDR(kpis.remaining) }}</span>
-        </div>
-        <AppPagination
-          v-model:page="page"
-          v-model:pageSize="pageSize"
-          :total-pages="totalPages"
-          :total="total"
-          :range-start="rangeStart"
-          :range-end="rangeEnd"
-        />
+        <ul class="md:hidden divide-y divide-ink-200 px-4">
+          <li v-for="p in paged" :key="p.id">
+            <NuxtLink :to="`/system-projects/${p.id}`" class="block py-3.5">
+              <span class="flex items-start justify-between gap-3">
+                <span class="min-w-0">
+                  <span class="block text-sm font-semibold break-words">{{ p.name }}</span>
+                  <span class="block text-xs text-ink-500">{{ p.investment ? `Investasi, partner ${p.customerName}` : p.customerName }}</span>
+                </span>
+                <span class="shrink-0 text-right">
+                  <span class="block text-sm font-medium">{{ projectValue(p) || p.investment ? formatIDR(projectValue(p)) : '–' }}</span>
+                  <span class="badge mt-1" :class="systemStageBadge(p.stage)">{{ stageLabelOf(p) }}</span>
+                </span>
+              </span>
+              <span v-if="mobileMeta(p)" class="mt-1.5 block text-xs" :class="p.next?.tone === 'red' ? 'text-red-600' : 'text-ink-600'">{{ mobileMeta(p) }}</span>
+            </NuxtLink>
+          </li>
+        </ul>
+        <AppPagination v-model:page="page" v-model:pageSize="pageSize" :total-pages="totalPages" :total="total" :range-start="rangeStart" :range-end="rangeEnd" />
       </div>
-    </div>
+      <p v-if="kpis.remaining" class="text-xs text-ink-500">Yang belum dibayar dari semua kontrak: {{ formatIDR(kpis.remaining) }}.</p>
+    </template>
 
     <AppModal v-if="showForm" title="Proyek sistem baru" @close="showForm = false">
-      <form class="space-y-3" @submit.prevent="save">
-        <div>
-          <label class="label">Jenis proyek</label>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button
-              v-for="m in BUSINESS_MODELS"
-              :key="m.value"
-              type="button"
-              class="rounded-panel border p-3 text-left transition-colors"
-              :class="form.businessModel === m.value ? 'border-accent-500 bg-accent-50 ring-1 ring-accent-500' : 'border-ink-200 hover:border-ink-300'"
-              :aria-pressed="form.businessModel === m.value"
-              @click="form.businessModel = m.value"
-            >
-              <div class="text-sm font-medium">{{ m.label }}</div>
-              <div class="text-xs text-ink-500">{{ m.hint }}</div>
-            </button>
-          </div>
+      <form class="space-y-4" @submit.prevent="save">
+        <div class="space-y-2" role="radiogroup" aria-label="Jenis proyek">
+          <label v-for="m in BUSINESS_MODELS" :key="m.value" class="flex cursor-pointer items-start gap-3 rounded-panel border p-3" :class="form.businessModel === m.value ? 'border-accent-500 bg-accent-50' : 'border-ink-200 hover:border-ink-300'">
+            <input v-model="form.businessModel" type="radio" name="business-model" :value="m.value" class="mt-0.5 h-5 w-5 shrink-0 accent-accent-500" />
+            <span><span class="block text-sm font-medium">{{ m.label }}</span><span class="block text-xs text-ink-500">{{ m.hint }}</span></span>
+          </label>
         </div>
-        <div>
-          <label class="label">Nama proyek</label>
-          <input v-model="form.name" class="input" required :placeholder="form.businessModel === 'investment' ? 'Aplikasi reservasi untuk Partner X' : 'Sistem kasir & stok Toko Maju'" />
+        <label class="block"><span class="label">Nama proyek</span><input v-model="form.name" class="input" required :placeholder="form.businessModel === 'investment' ? 'Aplikasi reservasi' : 'Sistem kasir dan stok'" /></label>
+        <div class="grid grid-cols-2 gap-4">
+          <label class="block min-w-0"><span class="label">{{ form.businessModel === 'investment' ? 'Partner' : 'Klien' }}</span><input v-model="form.customerName" class="input" required placeholder="Nama usaha" /></label>
+          <label class="block min-w-0"><span class="label">{{ form.businessModel === 'investment' ? 'Kontak partner' : 'Kontak klien' }}</span><input v-model="form.customerContact" class="input" placeholder="Nama atau nomor HP" /></label>
+          <label class="block min-w-0"><span class="label">Jenis sistem</span><input v-model="form.kind" class="input" placeholder="Aplikasi web" /></label>
+          <label class="block min-w-0"><span class="label">PIC internal</span><input v-model="form.picName" class="input" /></label>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="label">{{ form.businessModel === 'investment' ? 'Partner' : 'Klien' }}</label>
-            <input v-model="form.customerName" class="input" required :placeholder="form.businessModel === 'investment' ? 'Nama partner / usaha' : 'CV Maju Jaya'" />
-          </div>
-          <div>
-            <label class="label">{{ form.businessModel === 'investment' ? 'Kontak partner' : 'Kontak klien' }}</label>
-            <input v-model="form.customerContact" class="input" placeholder="Nama / no. HP" />
-          </div>
-          <div>
-            <label class="label">Jenis sistem</label>
-            <input v-model="form.kind" class="input" placeholder="Web app, Android, integrasi…" />
-          </div>
-          <div>
-            <label class="label">PIC internal</label>
-            <input v-model="form.picName" class="input" />
-          </div>
-          <div v-if="form.businessModel !== 'investment'">
-            <label class="label">Perkiraan nilai (opsional)</label>
-            <IdrInput :model-value="form.estimatedValue ?? 0" @update:model-value="(v) => (form.estimatedValue = v || null)" />
-          </div>
+        <label v-if="form.businessModel !== 'investment'" class="block">
+          <span class="label">Perkiraan nilai</span>
+          <IdrInput :model-value="form.estimatedValue ?? 0" @update:model-value="(v) => (form.estimatedValue = v || null)" />
+          <span class="mt-1 block text-xs text-ink-500">Opsional</span>
+        </label>
+        <div class="grid grid-cols-2 gap-4">
+          <label class="block min-w-0"><span class="label">Langkah berikutnya</span><input v-model="form.nextAction" class="input" placeholder="Bahas kebutuhan" /></label>
+          <div class="date-field min-w-0"><span class="label">Tanggal</span><DateInput v-model="form.nextActionDate" /></div>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-3">
-          <div>
-            <label class="label">Langkah berikutnya</label>
-            <input v-model="form.nextAction" class="input" placeholder="Meeting kebutuhan" />
-          </div>
-          <div>
-            <label class="label">Tanggal</label>
-            <DateInput v-model="form.nextActionDate" />
-          </div>
-        </div>
-        <p v-if="errorMsg" class="text-sm text-red-600">{{ errorMsg }}</p>
+        <p v-if="errorMsg" class="text-sm text-red-600" role="alert">{{ errorMsg }}</p>
         <div class="flex justify-end gap-2">
-          <button type="button" class="btn-secondary" @click="showForm = false"><XMarkIcon class="w-4 h-4" />Batal</button>
-          <button type="submit" class="btn-primary" :disabled="saving">
-            <CheckIcon class="w-4 h-4" />{{ saving ? 'Menyimpan…' : 'Buat proyek' }}
-          </button>
+          <button type="button" class="btn-secondary" @click="showForm = false">Batal</button>
+          <button type="submit" class="btn-primary" :disabled="saving"><CheckIcon />{{ saving ? 'Menyimpan…' : 'Buat proyek' }}</button>
         </div>
       </form>
     </AppModal>
