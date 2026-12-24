@@ -100,8 +100,7 @@ Future<FakePackageRepository> openPackages(WidgetTester tester) async {
     user: admin,
     overrides: [...moduleOverrides(), packageRepositoryProvider.overrideWithValue(repo)],
   );
-  await tester.tap(find.byKey(const Key('nav-/packages')));
-  await tester.pumpAndSettle();
+  await tapNav(tester, '/packages');
   return repo;
 }
 

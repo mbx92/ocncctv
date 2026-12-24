@@ -7,6 +7,7 @@ import '../../core/app_update.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/tokens.dart';
 import '../auth/auth.dart';
+import 'more_panel.dart';
 import 'profile_panel.dart';
 
 class NavDestination {
@@ -17,38 +18,65 @@ class NavDestination {
   final IconData icon;
 }
 
-/// Tujuan rel menu: 12 untuk admin dan staf, 3 untuk teknisi.
-List<NavDestination> destinationsFor(AppUser? user) {
-  if (user?.isTechnician ?? false) {
-    return const [
-      NavDestination('/', 'Beranda', HeroiconsOutline.squares2x2),
-      NavDestination('/projects', 'Proyek saya', HeroiconsOutline.folder),
-      NavDestination('/wages', 'Upah', HeroiconsOutline.banknotes),
-    ];
-  }
-  return const [
-    NavDestination('/', 'Beranda', HeroiconsOutline.squares2x2),
-    NavDestination('/calendar', 'Kalender', HeroiconsOutline.calendar),
-    NavDestination('/rab', 'RAB', HeroiconsOutline.clipboardDocumentList),
-    NavDestination('/packages', 'Paket', HeroiconsOutline.archiveBox),
-    NavDestination('/projects', 'Proyek', HeroiconsOutline.folder),
-    NavDestination('/access', 'Akses', HeroiconsOutline.key),
-    NavDestination('/system-projects', 'Sistem', HeroiconsOutline.codeBracketSquare),
-    NavDestination('/sales', 'Penjualan', HeroiconsOutline.shoppingCart),
-    NavDestination('/stock', 'Stok', HeroiconsOutline.cube),
-    NavDestination('/catalog', 'Katalog', HeroiconsOutline.listBullet),
-    NavDestination('/finance', 'Keuangan', HeroiconsOutline.chartBar),
-    NavDestination('/server', 'Server', HeroiconsOutline.server),
-  ];
+/// Kelompok menu di panel "Lainnya".
+class NavGroup {
+  const NavGroup(this.label, this.items);
+
+  final String label;
+  final List<NavDestination> items;
+}
+
+/// Isi rel menu: tombol yang selalu tampil dan kelompok di panel "Lainnya".
+class NavMenu {
+  const NavMenu({required this.rail, this.more = const []});
+
+  final List<NavDestination> rail;
+  final List<NavGroup> more;
+
+  List<NavDestination> get all => [...rail, for (final g in more) ...g.items];
 }
 
 const settingsDestination = NavDestination('/settings', 'Pengaturan', HeroiconsOutline.cog6Tooth);
 
+/// Admin dan staf: 7 menu harian + "Lainnya". Teknisi: 3 menu + Pengaturan, semuanya di rel.
+NavMenu navMenuFor(AppUser? user) {
+  if (user?.isTechnician ?? false) {
+    return const NavMenu(
+      rail: [
+        NavDestination('/', 'Beranda', HeroiconsOutline.squares2x2),
+        NavDestination('/projects', 'Proyek saya', HeroiconsOutline.folder),
+        NavDestination('/wages', 'Upah', HeroiconsOutline.banknotes),
+        settingsDestination,
+      ],
+    );
+  }
+  return const NavMenu(
+    rail: [
+      NavDestination('/', 'Beranda', HeroiconsOutline.squares2x2),
+      NavDestination('/calendar', 'Kalender', HeroiconsOutline.calendar),
+      NavDestination('/rab', 'RAB', HeroiconsOutline.clipboardDocumentList),
+      NavDestination('/projects', 'Proyek', HeroiconsOutline.folder),
+      NavDestination('/sales', 'Penjualan', HeroiconsOutline.shoppingCart),
+      NavDestination('/stock', 'Stok', HeroiconsOutline.cube),
+      NavDestination('/finance', 'Keuangan', HeroiconsOutline.chartBar),
+    ],
+    more: [
+      NavGroup('Penawaran', [
+        NavDestination('/packages', 'Paket', HeroiconsOutline.archiveBox),
+        NavDestination('/catalog', 'Katalog', HeroiconsOutline.listBullet),
+      ]),
+      NavGroup('Teknis', [
+        NavDestination('/access', 'Akses', HeroiconsOutline.key),
+        NavDestination('/system-projects', 'Sistem', HeroiconsOutline.codeBracketSquare),
+        NavDestination('/server', 'Server', HeroiconsOutline.server),
+      ]),
+      NavGroup('Aplikasi', [settingsDestination]),
+    ],
+  );
+}
+
 /// Lokasi aktif → path tujuan rail (mis. "/rab/12" → "/rab").
 String activeDestination(String location, List<NavDestination> dests) {
-  if (location == settingsDestination.path || location.startsWith('${settingsDestination.path}/')) {
-    return settingsDestination.path;
-  }
   // Langganan dibuka dari Sistem.
   if (location.startsWith('/subscriptions')) return '/system-projects';
   for (final d in dests) {
@@ -86,8 +114,9 @@ class _NavRail extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
     final user = ref.watch(authControllerProvider).value;
-    final dests = destinationsFor(user);
-    final active = activeDestination(location, dests);
+    final menu = navMenuFor(user);
+    final active = activeDestination(location, menu.all);
+    final hasMore = menu.more.isNotEmpty;
 
     return Container(
       width: 96,
@@ -96,14 +125,22 @@ class _NavRail extends ConsumerWidget {
         right: false,
         child: LayoutBuilder(
           builder: (context, c) {
-            final m = railMetrics(c.maxHeight, dests.length + 1);
+            final m = railMetrics(c.maxHeight, menu.rail.length + (hasMore ? 1 : 0));
             final column = Column(
               children: [
                 SizedBox(height: m.tight ? 10 : 16),
                 Image.asset('assets/logo-mark.png', width: m.tight ? 26 : 32, height: m.tight ? 26 : 32),
                 SizedBox(height: m.tight ? 6 : 12),
-                for (final d in [...dests, settingsDestination])
-                  _RailItem(dest: d, active: d.path == active, height: m.itemHeight),
+                for (final d in menu.rail)
+                  _RailItem(
+                    key: Key('nav-${d.path}'),
+                    label: d.label,
+                    icon: d.icon,
+                    active: d.path == active,
+                    height: m.itemHeight,
+                    onTap: () => context.go(d.path),
+                  ),
+                if (hasMore) _MoreItem(groups: menu.more, active: active, height: m.itemHeight),
                 if (m.fits) const Spacer() else const SizedBox(height: 8),
                 _Avatar(user: user, size: m.tight ? 40 : 44),
                 SizedBox(height: m.tight ? 8 : 16),
@@ -120,7 +157,7 @@ class _NavRail extends ConsumerWidget {
   }
 }
 
-/// Ukuran rel agar semua menu muat setinggi layar: tinggi item 44 sampai 60 px,
+/// Ukuran rel agar semua menu muat setinggi layar: tinggi item 44 sampai 72 px,
 /// logo dan avatar dirapatkan bila ruang sempit.
 ({double itemHeight, bool tight, bool fits}) railMetrics(double height, int count) {
   const roomyChrome = 16 + 32 + 12 + 44 + 16; // logo + avatar
@@ -131,46 +168,57 @@ class _NavRail extends ConsumerWidget {
     tight = true;
     h = (height - tightChrome) / count;
   }
-  final item = h.clamp(44.0, count > 6 ? 56.0 : 64.0);
+  final item = h.clamp(44.0, 72.0);
   final chrome = tight ? tightChrome : roomyChrome;
   return (itemHeight: item, tight: tight, fits: chrome + item * count <= height + 0.5);
 }
 
 class _RailItem extends StatelessWidget {
-  const _RailItem({required this.dest, required this.active, required this.height});
+  const _RailItem({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.active,
+    required this.height,
+    required this.onTap,
+    this.semanticLabel,
+  });
 
-  final NavDestination dest;
+  final String label;
+  final IconData icon;
   final bool active;
   final double height;
+  final VoidCallback onTap;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final color = active ? t.navActiveText : t.navText;
+    final roomy = height >= 60;
     return Semantics(
       selected: active,
       button: true,
-      label: dest.label,
+      label: semanticLabel ?? label,
       excludeSemantics: true,
       child: SizedBox(
         width: 96,
         height: height,
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 8, vertical: height > 60 ? 2 : 1),
+          padding: EdgeInsets.symmetric(horizontal: 8, vertical: roomy ? 3 : 1),
           child: Material(
             color: active ? t.navActiveBg : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
             child: InkWell(
-              key: Key('nav-${dest.path}'),
               borderRadius: BorderRadius.circular(12),
-              onTap: () => context.go(dest.path),
+              onTap: onTap,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(dest.icon, size: 21, color: color),
-                  const SizedBox(height: 1),
+                  Icon(icon, size: roomy ? 24 : 21, color: color),
+                  SizedBox(height: roomy ? 4 : 1),
                   Text(
-                    dest.label,
+                    label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppFonts.sans(size: 12, weight: FontWeight.w500, color: color, height: 1.3),
@@ -181,6 +229,32 @@ class _RailItem extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Tombol "Lainnya". Bila halaman aktif ada di panelnya, tombol menyala dan memakai nama halaman itu.
+class _MoreItem extends StatelessWidget {
+  const _MoreItem({required this.groups, required this.active, required this.height});
+
+  final List<NavGroup> groups;
+  final String active;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = [for (final g in groups) ...g.items].where((d) => d.path == active).firstOrNull;
+    return _RailItem(
+      key: const Key('nav-more'),
+      label: current?.label ?? 'Lainnya',
+      semanticLabel: current == null ? 'Menu lainnya' : 'Menu lainnya, ${current.label}',
+      icon: HeroiconsOutline.ellipsisHorizontalCircle,
+      active: current != null,
+      height: height,
+      onTap: () {
+        final box = context.findRenderObject()! as RenderBox;
+        showMorePanel(context, groups: groups, active: active, anchor: box.localToGlobal(Offset.zero) & box.size);
+      },
     );
   }
 }

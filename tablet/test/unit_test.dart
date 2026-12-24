@@ -208,23 +208,30 @@ void main() {
     });
 
     test('rail per peran & tujuan aktif', () {
-      expect(destinationsFor(admin).map((d) => d.label), [
+      final menu = navMenuFor(admin);
+      expect(menu.rail.map((d) => d.label), [
         'Beranda',
         'Kalender',
         'RAB',
-        'Paket',
         'Proyek',
-        'Akses',
-        'Sistem',
         'Penjualan',
         'Stok',
-        'Katalog',
         'Keuangan',
-        'Server',
       ]);
-      expect(activeDestination('/catalog', destinationsFor(admin)), '/catalog');
-      expect(destinationsFor(tech).map((d) => d.label), ['Beranda', 'Proyek saya', 'Upah']);
-      final dests = destinationsFor(admin);
+      expect(
+        {for (final g in menu.more) g.label: g.items.map((d) => d.label).toList()},
+        {
+          'Penawaran': ['Paket', 'Katalog'],
+          'Teknis': ['Akses', 'Sistem', 'Server'],
+          'Aplikasi': ['Pengaturan'],
+        },
+      );
+      final tukang = navMenuFor(tech);
+      expect(tukang.rail.map((d) => d.label), ['Beranda', 'Proyek saya', 'Upah', 'Pengaturan']);
+      expect(tukang.more, isEmpty);
+      final dests = menu.all;
+      expect(activeDestination('/catalog', dests), '/catalog');
+      expect(activeDestination('/subscriptions/3', dests), '/system-projects');
       expect(activeDestination('/', dests), '/');
       expect(activeDestination('/rab/12', dests), '/rab');
       expect(activeDestination('/settings', dests), '/settings');

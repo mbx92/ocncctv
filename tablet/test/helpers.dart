@@ -915,6 +915,17 @@ AppRelease release({int code = 3, String name = '0.3.0', String notes = '- Menu 
   createdAt: DateTime(2026, 11, 28),
 );
 
+/// Ketuk menu di rel; menu di panel "Lainnya" dibuka lewat panelnya.
+Future<void> tapNav(WidgetTester tester, String path) async {
+  final item = find.byKey(Key('nav-$path'));
+  if (item.evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('nav-more')));
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(item);
+  await tester.pumpAndSettle();
+}
+
 Future<FakeAuthRepository> pumpApp(
   WidgetTester tester, {
   AppUser? user,

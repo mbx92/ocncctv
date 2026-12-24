@@ -12,24 +12,29 @@ import '../auth/auth.dart';
 import 'update_prompt.dart';
 
 /// Panel profil yang muncul dari avatar di nav rail (kiri bawah).
-Future<void> showProfilePanel(BuildContext context) => showGeneralDialog<void>(
-  context: context,
-  barrierDismissible: true,
-  barrierLabel: 'Tutup profil',
-  barrierColor: const Color(0x99000000),
-  transitionDuration: const Duration(milliseconds: 180),
-  pageBuilder: (context, _, _) => const _ProfileAnchor(),
-  transitionBuilder: (context, anim, _, child) {
-    final curve = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
-    return FadeTransition(
-      opacity: curve,
-      child: SlideTransition(
-        position: Tween(begin: const Offset(-0.04, 0.02), end: Offset.zero).animate(curve),
-        child: child,
-      ),
+Future<void> showProfilePanel(BuildContext context) =>
+    showRailPanel(context, barrierLabel: 'Tutup profil', child: const _ProfileAnchor());
+
+/// Dialog yang muncul dari rel menu, dipakai panel profil dan panel "Lainnya".
+Future<void> showRailPanel(BuildContext context, {required String barrierLabel, required Widget child}) =>
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: barrierLabel,
+      barrierColor: const Color(0x99000000),
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (_, _, _) => child,
+      transitionBuilder: (context, anim, _, child) {
+        final curve = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curve,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(-0.04, 0.02), end: Offset.zero).animate(curve),
+            child: child,
+          ),
+        );
+      },
     );
-  },
-);
 
 class _ProfileAnchor extends StatelessWidget {
   const _ProfileAnchor();

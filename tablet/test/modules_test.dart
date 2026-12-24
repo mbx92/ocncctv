@@ -433,10 +433,7 @@ List<Object> moduleOverrides({
   ),
 ];
 
-Future<void> go(WidgetTester tester, String path) async {
-  await tester.tap(find.byKey(Key('nav-$path')));
-  await tester.pumpAndSettle();
-}
+Future<void> go(WidgetTester tester, String path) => tapNav(tester, path);
 
 void main() {
   group('unit', () {
@@ -905,11 +902,11 @@ void main() {
   });
 
   test('rail: ukuran menyesuaikan tinggi layar', () {
-    // Landscape 1280×800 − status bar 24 − tombol navigasi 48 → 728 px, 10 menu.
-    final m = railMetrics(728, 10);
+    // Landscape 1280×800 − status bar 24 − tombol navigasi 48 → 728 px, 7 menu + Lainnya.
+    final m = railMetrics(728, 8);
     expect(m.fits, isTrue);
     expect(m.tight, isFalse);
-    expect(m.itemHeight, closeTo(56, 0.1));
+    expect(m.itemHeight, closeTo(72, 0.1));
     final small = railMetrics(600, 10);
     expect(small.fits, isTrue);
     expect(small.tight, isTrue);
@@ -923,11 +920,52 @@ void main() {
     expect(find.byKey(const Key('nav-scroll')), findsNothing);
     final avatar = tester.getRect(find.byKey(const Key('nav-avatar')));
     expect(avatar.bottom, lessThanOrEqualTo(800 - 48));
-    for (final path in ['/', '/packages', '/finance', '/settings']) {
+    for (final path in ['/', '/projects', '/finance', 'more']) {
       expect(tester.getRect(find.byKey(Key('nav-$path'))).bottom, lessThanOrEqualTo(800 - 48), reason: path);
     }
     expect(tester.takeException(), isNull);
   });
+
+  for (final size in const [Size(1280, 800), Size(800, 1280), Size(960, 480)]) {
+    testWidgets('panel Lainnya ${size.width.toInt()}×${size.height.toInt()}: di dalam layar, pindah halaman, tombol menyala', (
+      tester,
+    ) async {
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
+      addTearDown(tester.view.resetPadding);
+      await pumpApp(tester, user: admin, overrides: moduleOverrides());
+      final more = find.byKey(const Key('nav-more'));
+      expect(find.descendant(of: more, matching: find.text('Lainnya')), findsOneWidget);
+      expect(find.byKey(const Key('nav-/catalog')), findsNothing);
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(more);
+      await tester.pumpAndSettle();
+
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      final panel = tester.getRect(find.byKey(const Key('more-panel')));
+      expect(panel.left, greaterThanOrEqualTo(96));
+      expect(panel.top, greaterThanOrEqualTo(24));
+      expect(panel.right, lessThanOrEqualTo(size.width));
+      expect(panel.bottom, lessThanOrEqualTo(size.height - 48));
+      for (final path in ['/packages', '/catalog', '/access', '/system-projects', '/server', '/settings']) {
+        expect(find.byKey(Key('nav-$path')), findsOneWidget, reason: path);
+      }
+      expect(tester.takeException(), isNull);
+
+      // Ketuk di luar panel menutupnya tanpa pindah halaman.
+      await tester.tapAt(Offset(size.width - 8, 60));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('more-panel')), findsNothing);
+      expect(find.descendant(of: more, matching: find.text('Lainnya')), findsOneWidget);
+      if (size.height < 800) return; // halaman isi tidak dirancang untuk layar sependek ini
+
+      await go(tester, '/catalog');
+      expect(find.byKey(const Key('more-panel')), findsNothing);
+      expect(find.descendant(of: more, matching: find.text('Katalog')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('keuangan → laporan: rentang, laba rugi, per proyek, pengeluaran, tren', (tester) async {
     final finance = FakeFinanceRepository();
