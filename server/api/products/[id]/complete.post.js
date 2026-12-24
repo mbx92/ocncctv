@@ -3,6 +3,7 @@ import { useDb, schema } from '../../../db/index.js'
 import { logAudit } from '../../../utils/audit.js'
 import { normalizeProductStatus, parseYmd } from '../../../utils/projectStatus.js'
 import { localDateStr } from '../../../utils/dates.js'
+import { consumeProjectRollStock } from '../../../utils/projectRollStock.js'
 import { describeSurplusChanges, syncProjectPurchaseSurplus } from '../../../utils/projectSurplus.js'
 
 export default defineEventHandler(async (event) => {
@@ -22,8 +23,15 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'Tanggal selesai tidak boleh sebelum tanggal mulai' })
   }
   const { row, stockChanges } = await db.transaction(async (tx) => {
+    // Kunci proyek supaya dua klik bersamaan tidak memotong stok dua kali.
+    const [locked] = await tx.select({ status: schema.products.status }).from(schema.products).where(eq(schema.products.id, id)).for('update')
+    if (normalizeProductStatus(locked?.status) !== 'in_progress') {
+      throw createError({ statusCode: 409, statusMessage: 'Proyek sudah diselesaikan' })
+    }
     // Barang yang dibeli tapi tidak jadi dipakai masuk stok sebelum proyek dikunci.
     const changes = await syncProjectPurchaseSurplus(tx, schema, id)
+    // Kabel roll masuk stok saat dibeli; pemakaiannya dipotong di sini.
+    changes.push(...(await consumeProjectRollStock(tx, schema, id, completedAt)))
     const [updated] = await tx
       .update(schema.products)
       .set({ status: 'done', completedAt })

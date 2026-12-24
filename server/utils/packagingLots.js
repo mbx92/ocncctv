@@ -1,4 +1,4 @@
-import { desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 
 function qtyOf(value) {
   return Math.max(Math.round(Number(value) || 0), 0)
@@ -84,7 +84,7 @@ export async function assertLotCanBeRebuilt(tx, schema, purchaseLineId) {
   if (moves.some((move) => move.affectsStock)) {
     throw createError({
       statusCode: 409,
-      statusMessage: `Lot ${lotCode(lot.id)} sudah dipakai proyek lain. Batalkan pemakaian sisa itu dulu.`
+      statusMessage: `Lot ${lotCode(lot.id)} sudah dipakai proyek. Batalkan pemakaiannya di Jejak barang dulu.`
     })
   }
 }
@@ -101,7 +101,7 @@ export async function usePackagingLot(tx, schema, { lotId, projectId, quantity, 
   if (!projectId) throw createError({ statusCode: 400, statusMessage: 'Pilih proyek' })
   const [project] = await tx.select({ id: schema.products.id, name: schema.products.name }).from(schema.products).where(eq(schema.products.id, projectId))
   if (!project) throw createError({ statusCode: 404, statusMessage: 'Proyek tidak ditemukan' })
-  const [lot] = await tx.select().from(schema.packagingLots).where(eq(schema.packagingLots.id, lotId))
+  const [lot] = await tx.select().from(schema.packagingLots).where(eq(schema.packagingLots.id, lotId)).for('update')
   if (!lot) throw createError({ statusCode: 404, statusMessage: 'Lot stok tidak ditemukan' })
   const [usedRow] = await tx
     .select({ total: sql`coalesce(sum(${schema.packagingLotMoves.quantity}), 0)`.mapWith(Number) })
@@ -111,7 +111,7 @@ export async function usePackagingLot(tx, schema, { lotId, projectId, quantity, 
   if (qty > remaining) {
     throw createError({ statusCode: 400, statusMessage: `Sisa lot ${lotCode(lot.id)} hanya ${remaining}` })
   }
-  const [item] = await tx.select().from(schema.packaging).where(eq(schema.packaging.id, lot.packagingId))
+  const [item] = await tx.select().from(schema.packaging).where(eq(schema.packaging.id, lot.packagingId)).for('update')
   if (!item || qtyOf(item.stockQuantity) < qty) {
     throw createError({ statusCode: 400, statusMessage: `Stok "${item?.name || 'produk'}" tidak cukup` })
   }
@@ -130,6 +130,15 @@ export async function usePackagingLot(tx, schema, { lotId, projectId, quantity, 
     .set({ stockQuantity: sql`${schema.packaging.stockQuantity} - ${qty}` })
     .where(eq(schema.packaging.id, lot.packagingId))
   return { move, lot, project, item }
+}
+
+// Proyek dihapus: pemakaian yang mengurangi stok dikembalikan ke lot asalnya.
+export async function restoreProjectLotMoves(tx, schema, projectId) {
+  const moves = await tx
+    .select({ id: schema.packagingLotMoves.id })
+    .from(schema.packagingLotMoves)
+    .where(and(eq(schema.packagingLotMoves.projectId, projectId), eq(schema.packagingLotMoves.affectsStock, true)))
+  for (const move of moves) await undoPackagingLotMove(tx, schema, move.id)
 }
 
 export async function undoPackagingLotMove(tx, schema, moveId) {

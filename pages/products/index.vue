@@ -259,7 +259,7 @@ async function remove(p) {
     </AppModal>
 
     <AppModal v-if="traceItem" :title="`Jejak ${traceItem.name}`" subtitle="Sisa yang kembali ke stok tetap memakai nomor lot yang sama" size="lg" @close="traceItem = null">
-      <StockLotTrace :packaging-id="traceItem.id" />
+      <StockLotTrace :packaging-id="traceItem.id" @changed="reload" />
       <div class="mt-4 flex justify-end"><button type="button" class="btn-secondary" @click="traceItem = null">Tutup</button></div>
     </AppModal>
 

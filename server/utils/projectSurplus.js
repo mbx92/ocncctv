@@ -8,7 +8,7 @@ function qtyOf(value) {
 
 // Barang satuan (bukan kabel roll / kemasan isi banyak). Roll sudah masuk stok saat dibeli,
 // jadi tidak ada "pemakaian langsung" yang perlu dikembalikan.
-function isUnitItem(packaging) {
+export function isUnitItem(packaging) {
   if (!packaging) return false
   if (qtyOf(packaging.unitsPerPurchase) > 1) return false
   return !packagingRollInfo(packaging)
@@ -194,7 +194,8 @@ export function describeSurplusChanges(changes) {
   for (const row of changes || []) {
     const unit = row.unit ? ` ${row.unit}` : ''
     if (row.returned) parts.push(`${row.name} ${row.returned}${unit} kembali ke stok`)
-    if (row.taken) parts.push(`${row.name} ${row.taken}${unit} diambil lagi dari stok`)
+    if (row.taken) parts.push(`${row.name} ${row.taken}${unit} diambil dari stok`)
+    if (row.short) parts.push(`${row.name} kurang ${row.short}${unit} di stok`)
   }
   return parts.join(', ')
 }

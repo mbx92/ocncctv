@@ -3,6 +3,7 @@ import { useDb, schema } from '../../db/index.js'
 import { requireAdmin } from '../../utils/rbac.js'
 import { logAudit } from '../../utils/audit.js'
 import { restoreMaterialUsageStock } from '../../utils/materialUsage.js'
+import { restoreProjectLotMoves } from '../../utils/packagingLots.js'
 import { restoreProjectPackagingStock } from '../../utils/packagingStock.js'
 
 export default defineEventHandler(async (event) => {
@@ -14,6 +15,7 @@ export default defineEventHandler(async (event) => {
     await db.transaction(async (tx) => {
       await restoreMaterialUsageStock(tx, schema, id)
       await restoreProjectPackagingStock(tx, schema, id)
+      await restoreProjectLotMoves(tx, schema, id)
       await tx.delete(schema.products).where(eq(schema.products.id, id))
     })
   } catch (e) {
