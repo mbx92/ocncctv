@@ -27,12 +27,13 @@ export function planLotUsage({ lots, need, stock, projectId, openProjectIds = ne
 }
 
 /**
- * Kabel roll dan kemasan isi banyak masuk stok saat dibeli. Saat proyek selesai, kebutuhan proyek
- * yang belum tercatat dipotong dari stok. Stok yang kurang tidak menggagalkan penyelesaian.
+ * Saat proyek selesai, kebutuhan yang belum tercatat dipotong dari stok: kabel roll (masuk stok saat
+ * dibeli) dan barang satuan yang diambil dari gudang. Barang satuan yang dibeli untuk proyek ini sudah
+ * tercatat sebagai pemakaian langsung. Stok yang kurang tidak menggagalkan penyelesaian.
  */
-export async function consumeProjectRollStock(tx, schema, projectId, date) {
+export async function consumeProjectStock(tx, schema, projectId, date) {
   const { required, packagingList } = await loadProjectRequiredByPackaging(tx, schema, projectId)
-  const items = packagingList.filter((item) => required.get(item.id) > 0 && !isUnitItem(item))
+  const items = packagingList.filter((item) => required.get(item.id) > 0)
   if (!items.length) return []
 
   const lots = await tx
@@ -59,7 +60,18 @@ export async function consumeProjectRollStock(tx, schema, projectId, date) {
     const need = required.get(item.id) - used
     if (need <= 0) continue
     const [fresh] = await tx.select({ stock: schema.packaging.stockQuantity }).from(schema.packaging).where(eq(schema.packaging.id, item.id)).for('update')
-    const picks = planLotUsage({ lots: itemLots, need, stock: fresh?.stock, projectId, openProjectIds })
+    // Stok yang diisi manual belum punya lot; buatkan supaya pemakaiannya terlacak.
+    const untracked = qtyOf(fresh?.stock) - itemLots.reduce((sum, lot) => sum + Math.max(lot.remaining, 0), 0)
+    if (untracked > 0) {
+      const [lot] = await tx
+        .insert(schema.packagingLots)
+        .values({ packagingId: item.id, source: 'opening', quantityIn: untracked, receivedDate: date })
+        .returning()
+      itemLots.push({ ...lot, remaining: untracked })
+    }
+    // Roll milik proyek berjalan disisihkan; barang satuan yang tersisa di lot memang stok bebas.
+    const reserved = isUnitItem(item) ? new Set() : openProjectIds
+    const picks = planLotUsage({ lots: itemLots, need, stock: fresh?.stock, projectId, openProjectIds: reserved })
     for (const pick of picks) await usePackagingLot(tx, schema, { ...pick, projectId, date })
     const taken = total(picks)
     changes.push({ packagingId: item.id, name: item.name, unit: item.unit || '', returned: 0, taken, short: need - taken })

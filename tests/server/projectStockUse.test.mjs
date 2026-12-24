@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { planLotUsage } from '../../server/utils/projectRollStock.js'
+import { planLotUsage } from '../../server/utils/projectStockUse.js'
 
 const lots = [
   { id: 1, originProjectId: 8, receivedDate: '2026-09-29', remaining: 100 },
