@@ -1,0 +1,68 @@
+import { eq, inArray } from 'drizzle-orm'
+import { usePackagingLot } from './packagingLots.js'
+import { isUnitItem } from './projectSurplus.js'
+import { normalizeProductStatus } from './projectStatus.js'
+import { loadProjectRequiredByPackaging } from './rabPurchase.js'
+
+const qtyOf = (value) => Math.max(Math.round(Number(value) || 0), 0)
+
+/**
+ * Pilih lot untuk memenuhi `need`: lot yang dibeli untuk proyek ini dulu, lalu sisa terlama.
+ * Lot milik proyek lain yang belum selesai tidak diambil.
+ */
+export function planLotUsage({ lots, need, stock, projectId, openProjectIds = new Set() }) {
+  let left = Math.min(qtyOf(need), qtyOf(stock))
+  const own = (lot) => lot.originProjectId === projectId
+  const usable = lots
+    .filter((lot) => lot.remaining > 0 && (own(lot) || !openProjectIds.has(lot.originProjectId)))
+    .sort((a, b) => own(b) - own(a) || String(a.receivedDate).localeCompare(String(b.receivedDate)) || a.id - b.id)
+  const picks = []
+  for (const lot of usable) {
+    if (left <= 0) break
+    const quantity = Math.min(lot.remaining, left)
+    picks.push({ lotId: lot.id, quantity })
+    left -= quantity
+  }
+  return picks
+}
+
+/**
+ * Kabel roll dan kemasan isi banyak masuk stok saat dibeli. Saat proyek selesai, kebutuhan proyek
+ * yang belum tercatat dipotong dari stok. Stok yang kurang tidak menggagalkan penyelesaian.
+ */
+export async function consumeProjectRollStock(tx, schema, projectId, date) {
+  const { required, packagingList } = await loadProjectRequiredByPackaging(tx, schema, projectId)
+  const items = packagingList.filter((item) => required.get(item.id) > 0 && !isUnitItem(item))
+  if (!items.length) return []
+
+  const lots = await tx
+    .select()
+    .from(schema.packagingLots)
+    .where(inArray(schema.packagingLots.packagingId, items.map((item) => item.id)))
+  const moves = lots.length
+    ? await tx.select().from(schema.packagingLotMoves).where(inArray(schema.packagingLotMoves.lotId, lots.map((lot) => lot.id)))
+    : []
+  const originIds = [...new Set(lots.map((lot) => lot.originProjectId).filter(Boolean))]
+  const origins = originIds.length
+    ? await tx.select({ id: schema.products.id, status: schema.products.status }).from(schema.products).where(inArray(schema.products.id, originIds))
+    : []
+  const openProjectIds = new Set(origins.filter((p) => normalizeProductStatus(p.status) !== 'done').map((p) => p.id))
+  const total = (rows) => rows.reduce((sum, move) => sum + qtyOf(move.quantity), 0)
+
+  const changes = []
+  for (const item of items) {
+    const itemLots = lots
+      .filter((lot) => lot.packagingId === item.id)
+      .map((lot) => ({ ...lot, remaining: qtyOf(lot.quantityIn) - total(moves.filter((move) => move.lotId === lot.id)) }))
+    const lotIds = new Set(itemLots.map((lot) => lot.id))
+    const used = total(moves.filter((move) => move.projectId === projectId && lotIds.has(move.lotId)))
+    const need = required.get(item.id) - used
+    if (need <= 0) continue
+    const [fresh] = await tx.select({ stock: schema.packaging.stockQuantity }).from(schema.packaging).where(eq(schema.packaging.id, item.id)).for('update')
+    const picks = planLotUsage({ lots: itemLots, need, stock: fresh?.stock, projectId, openProjectIds })
+    for (const pick of picks) await usePackagingLot(tx, schema, { ...pick, projectId, date })
+    const taken = total(picks)
+    changes.push({ packagingId: item.id, name: item.name, unit: item.unit || '', returned: 0, taken, short: need - taken })
+  }
+  return changes
+}

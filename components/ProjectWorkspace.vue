@@ -156,6 +156,7 @@ function notifyStockChanges(changes) {
     const unit = row.unit ? ` ${row.unit}` : ''
     if (row.returned) parts.push(`${row.name}: ${formatNumber(row.returned)}${unit} masuk stok`)
     if (row.taken) parts.push(`${row.name}: ${formatNumber(row.taken)}${unit} diambil dari stok`)
+    if (row.short) parts.push(`${row.name}: kurang ${formatNumber(row.short)}${unit} di stok, belum tercatat`)
   }
   if (!parts.length) return
   useToast().info(parts.join(', '), { title: 'Stok gudang diperbarui', duration: 8000 })
@@ -1601,7 +1602,7 @@ watch(tab, showActiveTab, { flush: 'post' })
 
         <section class="panel p-4 md:p-6">
           <h2 class="panel-title mb-1">Jejak stok</h2>
-          <StockLotTrace :project-id="id" />
+          <StockLotTrace :project-id="id" :version="product.status" />
         </section>
       </div>
 

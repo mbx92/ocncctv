@@ -5,6 +5,7 @@ import { createSupplierPurchase } from './supplierPurchase.js'
 import {
   cableRollInfo,
   formatRollHint,
+  isRollUnit,
   packagingRollInfo,
   requiredMeters,
   rollsForMeters,
@@ -288,7 +289,8 @@ export async function loadProjectRequiredByPackaging(db, schema, productId) {
   for (const line of lines) {
     const packaging = findPackagingForLine(packagingList, line)
     if (!packaging) continue
-    const qty = line.omitted ? 0 : Math.max(Math.round(Number(line.quantity) || 0), 0)
+    const count = line.omitted ? 0 : Math.max(Math.round(Number(line.quantity) || 0), 0)
+    const qty = isRollUnit(line.unit) ? requiredMeters(count, line.unit, packagingRollInfo(packaging)) : count
     required.set(packaging.id, (required.get(packaging.id) || 0) + qty)
   }
   return { required, packagingList }
