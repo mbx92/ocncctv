@@ -3,7 +3,7 @@ import { useDb, schema } from '../../../db/index.js'
 import { logAudit } from '../../../utils/audit.js'
 import { normalizeProductStatus, parseYmd } from '../../../utils/projectStatus.js'
 import { localDateStr } from '../../../utils/dates.js'
-import { consumeProjectRollStock } from '../../../utils/projectRollStock.js'
+import { consumeProjectStock } from '../../../utils/projectStockUse.js'
 import { describeSurplusChanges, syncProjectPurchaseSurplus } from '../../../utils/projectSurplus.js'
 
 export default defineEventHandler(async (event) => {
@@ -30,8 +30,8 @@ export default defineEventHandler(async (event) => {
     }
     // Barang yang dibeli tapi tidak jadi dipakai masuk stok sebelum proyek dikunci.
     const changes = await syncProjectPurchaseSurplus(tx, schema, id)
-    // Kabel roll masuk stok saat dibeli; pemakaiannya dipotong di sini.
-    changes.push(...(await consumeProjectRollStock(tx, schema, id, completedAt)))
+    // Kabel roll dan barang yang diambil dari gudang dipotong di sini.
+    changes.push(...(await consumeProjectStock(tx, schema, id, completedAt)))
     const [updated] = await tx
       .update(schema.products)
       .set({ status: 'done', completedAt })
