@@ -278,7 +278,8 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
 <template>
   <div>
     <!-- Desktop -->
-    <table class="table-std table-roomy hidden md:table">
+    <div class="hidden md:block overflow-x-auto">
+    <table class="table-std table-roomy">
       <thead v-if="lines.length">
         <tr>
           <th class="w-full">Nama</th>
@@ -310,7 +311,7 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
           </td>
           <td class="num text-ink-600">{{ line.lineType === 'service' ? '–' : formatIDR(line.costPrice) }}</td>
           <td class="num">
-            <IdrInput v-if="!disabled" class="w-28 ml-auto" :model-value="line.salePrice" @update:model-value="patch(index, { salePrice: $event })" />
+            <IdrInput v-if="!disabled" class="w-36 ml-auto" :model-value="line.salePrice" @update:model-value="patch(index, { salePrice: $event })" />
             <template v-else>{{ formatIDR(line.salePrice) }}</template>
           </td>
           <td class="num font-medium">{{ formatIDR(lineAmount(line)) }}</td>
@@ -331,6 +332,7 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
         </tr>
       </tbody>
     </table>
+    </div>
 
     <!-- HP -->
     <div class="md:hidden px-4 pb-2">
