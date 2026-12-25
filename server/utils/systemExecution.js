@@ -7,7 +7,7 @@ import { resolveOfficialInvoiceCopy } from './invoiceOfficial.js'
 import { allocateReceiptNumber } from './receipts.js'
 import { clampShareTtlDays, newShareToken } from './invoice.js'
 import { getProjectOr404, loadQuoteFull, systemQuoteTotals, loadQuoteChildren } from './systemProjects.js'
-import { systemProgress, systemPaymentSummary } from '../../utils/systemExecution.js'
+import { systemProgress, systemPaymentSummary, systemReceiptSummary } from '../../utils/systemExecution.js'
 
 export const PAYMENT_METHOD_LABEL = { transfer: 'Transfer', cash: 'Tunai', other: 'Lainnya' }
 
@@ -262,7 +262,7 @@ export async function systemReceiptPayload(db, paymentId) {
     .filter((p) => p.status === 'paid' && p.id !== payment.id && (String(p.paidAt) < String(payment.paidAt) || (p.paidAt === payment.paidAt && p.id < payment.id)))
     .reduce((s, p) => s + p.amount, 0)
   const paidUpTo = paidBefore + payment.amount
-  const last = paidUpTo >= contractValue
+  const { last, summary } = systemReceiptSummary(contractValue, paidUpTo)
   return {
     id: payment.id,
     number: payment.receiptNumber,
@@ -280,14 +280,7 @@ export async function systemReceiptPayload(db, paymentId) {
     purpose: `${payment.label} · ${project.name}${payment.invoiceNumber ? ` (invoice ${payment.invoiceNumber})` : ''}`,
     method: PAYMENT_METHOD_LABEL[payment.paidMethod] || '-',
     summaryTitle: 'RINGKASAN KONTRAK',
-    summary: {
-      rows: [
-        { label: 'Nilai kontrak', value: contractValue },
-        { label: 'Dibayar s/d kwitansi ini', value: paidUpTo },
-        { label: 'Sisa tagihan', value: Math.max(contractValue - paidUpTo, 0), strong: true }
-      ],
-      remaining: Math.max(contractValue - paidUpTo, 0)
-    },
+    summary,
     city: String(settings.receiptCity || '').trim() || 'Denpasar',
     signer: String(settings.invoiceOfficialSigner || settings.quoteOfficialSigner || '').trim() || businessName,
     footer: 'Kwitansi ini sah sebagai bukti pembayaran dan diterbitkan oleh sistem OCN.'

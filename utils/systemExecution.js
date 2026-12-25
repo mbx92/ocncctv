@@ -68,6 +68,22 @@ export function systemPaymentSummary(payments, contractValue = 0) {
   }
 }
 
+// Jenis dan ringkasan kwitansi termin. Termin manual bisa dibayar sebelum ada penawaran yang
+// disetujui; nilai kontraknya belum diketahui, jadi jangan ditulis Rp 0 atau dianggap pelunasan.
+export function systemReceiptSummary(contractValue, paidUpTo) {
+  const value = Number(contractValue) || 0
+  const paidRow = { label: 'Dibayar s/d kwitansi ini', value: paidUpTo }
+  if (value <= 0) return { last: false, summary: { rows: [paidRow], remaining: null } }
+  const remaining = Math.max(value - paidUpTo, 0)
+  return {
+    last: paidUpTo >= value,
+    summary: {
+      rows: [{ label: 'Nilai kontrak', value }, paidRow, { label: 'Sisa tagihan', value: remaining, strong: true }],
+      remaining
+    }
+  }
+}
+
 function dayDiff(from, to) {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
 }

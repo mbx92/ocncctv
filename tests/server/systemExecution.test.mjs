@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { systemProgress, systemPaymentSummary } from '../../utils/systemExecution.js'
+import { systemProgress, systemPaymentSummary, systemReceiptSummary } from '../../utils/systemExecution.js'
 import { systemQuoteDoc, systemInvoiceDoc } from '../../server/utils/systemDocs.js'
 
 test('systemProgress: tertimbang harga modul', () => {
@@ -94,4 +94,18 @@ test('summarizeServiceRevenue & serviceRevenueByMonth', async () => {
   assert.equal(byMonth.get('2026-11').total, 5580000)
   assert.equal(byMonth.get('2026-12').total, 8790000)
   assert.equal(byMonth.get('2026-12').count, 3)
+})
+
+test('kwitansi termin: tanpa penawaran disetujui tidak menulis nilai kontrak Rp 0 atau pelunasan', () => {
+  const none = systemReceiptSummary(0, 6000000)
+  assert.equal(none.last, false)
+  assert.deepEqual(none.summary.rows, [{ label: 'Dibayar s/d kwitansi ini', value: 6000000 }])
+
+  const first = systemReceiptSummary(20000000, 6000000)
+  assert.equal(first.last, false)
+  assert.equal(first.summary.remaining, 14000000)
+
+  const final = systemReceiptSummary(20000000, 20000000)
+  assert.equal(final.last, true)
+  assert.equal(final.summary.remaining, 0)
 })
