@@ -1,15 +1,19 @@
 <script setup>
 // Mengecilkan lembar dokumen A4 (794 px) supaya pas dengan lebar wadah di layar.
-// Di HP lembarnya sudah cair, dan saat dicetak selalu ukuran asli.
+// Di HP lembar A4 sudah cair; lembar berukuran tetap (kwitansi) memakai `fixed` supaya ikut mengecil.
+// Saat dicetak selalu ukuran asli.
 const SHEET = 794
-defineProps({ center: { type: Boolean, default: false } })
+const props = defineProps({
+  center: { type: Boolean, default: false },
+  fixed: { type: Boolean, default: false }
+})
 const box = ref(null)
 const zoom = ref(1)
 let observer = null
 
 function measure() {
   const width = box.value?.clientWidth || 0
-  zoom.value = width && window.matchMedia('(min-width: 640px)').matches ? Math.min(1, width / SHEET) : 1
+  zoom.value = width && (props.fixed || window.matchMedia('(min-width: 640px)').matches) ? Math.min(1, width / SHEET) : 1
 }
 onMounted(() => {
   measure()

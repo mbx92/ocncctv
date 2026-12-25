@@ -47,7 +47,7 @@ const print = () => window.print()
     <p v-if="error" class="panel px-4 py-10 text-center text-sm text-red-600">{{ error.data?.statusMessage || 'Kwitansi tidak ditemukan' }}</p>
     <p v-if="receipt?.voided" class="no-print note-box bg-amber-100 text-amber-800">Kwitansi ini sudah dibatalkan karena DP dihapus atau invoice tidak lagi lunas. Nomornya tidak dipakai ulang.</p>
     <div v-if="receipt" class="sheet-grid grid grid-cols-1 items-start gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <FitSheet><ReceiptSheet :receipt="receipt" /></FitSheet>
+      <FitSheet fixed><ReceiptSheet :receipt="receipt" /></FitSheet>
       <aside class="no-print space-y-3">
         <section v-if="receipt.summary?.rows?.length" class="panel p-5">
           <h2 class="panel-title">{{ docCase(receipt.summaryTitle || 'Ringkasan proyek') }}</h2>
