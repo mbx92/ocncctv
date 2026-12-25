@@ -1,5 +1,6 @@
 <script setup>
 import { DEFAULT_STATEMENTS } from '~/utils/deviceAccess.js'
+import { DOC_DESIGNS, docDesignLabel } from '~/utils/docDesign.js'
 import { QUOTE_STYLES, quoteStyleLabel } from '~/utils/quoteStyle.js'
 import { ArrowDownTrayIcon, ArrowPathIcon, CheckIcon, PlusIcon } from '@heroicons/vue/24/outline'
 import { formatBytes } from '~/utils/coolifyMonitor.js'
@@ -32,6 +33,7 @@ const form = ref({
   rabFooter: '',
   invoiceShareTtlDays: 7,
   docStyle: 'ringkas',
+  docDesign: 'legacy',
   accessStatements: '',
   accessLinkDays: 7,
   accessHideSeconds: 30,
@@ -339,6 +341,13 @@ async function confirmErpSync(projectIds) {
           </section>
         </div>
         <div class="space-y-3 md:space-y-4">
+          <section class="set-card">
+            <h2 class="panel-title">Desain dokumen</h2>
+            <div class="tab-bar" role="group" aria-label="Desain dokumen">
+              <button v-for="d in DOC_DESIGNS" :key="d" type="button" class="tab disabled:opacity-60" :class="form.docDesign === d ? 'tab--active' : ''" :aria-pressed="form.docDesign === d" :disabled="!isAdmin" @click="form.docDesign = d">{{ docDesignLabel[d] }}</button>
+            </div>
+            <p class="hint">Untuk kwitansi, invoice, dan penawaran di web dan PDF, termasuk yang sudah terbit dan tautan pelanggan. Legacy memakai pita gelap dan cap.</p>
+          </section>
           <section class="set-card">
             <h2 class="panel-title">Tampilan bawaan</h2>
             <div class="tab-bar" role="group" aria-label="Tampilan bawaan dokumen">

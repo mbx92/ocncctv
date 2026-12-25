@@ -58,3 +58,11 @@ test('PDF kwitansi batal & pelunasan tanpa alamat tidak gagal', async () => {
   }
   await load(await renderReceiptPdf(settlement))
 })
+
+test('PDF kwitansi: legacy bawaan, New design bila dipilih', async () => {
+  const make = async (design) => Buffer.from(await renderReceiptPdf({ ...sample, business: { ...sample.business, design } }))
+  const [none, legacy, next] = await Promise.all([make(undefined), make('legacy'), make('new')])
+  assert.equal(none.length, legacy.length)
+  assert.notEqual(next.length, legacy.length)
+  assert.equal((await load(next)).getPageCount(), 1)
+})

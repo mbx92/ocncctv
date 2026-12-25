@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
-import { footerLines } from '../../server/utils/docPdf.js'
+import { footerLines } from '../../server/utils/docPdfLegacy.js'
 import { safe } from '../../server/utils/pdfText.js'
 import { buildInvoicePdf } from '../../server/utils/invoicePdf.js'
 import { buildRabQuotePdf } from '../../server/utils/rabQuotePdf.js'
@@ -123,4 +123,16 @@ test('kaki dokumen multi-baris: dipecah per baris, tanpa tanda tanya', async () 
 test('nama-nama gaya lama tetap diterima (official/compact)', async () => {
   assert.equal((await pages(await buildInvoicePdf(invoice(2), { style: 'official' }))).length, 1)
   assert.equal((await pages(await buildRabQuotePdf(quote(2)))).length, 1)
+})
+
+test('desain dokumen: legacy bawaan, new dipakai bila dipilih', async () => {
+  const base = invoice(3)
+  const pdf = async (design, style) => Buffer.from(await buildInvoicePdf({ ...base, business: { ...business, design } }, { style }))
+  for (const style of ['ringkas', 'resmi']) {
+    const [none, legacy, next, odd] = await Promise.all([undefined, 'legacy', 'new', 'aneh'].map((d) => pdf(d, style)))
+    assert.equal(none.length, legacy.length)
+    assert.equal(odd.length, legacy.length)
+    assert.notEqual(next.length, legacy.length)
+    assert.deepEqual(await pages(next), [[595, 842]])
+  }
 })

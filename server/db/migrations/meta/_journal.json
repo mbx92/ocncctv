@@ -680,6 +680,13 @@
       "when": 1798032923072,
       "tag": "0096_device_access",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798163278786,
+      "tag": "0097_doc_design",
+      "breakpoints": true
     }
   ]
 }

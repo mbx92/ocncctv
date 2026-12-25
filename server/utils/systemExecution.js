@@ -178,6 +178,7 @@ function businessOf(settings, footer) {
     name: settings.invoiceBusinessName || 'OCN',
     address: settings.invoiceAddress || null,
     phone: settings.invoicePhone || null,
+    design: settings.docDesign,
     footer: footer || null
   }
 }
@@ -273,7 +274,7 @@ export async function systemReceiptPayload(db, paymentId) {
     stamp: last ? { text: 'LUNAS', color: '#B42318' } : { text: 'TERMIN', color: '#B45309' },
     productId: null,
     projectName: project.name,
-    business: { name: businessName, address: settings.invoiceAddress || null, phone: settings.invoicePhone || null },
+    business: { name: businessName, address: settings.invoiceAddress || null, phone: settings.invoicePhone || null, design: settings.docDesign },
     from: project.customerName,
     amount: payment.amount,
     amountWords: terbilangRupiah(payment.amount),
