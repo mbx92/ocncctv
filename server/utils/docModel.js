@@ -1,3 +1,4 @@
+import { parseDocDesign } from './docDesign.js'
 import { terbilangRupiah } from './terbilang.js'
 
 // Model dokumen bersama untuk invoice & penawaran (desain Penpot "11 · Dokumen").
@@ -42,7 +43,8 @@ function docBusiness(business) {
   return {
     name: clean(business?.name) || 'OCN',
     address: clean(String(business?.address || '').replace(/\s*\n\s*/g, ', ')),
-    phone: clean(business?.phone)
+    phone: clean(business?.phone),
+    design: parseDocDesign(business?.design)
   }
 }
 

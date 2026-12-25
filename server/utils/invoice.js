@@ -299,6 +299,7 @@ export function toInvoicePayload(row, settings, rabLines = [], extraLines = [], 
       name: businessName,
       address: settings.invoiceAddress || null,
       phone: settings.invoicePhone || null,
+      design: settings.docDesign,
       footer: settings.invoiceFooter || 'Terima kasih telah berbelanja.'
     }
   }

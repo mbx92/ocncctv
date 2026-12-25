@@ -712,6 +712,8 @@ export const appSettings = pgTable('app_settings', {
   invoiceShareTtlDays: integer('invoice_share_ttl_days').notNull().default(7),
   // Tampilan bawaan invoice dan penawaran: ringkas | resmi.
   docStyle: text('doc_style').notNull().default('ringkas'),
+  // Desain kwitansi, invoice, dan penawaran: legacy | new.
+  docDesign: text('doc_design').notNull().default('legacy'),
   // Serah terima akses perangkat: satu baris = satu pernyataan; kosong = teks bawaan.
   accessStatements: text('access_statements'),
   accessLinkDays: integer('access_link_days').notNull().default(7),

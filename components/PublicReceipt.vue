@@ -17,6 +17,6 @@ usePrintSheet('A5 landscape')
     :pdf-name="`Kwitansi-${receipt?.number || ''}.pdf`"
   >
     <p v-if="receipt?.voided" class="no-print note-box mx-auto mb-4 max-w-[794px] bg-amber-100 text-amber-800">Kwitansi ini sudah dibatalkan dan tidak berlaku sebagai bukti pembayaran.</p>
-    <FitSheet center fixed><ReceiptSheet v-if="receipt" :receipt="receipt" /></FitSheet>
+    <ReceiptSheet v-if="receipt" center :receipt="receipt" />
   </PublicDocShell>
 </template>

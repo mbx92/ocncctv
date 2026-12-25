@@ -226,6 +226,7 @@ export function toPackageQuotePayload(pkg, lines, settings) {
       name: settings.invoiceBusinessName || 'OCN',
       address: settings.invoiceAddress || null,
       phone: settings.invoicePhone || null,
+      design: settings.docDesign,
       footer: settings.rabFooter || null
     }
   }

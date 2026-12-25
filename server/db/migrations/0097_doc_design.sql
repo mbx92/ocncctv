@@ -1,0 +1,1 @@
+ALTER TABLE "app_settings" ADD COLUMN "doc_design" text DEFAULT 'legacy' NOT NULL;

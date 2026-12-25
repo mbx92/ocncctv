@@ -3,6 +3,7 @@ import { useDb, schema } from '../db/index.js'
 import { getSettings, presentSettings } from '../utils/settings.js'
 import { requireAdmin } from '../utils/rbac.js'
 import { logAudit } from '../utils/audit.js'
+import { parseDocDesign } from '../utils/docDesign.js'
 import { clampShareTtlDays } from '../utils/invoice.js'
 import { SUBTOTAL_ROUNDING_OPTIONS } from '../../utils/systemQuote.js'
 
@@ -35,6 +36,7 @@ export default defineEventHandler(async (event) => {
   }
   // Kolom baru: tablet lama tidak mengirimnya, jadi hanya diubah bila ada.
   if (Object.prototype.hasOwnProperty.call(body, 'docStyle')) patch.docStyle = body.docStyle === 'resmi' ? 'resmi' : 'ringkas'
+  if (Object.prototype.hasOwnProperty.call(body, 'docDesign')) patch.docDesign = parseDocDesign(body.docDesign)
   if (Object.prototype.hasOwnProperty.call(body, 'accessStatements')) {
     patch.accessStatements = String(body.accessStatements || '').replace(/\r\n/g, '\n').trim().slice(0, 2000) || null
   }

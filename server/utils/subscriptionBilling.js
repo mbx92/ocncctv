@@ -255,6 +255,7 @@ function businessOf(settings, footer) {
     name: settings.invoiceBusinessName || 'OCN',
     address: settings.invoiceAddress || null,
     phone: settings.invoicePhone || null,
+    design: settings.docDesign,
     footer: footer || null
   }
 }
@@ -320,7 +321,7 @@ export async function subReceiptPayload(db, invoiceId) {
     stamp: { text: 'LUNAS', color: '#B42318' },
     productId: null,
     projectName: names.join(', '),
-    business: { name: businessName, address: settings.invoiceAddress || null, phone: settings.invoicePhone || null },
+    business: { name: businessName, address: settings.invoiceAddress || null, phone: settings.invoicePhone || null, design: settings.docDesign },
     from: inv.customerName,
     amount: inv.total,
     amountWords: terbilangRupiah(inv.total),

@@ -66,7 +66,7 @@ export async function buildReceiptPayload(db, receiptId) {
     stamp: voided ? STAMP.void : STAMP[receipt.kind] || STAMP.dp,
     productId: receipt.productId,
     projectName,
-    business: { name: businessName, address: settings.invoiceAddress || null, phone: settings.invoicePhone || null },
+    business: { name: businessName, address: settings.invoiceAddress || null, phone: settings.invoicePhone || null, design: settings.docDesign },
     from: String(product?.customerName || sale?.customerName || '').trim() || 'Pelanggan',
     amount,
     amountWords: terbilangRupiah(amount),

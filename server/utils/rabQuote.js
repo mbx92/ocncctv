@@ -77,6 +77,7 @@ export function toRabQuotePayload(order, lines, settings) {
       name: businessName,
       address: settings.invoiceAddress || null,
       phone: settings.invoicePhone || null,
+      design: settings.docDesign,
       footer: settings.rabFooter || null
     }
   }
