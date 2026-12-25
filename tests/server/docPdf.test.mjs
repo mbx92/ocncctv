@@ -114,7 +114,7 @@ test('kaki dokumen multi-baris: dipecah per baris, tanpa tanda tanya', async () 
   assert.deepEqual(footerLines('Terima kasih.\n\nBCA 123 a.n. OCN\nWA 0812\nIG @ocn'), [
     'Terima kasih.',
     'BCA 123 a.n. OCN',
-    'WA 0812, IG @ocn'
+    'WA 0812 · IG @ocn'
   ])
   const bytes = await buildInvoicePdf(invoice(2, { business: { ...business, footer: 'Baris satu\nBaris dua 🙏' } }))
   assert.equal((await pages(bytes)).length, 1)
