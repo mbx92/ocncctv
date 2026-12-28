@@ -41,6 +41,11 @@ export function systemProgress(modules) {
   return total ? Math.round(done / total) : 0
 }
 
+// Urutan baru hanya sah kalau memuat semua termin proyek, masing-masing sekali.
+export function samePaymentSet(ids, current) {
+  return ids.length === current.length && new Set(ids).size === ids.length && ids.every((id) => current.includes(id))
+}
+
 export function systemPaymentSummary(payments, contractValue = 0) {
   let paid = 0
   let invoiced = 0

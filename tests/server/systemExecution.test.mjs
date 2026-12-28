@@ -1,12 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { systemProgress, systemPaymentSummary, systemReceiptSummary } from '../../utils/systemExecution.js'
+import { samePaymentSet, systemProgress, systemPaymentSummary, systemReceiptSummary } from '../../utils/systemExecution.js'
 import { systemQuoteDoc, systemInvoiceDoc } from '../../server/utils/systemDocs.js'
 
 test('systemProgress: tertimbang harga modul', () => {
   assert.equal(systemProgress([]), 0)
   assert.equal(systemProgress([{ price: 3000000, progress: 100 }, { price: 1000000, progress: 0 }]), 75)
   assert.equal(systemProgress([{ price: 0, progress: 50 }, { price: 0, progress: 100 }]), 75)
+})
+
+test('samePaymentSet: urutan harus memuat semua termin tepat sekali', () => {
+  assert.equal(samePaymentSet([3, 1, 2], [1, 2, 3]), true)
+  assert.equal(samePaymentSet([1, 2], [1, 2, 3]), false)
+  assert.equal(samePaymentSet([1, 1, 2], [1, 2, 3]), false)
+  assert.equal(samePaymentSet([1, 2, 9], [1, 2, 3]), false)
 })
 
 test('systemPaymentSummary: lunas, ditagihkan, sisa', () => {

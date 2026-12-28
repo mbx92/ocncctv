@@ -1,5 +1,5 @@
 <script setup>
-import { PlusIcon, DocumentTextIcon, BanknotesIcon, CheckIcon, ShareIcon, PencilSquareIcon, TrashIcon, ArrowUturnLeftIcon } from '@heroicons/vue/24/outline'
+import { Bars2Icon, PlusIcon, DocumentTextIcon, BanknotesIcon, CheckIcon, ShareIcon, PencilSquareIcon, TrashIcon, ArrowUturnLeftIcon } from '@heroicons/vue/24/outline'
 import { PAYMENT_STATUSES } from '~/utils/systemExecution.js'
 import { PAY_METHODS } from '~/utils/subscriptions.js'
 import { daysBetween, plainText, shortDate } from '~/utils/dateText.js'
@@ -97,6 +97,29 @@ async function voidInvoice(p) {
   }
 }
 
+// Urutan termin: langsung tampil di layar, lalu disimpan. Penyimpanan berjalan bergiliran.
+const rows = ref([])
+watch(() => exec.value.payments, (list) => { rows.value = [...list] }, { immediate: true })
+let saveQueue = Promise.resolve()
+let lastSort = 0
+function sortRows(from, to) {
+  const list = [...rows.value]
+  list.splice(to, 0, ...list.splice(from, 1))
+  rows.value = list
+  const turn = ++lastSort
+  const ids = list.map((p) => p.id)
+  saveQueue = saveQueue.then(async () => {
+    try {
+      await $fetch(`/api/system-projects/${props.project.id}/payments/order`, { method: 'PUT', body: { ids } })
+    } catch (e) {
+      if (turn === lastSort) rows.value = [...exec.value.payments]
+      useToast().error(e.data?.statusMessage || 'Gagal menyimpan urutan')
+    }
+    if (turn === lastSort) emit('changed')
+  })
+}
+const { start: startDrag, onKey: onSortKey, rowStyle, isDragging } = useDragSort(sortRows)
+
 function isOverdue(p) {
   return p.status === 'invoiced' && p.dueDate && p.dueDate < props.today
 }
@@ -149,8 +172,8 @@ const SUBMIT_ICON = { invoice: DocumentTextIcon, pay: CheckIcon, edit: CheckIcon
         <table class="table-std table-roomy">
           <thead><tr><th>Termin</th><th>Jatuh tempo</th><th>Invoice</th><th>Status</th><th class="text-right">Nilai</th><th><span class="sr-only">Aksi</span></th></tr></thead>
           <tbody>
-            <tr v-for="p in exec.payments" :key="p.id">
-              <td><span class="font-medium">{{ nameOf(p) }}</span><p v-if="p.trigger" class="text-xs text-ink-500">{{ p.trigger }}</p></td>
+            <tr v-for="(p, i) in rows" :key="p.id" data-sort-item :style="rowStyle(i)" :class="isDragging(i) && 'bg-white shadow-lg'">
+              <td><div class="flex items-center gap-2"><button v-if="rows.length > 1" type="button" class="-ml-2 grid w-9 h-9 shrink-0 place-items-center rounded-lg text-ink-400 hover:bg-ink-100 hover:text-ink-900 cursor-grab active:cursor-grabbing touch-none select-none" :aria-label="`Geser urutan ${p.label}`" title="Seret untuk mengurutkan" @pointerdown.prevent="startDrag($event, i)" @keydown="onSortKey($event, i, rows.length)" @contextmenu.prevent><Bars2Icon class="w-5 h-5" /></button><div class="min-w-0"><span class="font-medium">{{ nameOf(p) }}</span><p v-if="p.trigger" class="text-xs text-ink-500">{{ p.trigger }}</p></div></div></td>
               <td class="whitespace-nowrap">{{ dueOf(p) || '–' }}<p v-if="dueNote(p)" class="text-xs" :class="isOverdue(p) ? 'text-red-600' : 'text-ink-500'">{{ dueNote(p) }}</p></td>
               <td class="whitespace-nowrap">{{ p.invoiceNumber || '–' }}<p v-if="p.receiptNumber && p.status === 'paid'" class="text-xs text-ink-500">{{ p.receiptNumber }}</p></td>
               <td><span class="badge" :class="badgeOf(p)">{{ PAYMENT_STATUSES[p.status]?.label }}</span></td>
@@ -161,13 +184,13 @@ const SUBMIT_ICON = { invoice: DocumentTextIcon, pay: CheckIcon, edit: CheckIcon
         </table>
       </div>
       <ul class="md:hidden divide-y divide-ink-200 px-4">
-        <li v-for="p in exec.payments" :key="p.id" class="py-3.5">
+        <li v-for="(p, i) in rows" :key="p.id" class="py-3.5" data-sort-item :style="rowStyle(i)" :class="isDragging(i) && 'bg-white shadow-lg'">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0"><p class="text-sm font-semibold break-words">{{ nameOf(p) }}</p><p v-if="p.trigger" class="text-xs text-ink-500">{{ p.trigger }}</p></div>
             <div class="shrink-0 text-right"><p class="text-sm font-medium">{{ formatIDR(p.amount) }}</p><span class="badge mt-1" :class="badgeOf(p)">{{ PAYMENT_STATUSES[p.status]?.label }}</span></div>
           </div>
           <p v-if="metaOf(p)" class="mt-1.5 text-xs" :class="isOverdue(p) ? 'text-red-600' : 'text-ink-600'">{{ metaOf(p) }}</p>
-          <div class="mt-2.5 flex items-center justify-between gap-2"><button type="button" class="btn-secondary" :disabled="shareBusy" @click="mainAction(p).run()">{{ mainAction(p).label }}</button><RowMenu class="-mr-2" :items="actions(p)" :label="`Aksi ${p.label}`" /></div>
+          <div class="mt-2.5 flex items-center justify-between gap-2"><button type="button" class="btn-secondary" :disabled="shareBusy" @click="mainAction(p).run()">{{ mainAction(p).label }}</button><div class="flex items-center gap-1 -mr-2"><button v-if="rows.length > 1" type="button" class="grid w-9 h-9 shrink-0 place-items-center rounded-lg text-ink-400 hover:bg-ink-100 hover:text-ink-900 cursor-grab active:cursor-grabbing touch-none select-none" :aria-label="`Geser urutan ${p.label}`" title="Seret untuk mengurutkan" @pointerdown.prevent="startDrag($event, i)" @keydown="onSortKey($event, i, rows.length)" @contextmenu.prevent><Bars2Icon class="w-5 h-5" /></button><RowMenu :items="actions(p)" :label="`Aksi ${p.label}`" /></div></div>
         </li>
       </ul>
     </div>
