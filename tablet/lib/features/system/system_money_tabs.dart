@@ -140,6 +140,19 @@ class SystemPaymentsTab extends StatelessWidget {
             ),
             danger: true,
           ),
+        if (x.status == 'invoiced')
+          MenuAction(
+            'Batalkan invoice',
+            () => h.confirmRun(
+              'Batalkan invoice',
+              'Batalkan invoice ${x.invoice} untuk "${x.label}"? Termin kembali ke Rencana sehingga bisa diubah atau '
+                  'dihapus. Tautan invoice yang sudah dibagikan tidak bisa dibuka lagi, dan tagihan berikutnya memakai '
+                  'nomor baru.',
+              'Ya, batalkan',
+              () => h.api.post<dynamic>('$api/void-invoice'),
+            ),
+            danger: true,
+          ),
         if (planned)
           MenuAction(
             'Hapus termin',

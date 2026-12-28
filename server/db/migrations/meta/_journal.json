@@ -687,6 +687,13 @@
       "when": 1798163278786,
       "tag": "0097_doc_design",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798429587284,
+      "tag": "0098_system_voided_invoices",
+      "breakpoints": true
     }
   ]
 }

@@ -1289,6 +1289,26 @@ export const systemProjectPayments = pgTable(
   })
 )
 
+// Invoice termin yang dibatalkan. Tanpa foreign key: barisnya tetap ada walau termin atau
+// proyeknya dihapus, supaya nomor INVS dan KWT yang pernah keluar tidak dipakai dokumen lain.
+export const systemVoidedInvoices = pgTable(
+  'system_voided_invoices',
+  {
+    id: serial('id').primaryKey(),
+    projectId: integer('project_id').notNull(),
+    paymentId: integer('payment_id').notNull(),
+    invoiceNumber: text('invoice_number').notNull(),
+    receiptNumber: text('receipt_number'),
+    label: text('label').notNull(),
+    amount: integer('amount').notNull(),
+    invoicedAt: date('invoiced_at'),
+    voidedAt: timestamp('voided_at').notNull().defaultNow()
+  },
+  (t) => ({
+    invoiceUniq: uniqueIndex('system_voided_invoices_invoice_uidx').on(t.invoiceNumber)
+  })
+)
+
 // Perubahan lingkup setelah kontrak. Disetujui → tambah modul & termin.
 export const systemChangeRequests = pgTable(
   'system_change_requests',

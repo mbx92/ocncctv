@@ -198,6 +198,19 @@ void main() {
     expect(api.calls, contains('POST /api/system-payments/21/unpay'));
   });
 
+  testWidgets('termin: batalkan invoice yang belum dibayar', (tester) async {
+    final api = _api();
+    await openRoute(tester, api, '/system-projects/3?tab=termin');
+    await tapVisible(tester, find.byTooltip('Aksi Demo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Batalkan invoice'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('INVS-2'), findsWidgets);
+    await tester.tap(find.byKey(const Key('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls, contains('POST /api/system-payments/22/void-invoice'));
+  });
+
   testWidgets('staf tidak melihat pembatalan pembayaran', (tester) async {
     await openRoute(tester, _api(), '/system-projects/3?tab=termin', admin: false);
     await tapVisible(tester, find.byTooltip('Aksi DP'));

@@ -33,8 +33,13 @@ export async function allocateSystemInvoiceNumber(tx, dateYmd) {
     .select({ n: schema.systemProjectPayments.invoiceNumber })
     .from(schema.systemProjectPayments)
     .where(like(schema.systemProjectPayments.invoiceNumber, `${prefix}%`))
+  // Nomor invoice yang dibatalkan tidak dipakai lagi.
+  const voided = await tx
+    .select({ n: schema.systemVoidedInvoices.invoiceNumber })
+    .from(schema.systemVoidedInvoices)
+    .where(like(schema.systemVoidedInvoices.invoiceNumber, `${prefix}%`))
   let max = 0
-  for (const r of rows) {
+  for (const r of [...rows, ...voided]) {
     const n = Number(String(r.n).slice(prefix.length))
     if (Number.isFinite(n) && n > max) max = n
   }

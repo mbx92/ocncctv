@@ -18,12 +18,17 @@ export async function allocateReceiptNumber(tx, dateYmd) {
     .select({ number: schema.systemProjectPayments.receiptNumber })
     .from(schema.systemProjectPayments)
     .where(like(schema.systemProjectPayments.receiptNumber, `${prefix}%`))
+  // Kwitansi yang pernah keluar untuk termin yang invoicenya lalu dibatalkan.
+  const voidedRows = await tx
+    .select({ number: schema.systemVoidedInvoices.receiptNumber })
+    .from(schema.systemVoidedInvoices)
+    .where(like(schema.systemVoidedInvoices.receiptNumber, `${prefix}%`))
   const subscriptionRows = await tx
     .select({ number: schema.subscriptionInvoices.receiptNumber })
     .from(schema.subscriptionInvoices)
     .where(like(schema.subscriptionInvoices.receiptNumber, `${prefix}%`))
   return nextReceiptNumber(
-    [...rows, ...systemRows, ...subscriptionRows].map((r) => r.number),
+    [...rows, ...systemRows, ...voidedRows, ...subscriptionRows].map((r) => r.number),
     dateYmd
   )
 }
