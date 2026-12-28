@@ -87,6 +87,16 @@ async function unpay(p) {
   }
 }
 
+async function voidInvoice(p) {
+  if (!(await useConfirm().confirm(`Batalkan invoice ${p.invoiceNumber} untuk "${p.label}"? Termin kembali ke Rencana sehingga bisa diubah atau dihapus. Tautan invoice yang sudah dibagikan tidak bisa dibuka lagi, dan tagihan berikutnya memakai nomor baru.`, { title: 'Batalkan invoice', confirmText: 'Ya, batalkan', variant: 'warning' }))) return
+  try {
+    await $fetch(`/api/system-payments/${p.id}/void-invoice`, { method: 'POST' })
+    emit('changed')
+  } catch (e) {
+    useToast().error(e.data?.statusMessage || 'Gagal membatalkan')
+  }
+}
+
 function isOverdue(p) {
   return p.status === 'invoiced' && p.dueDate && p.dueDate < props.today
 }
@@ -122,6 +132,7 @@ function actions(p) {
     paid && p.receiptNumber && { label: 'Bagikan kwitansi', icon: ShareIcon, onClick: () => shareDoc(p, 'receipt') },
     !paid && { label: 'Ubah termin', icon: PencilSquareIcon, onClick: () => openEdit(p) },
     paid && isAdmin.value && { label: 'Batalkan pembayaran', icon: ArrowUturnLeftIcon, danger: true, onClick: () => unpay(p) },
+    p.status === 'invoiced' && { label: 'Batalkan invoice', icon: ArrowUturnLeftIcon, danger: true, onClick: () => voidInvoice(p) },
     p.status === 'planned' && { label: 'Hapus termin', icon: TrashIcon, danger: true, onClick: () => remove(p) }
   ]
 }
@@ -175,7 +186,7 @@ const SUBMIT_ICON = { invoice: DocumentTextIcon, pay: CheckIcon, edit: CheckIcon
             <div class="date-field min-w-0"><span class="label">Tanggal invoice</span><DateInput v-model="action.form.date" required /></div>
             <div class="date-field min-w-0"><span class="label">Jatuh tempo</span><DateInput v-model="action.form.dueDate" /></div>
           </div>
-          <p class="text-xs text-ink-500">Nomor invoice dibuat otomatis dan tidak berubah lagi.</p>
+          <p class="text-xs text-ink-500">Nomor invoice dibuat otomatis.</p>
         </template>
         <template v-else-if="action.type === 'pay'">
           <div class="grid grid-cols-2 gap-4">
@@ -191,7 +202,7 @@ const SUBMIT_ICON = { invoice: DocumentTextIcon, pay: CheckIcon, edit: CheckIcon
             <label class="block min-w-0"><span class="label">Nominal</span><IdrInput v-model="action.form.amount" :disabled="action.type === 'edit' && action.payment.status !== 'planned'" required /></label>
             <div class="date-field min-w-0"><span class="label">Jatuh tempo</span><DateInput v-model="action.form.dueDate" /></div>
           </div>
-          <p v-if="action.type === 'edit' && action.payment.status !== 'planned'" class="text-xs text-ink-500">Nominal terkunci karena invoicenya sudah terbit.</p>
+          <p v-if="action.type === 'edit' && action.payment.status !== 'planned'" class="text-xs text-ink-500">Nominal terkunci karena invoicenya sudah terbit. Batalkan invoicenya dulu untuk mengubah nominal.</p>
         </template>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn-secondary" @click="action = null">Batal</button>

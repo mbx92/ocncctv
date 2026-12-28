@@ -19,6 +19,10 @@ export default defineEventHandler(async (event) => {
   }
   if (payment.status === 'planned' && body.amount !== undefined) {
     patch.amount = Math.max(Math.round(Number(body.amount) || 0), 0)
+    // Persen tercetak di invoice, jadi ikut nominal barunya.
+    if (payment.percent && patch.amount !== payment.amount) {
+      patch.percent = payment.amount ? Math.round((payment.percent * patch.amount * 100) / payment.amount) / 100 : null
+    }
   }
   const [row] = await db.update(schema.systemProjectPayments).set(patch).where(eq(schema.systemProjectPayments.id, id)).returning()
   await logAudit(event, { action: 'update', entity: 'system_payment', entityId: id, summary: `Ubah termin "${row.label}"` })
