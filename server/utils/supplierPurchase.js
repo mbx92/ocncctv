@@ -146,22 +146,46 @@ async function loadMaterialRow(tx, schema, materialId) {
   return row || null
 }
 
-export async function revertPurchaseLineStock(tx, schema, line) {
-  const raw = Number(line.stockQuantity ?? line.quantity) || 0
-  if (!raw) return
-  if (line.itemType === 'material' && line.materialId) {
-    const material = await loadMaterialRow(tx, schema, line.materialId)
-    const delta = stockQtyFromPurchase(material, raw)
-    await applyMaterialStockDelta(tx, schema, { id: line.materialId, delta: -delta })
-    return
+/** Selisih stok per barang antara baris lama dan baris baru: [{ itemType, itemId, delta }]. */
+export function netStockChanges(oldLines, newLines, itemOf) {
+  const net = new Map()
+  const add = (line, sign) => {
+    const itemId = line.itemType === 'material' ? line.materialId : line.packagingId
+    const item = itemId && itemOf(line.itemType, itemId)
+    if (!item) return
+    const qty = line.stockQuantity ?? line.quantity
+    const delta = line.itemType === 'material' ? stockQtyFromPurchase(item, qty) : packagingStockDelta(item, qty)
+    const key = `${line.itemType}:${itemId}`
+    const row = net.get(key) || { itemType: line.itemType, itemId, delta: 0 }
+    row.delta += sign * delta
+    net.set(key, row)
   }
-  if (line.itemType === 'packaging' && line.packagingId) {
-    const packaging = await loadPackagingRow(tx, schema, line.packagingId)
-    const delta = packagingStockDelta(packaging, raw)
+  for (const line of oldLines) add(line, -1)
+  for (const line of newLines) add(line, 1)
+  return [...net.values()].filter((row) => row.delta)
+}
+
+// Stok diubah sebesar selisihnya saja. Dulu stok lama ditarik dulu (berhenti di 0) lalu baris baru
+// ditambahkan penuh, sehingga barang yang sudah terpakai muncul lagi saat pembelian disimpan ulang.
+export async function applyPurchaseStock(tx, schema, oldLines, newLines) {
+  const items = new Map()
+  for (const { itemType, materialId, packagingId } of [...oldLines, ...newLines]) {
+    const id = itemType === 'material' ? materialId : packagingId
+    if (!id || items.has(`${itemType}:${id}`)) continue
+    const load = itemType === 'material' ? loadMaterialRow : loadPackagingRow
+    items.set(`${itemType}:${id}`, await load(tx, schema, id))
+  }
+  for (const { itemType, itemId, delta } of netStockChanges(oldLines, newLines, (type, id) => items.get(`${type}:${id}`))) {
+    if (itemType === 'material') {
+      await applyMaterialStockDelta(tx, schema, { id: itemId, delta })
+      continue
+    }
+    const stock = schema.packaging.stockQuantity
     await tx
       .update(schema.packaging)
-      .set({ stockQuantity: sql`GREATEST(${schema.packaging.stockQuantity} - ${delta}, 0)` })
-      .where(eq(schema.packaging.id, line.packagingId))
+      // Pengurangan berhenti di 0, tetapi stok yang sudah minus tidak ikut dinaikkan ke 0.
+      .set({ stockQuantity: delta > 0 ? sql`${stock} + ${delta}` : sql`GREATEST(${stock} + ${delta}, LEAST(${stock}, 0))` })
+      .where(eq(schema.packaging.id, itemId))
   }
 }
 
@@ -189,7 +213,7 @@ async function insertPricedLines(tx, schema, purchase, priced) {
       if (line.stockQuantity > 0) {
         await applyMaterialStockDelta(tx, schema, {
           id: line.materialId,
-          delta: stockQtyFromPurchase(material, line.stockQuantity),
+          delta: 0,
           pricePerUnit: stockUnitPriceFromPurchase(material, line.landedUnit)
         })
       }
@@ -200,15 +224,11 @@ async function insertPricedLines(tx, schema, purchase, priced) {
       const multiplier = packagingMeterMultiplier(packaging)
       const purchaseUnit = packaging.purchaseUnit || (multiplier > 1 ? 'roll' : packaging.unit)
       if (line.stockQuantity > 0) {
-        const delta = packagingStockDelta(packaging, line.stockQuantity)
         const meterPrice =
           multiplier > 1 ? Math.max(Math.round(Number(line.landedUnit || 0) / multiplier), 0) : line.landedUnit
         const [updated] = await tx
           .update(schema.packaging)
-          .set({
-            stockQuantity: sql`${schema.packaging.stockQuantity} + ${delta}`,
-            pricePerUnit: meterPrice
-          })
+          .set({ pricePerUnit: meterPrice })
           .where(eq(schema.packaging.id, line.packagingId))
           .returning({ name: schema.packaging.name, unit: schema.packaging.unit })
         if (!updated) throw createError({ statusCode: 400, statusMessage: 'Produk tidak ditemukan' })
@@ -292,6 +312,7 @@ export async function createSupplierPurchase(tx, schema, body) {
     .returning()
 
   const names = await insertPricedLines(tx, schema, purchase, parsed.priced)
+  await applyPurchaseStock(tx, schema, [], parsed.priced)
   const expense = await syncPurchaseExpense(tx, schema, {
     purchase,
     parsed,
@@ -318,7 +339,6 @@ export async function updateSupplierPurchase(tx, schema, id, body) {
   }
   for (const line of oldLines) {
     await deletePurchaseLot(tx, schema, line.id)
-    await revertPurchaseLineStock(tx, schema, line)
   }
   await tx.delete(schema.supplierPurchaseLines).where(eq(schema.supplierPurchaseLines.purchaseId, id))
 
@@ -337,6 +357,7 @@ export async function updateSupplierPurchase(tx, schema, id, body) {
     .returning()
 
   const names = await insertPricedLines(tx, schema, purchase, parsed.priced)
+  await applyPurchaseStock(tx, schema, oldLines, parsed.priced)
   const expense = await syncPurchaseExpense(tx, schema, {
     purchase,
     parsed,

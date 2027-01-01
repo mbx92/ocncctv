@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { logAudit } from '../../utils/audit.js'
-import { revertPurchaseLineStock } from '../../utils/supplierPurchase.js'
+import { applyPurchaseStock } from '../../utils/supplierPurchase.js'
 import { assertLotCanBeRebuilt, deletePurchaseLot } from '../../utils/packagingLots.js'
 
 export default defineEventHandler(async (event) => {
@@ -18,8 +18,8 @@ export default defineEventHandler(async (event) => {
     }
     for (const line of lines) {
       await deletePurchaseLot(tx, schema, line.id)
-      await revertPurchaseLineStock(tx, schema, line)
     }
+    await applyPurchaseStock(tx, schema, lines, [])
     if (purchase.expenseId) {
       await tx.delete(schema.expenses).where(eq(schema.expenses.id, purchase.expenseId))
     }

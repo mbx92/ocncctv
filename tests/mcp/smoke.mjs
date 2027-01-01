@@ -166,11 +166,20 @@ assert.deepEqual([sesudah.stockQuantity, sesudah.pricePerUnit], [0, 650_000])
 const biaya = (await ok('ocn_cari_pengeluaran', { cari: tag })).data[0]
 assert.deepEqual([biaya.amount, biaya.fromPurchase, /ongkir/.test(biaya.description)], [1_300_000, true, false])
 assert.match((await call('ocn_ubah_pengeluaran', { id: biaya.id, nominal: 1 })).text, /dari pembelian/)
+// Simpan ulang di halaman Pembelian: stok hanya berubah sebesar selisih qty.
+const simpanUlang = async (qty) => {
+  await web(`/api/purchases/${dibeli.id}`, { date: today, supplier: beli.supplier, lines: [{ itemType: 'packaging', packagingId: produk.id, quantity: qty, stockQuantity: qty, unitPrice: 650_000 }] }, 'PUT')
+  return (await stokProduk()).stockQuantity
+}
+assert.deepEqual([await simpanUlang(2), await simpanUlang(3), await simpanUlang(2)], [0, 1, 0])
+const barisBaru = (await riwayat()).barang[0].baris_id
 // Pembelian lama tidak menimpa harga dari pembelian yang lebih baru.
 await ok('ocn_catat_pembelian', { ...beli, tanggal: '2026-02-15', ongkir: 0, barang: [{ produk_id: produk.id, qty: 1, harga: 700_000 + produk.id }] })
-await ok('ocn_koreksi_harga_pembelian', { id: dibeli.id, baris: [{ baris_id: baris, harga: 600_000 }] })
+await ok('ocn_koreksi_harga_pembelian', { id: dibeli.id, baris: [{ baris_id: barisBaru, harga: 600_000 }] })
 assert.deepEqual([(await stokProduk()).stockQuantity, (await stokProduk()).pricePerUnit], [1, 700_000 + produk.id])
-assert.match((await call('ocn_koreksi_harga_pembelian', { id: dibeli.id, baris: [{ baris_id: 999999, harga: 1 }] })).text, /bukan bagian/)
+await web(`/api/purchases/${dibeli.id}`, undefined, 'DELETE')
+assert.equal((await stokProduk()).stockQuantity, 0)
+assert.match((await call('ocn_koreksi_harga_pembelian', { id: (await riwayat()).id, baris: [{ baris_id: 999999, harga: 1 }] })).text, /bukan bagian/)
 
 await ok('ocn_buat_jadwal', { tanggal: today, jam: '09:30', judul: 'Smoke MCP' })
 
