@@ -49,3 +49,11 @@ export function buyNote(line, fromStock, quantity) {
   const extra = (Number(quantity) || 0) - Math.max(line.remaining - used, 0)
   return [`butuh ${n(line.requiredQuantity)}`, bought, source, extra > 0 && `lebih ${n(extra)} masuk stok`].filter(Boolean).join(', ')
 }
+
+/** Daftar belanja untuk supplier, satu barang per baris: "HILOOK B121HE-UC, 2 pcs". */
+export function shoppingListText(items) {
+  return items
+    .filter((item) => item.quantity > 0 && String(item.name || '').trim())
+    .map((item) => `${String(item.name).trim()}, ${n(item.quantity)}${item.unit ? ` ${item.unit}` : ''}`)
+    .join('\n')
+}

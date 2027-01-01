@@ -1,6 +1,7 @@
 <script setup>
-import { CheckIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
-import { buyNote, buyQuantityFor } from '~/utils/rabStock.js'
+import { CheckIcon, ChevronDownIcon, ClipboardDocumentIcon } from '@heroicons/vue/24/outline'
+import { copyText } from '~/composables/copyText.js'
+import { buyNote, buyQuantityFor, shoppingListText } from '~/utils/rabStock.js'
 
 // Kebutuhan proyek: stok dipakai dulu, yang dibeli hanya kekurangannya dengan harga di nota.
 const props = defineProps({
@@ -66,6 +67,12 @@ function setFromStock(row, value) {
 }
 function chooseAll(on) {
   for (const row of buyRows.value) row.checked = on
+}
+
+// Untuk dikirim ke supplier sebelum ada nota, jadi harganya tidak ikut.
+function copyShoppingList() {
+  const items = chosen.value.map((row) => ({ name: row.line.name, quantity: quantityOf(row), unit: row.line.unit }))
+  copyText(shoppingListText(items), `${items.filter((item) => item.quantity).length} barang disalin`)
 }
 
 async function onSupplierCreated(created) {
@@ -139,7 +146,10 @@ async function submit() {
       <p v-if="!buyRows.length" class="note-box bg-green-100 text-green-700">Semua cukup dari stok, tidak ada yang perlu dibeli. Stok berkurang saat proyek selesai.</p>
       <template v-else>
         <section>
-          <h3 class="mb-2 text-sm font-semibold">Dibeli</h3>
+          <div class="mb-2 flex items-center justify-between gap-3">
+            <h3 class="text-sm font-semibold">Dibeli</h3>
+            <button type="button" class="link-add disabled:cursor-not-allowed disabled:opacity-50" :disabled="!chosen.some(quantityOf)" @click="copyShoppingList"><ClipboardDocumentIcon />Salin daftar belanja</button>
+          </div>
           <!-- HP -->
           <ul class="divide-y divide-ink-200 border-b border-ink-200 md:hidden">
             <li v-for="row in buyRows" :key="row.line.key" class="flex items-start gap-3 py-3">

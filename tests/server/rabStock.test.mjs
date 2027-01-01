@@ -5,7 +5,7 @@ import { planRabPurchase, purchaseLineFromItem } from '../../server/utils/rabPur
 import { actualGoodsCost, lotUnitCost, usesActualCost } from '../../server/utils/projectCost.js'
 import { planLotUsage } from '../../server/utils/projectStockUse.js'
 import { summarizeProjectRevenue } from '../../server/utils/projectRevenue.js'
-import { buyNote, buyQuantityFor } from '../../utils/rabStock.js'
+import { buyNote, buyQuantityFor, shoppingListText } from '../../utils/rabStock.js'
 
 const camera = { id: 1, name: 'HILOOK B121HE-UC', unit: 'pcs', unitsPerPurchase: 1, pricePerUnit: 380000, stockQuantity: 3 }
 const cable = { id: 2, name: 'Kabel LAN Spectra Cat 5e FTP', unit: 'meter', purchaseUnit: 'roll', unitsPerPurchase: 100, pricePerUnit: 1700, stockQuantity: 145 }
@@ -101,4 +101,9 @@ test('kelebihan lot proyek lain boleh dipakai, yang ditahan tidak', () => {
   const base = { lots, need: 80, stock: 100, projectId: 6, openProjectIds: new Set([5]) }
   assert.deepEqual(planLotUsage({ ...base, holds: new Map([[5, 55]]) }), [{ lotId: 1, quantity: 45 }])
   assert.deepEqual(planLotUsage(base), [])
+})
+
+test('daftar belanja: satuan beli, tanpa harga, yang 0 dilewati', () => {
+  const items = [{ name: 'HILOOK B121HE-UC ', quantity: 2, unit: 'pcs' }, { name: 'Kabel', quantity: 1, unit: 'roll' }, { name: 'HDD', quantity: 0, unit: 'pcs' }]
+  assert.equal(shoppingListText(items), 'HILOOK B121HE-UC, 2 pcs\nKabel, 1 roll')
 })
