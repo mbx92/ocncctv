@@ -58,3 +58,54 @@ export function purchaseBody(a, { packaging, materials }) {
 
 export const purchaseTotal = (body) =>
   body.lines.reduce((total, l) => total + l.quantity * l.unitPrice, 0) + (body.shippingFee || 0) + (body.platformFee || 0)
+
+const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+
+const SYSTEM_PROJECT_KEYS = {
+  nama: 'name', klien: 'customerName', tahap: 'stage', kontak: 'customerContact', alamat: 'customerAddress', pic: 'picName',
+  jenis: 'kind', deskripsi: 'description', perkiraan_nilai: 'estimatedValue', mulai: 'startedAt',
+  target_serah_terima: 'targetHandoverAt', tanggal_serah_terima: 'handoverAt', catatan: 'notes'
+}
+
+/** Hanya kunci yang diisi: endpoint ubah mengosongkan kunci yang dikirim tanpa nilai. */
+export function systemProjectBody(input) {
+  const body = Object.fromEntries(Object.entries(SYSTEM_PROJECT_KEYS).filter(([k]) => input[k] !== undefined).map(([k, field]) => [field, input[k]]))
+  if (!Object.keys(body).length) reject('Tidak ada yang diubah')
+  return body
+}
+
+export function assertNewSystemProject(projects, { nama, klien }) {
+  const found = projects.find((p) => same(p.name, nama) && same(p.customerName, klien))
+  if (found) reject(`Proyek sistem "${found.name}" untuk ${found.customerName} sudah ada (#${found.id})`, 409)
+}
+
+export function assertNewTermin(payments, label) {
+  const found = payments.find((p) => same(p.label, label))
+  if (found) reject(`Termin "${found.label}" sudah ada di proyek ini (#${found.id}, ${rp(found.amount)})`, 409)
+}
+
+/**
+ * Periksa kontrak baru sebelum ada yang ditulis, lalu ubah nominal termin menjadi baris
+ * termin penawaran. Persen dibulatkan dari jumlah kumulatif supaya totalnya tepat 100.
+ */
+export function contractTerms(project, { nilai_kontrak: total, termin }) {
+  if (project.businessModel === 'investment') reject('Proyek investasi tidak memakai kontrak')
+  if (['lost', 'cancelled'].includes(project.stage)) reject('Proyek ini batal. Pindahkan tahapnya dulu', 409)
+  if (project.quotes.length || project.execution.payments.length) {
+    reject('Proyek ini sudah punya penawaran atau termin. Lanjutkan kontraknya di aplikasi OCN', 409)
+  }
+  const jumlah = termin.reduce((s, t) => s + t.nominal, 0)
+  if (jumlah !== total) reject(`Jumlah termin ${rp(jumlah)} tidak sama dengan nilai kontrak ${rp(total)}`)
+  const seen = []
+  let sum = 0
+  let before = 0
+  return termin.map((t) => {
+    assertNewTermin(seen, t.nama)
+    seen.push({ id: seen.length + 1, label: t.nama, amount: t.nominal })
+    sum += t.nominal
+    const upTo = Math.round((sum * 10000) / total)
+    const percent = (upTo - before) / 100
+    before = upTo
+    return { label: t.nama, trigger: t.pemicu, percent, amount: t.nominal, dueDate: t.jatuh_tempo }
+  })
+}

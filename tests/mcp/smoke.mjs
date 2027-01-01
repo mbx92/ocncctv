@@ -133,8 +133,28 @@ const salah = await ok('ocn_catat_pengeluaran', { ...dobel, tetap_catat: true })
 const betul = await ok('ocn_ubah_pengeluaran', { id: salah.id, nominal: 13000 })
 assert.deepEqual([betul.amount, betul.description, betul.category, betul.date], [13000, 'Smoke MCP', kategori, '2026-01-17'])
 
-const sysProject = await web('/api/system-projects', { name: 'Smoke sistem', customerName: 'Smoke' })
-const termin = await web(`/api/system-projects/${sysProject.id}/payments`, { label: 'DP', amount: 1_000_000 })
+const klien = `Smoke ${randomBytes(4).toString('hex')}`
+const sysProject = await ok('ocn_buat_proyek_sistem', { nama: 'Smoke sistem', klien, pic: 'Ibu Smoke' })
+assert.equal(sysProject.stage, 'prospect')
+assert.match((await call('ocn_buat_proyek_sistem', { nama: 'smoke sistem', klien })).text, /sudah ada/)
+const pindah = await ok('ocn_ubah_proyek_sistem', { id: sysProject.id, tahap: 'development' })
+assert.deepEqual([pindah.stage, pindah.picName, pindah.name], ['development', 'Ibu Smoke', 'Smoke sistem'])
+const termin = await ok('ocn_buat_termin', { proyek_sistem_id: sysProject.id, nama: 'DP', nominal: 1_000_000 })
+assert.match((await call('ocn_buat_termin', { proyek_sistem_id: sysProject.id, nama: 'dp', nominal: 5 })).text, /sudah ada/)
+const isiKontrak = (proyek_sistem_id, nilai_kontrak = 52_345_679) => ({
+  proyek_sistem_id, nilai_kontrak, mulai: '2026-01-05',
+  termin: [{ nama: 'DP', nominal: 20_000_000, pemicu: 'Tanda tangan' }, { nama: 'Termin 2', nominal: 5_500_000, jatuh_tempo: '2026-02-01' }, { nama: 'Pelunasan', nominal: 26_845_679 }]
+})
+assert.match((await call('ocn_buat_kontrak_sistem', isiKontrak(sysProject.id))).text, /di aplikasi/)
+const sysKontrak = await ok('ocn_buat_proyek_sistem', { nama: 'Smoke kontrak', klien })
+assert.match((await call('ocn_buat_kontrak_sistem', isiKontrak(sysKontrak.id, 50_000_000))).text, /tidak sama/)
+const kontrak = await ok('ocn_buat_kontrak_sistem', isiKontrak(sysKontrak.id))
+assert.deepEqual([kontrak.stage, kontrak.startedAt, kontrak.summary.contractValue], ['development', '2026-01-05', 52_345_679])
+assert.deepEqual(kontrak.payments.map((p) => [p.label, p.amount, p.trigger, p.dueDate]), [['DP', 20_000_000, 'Tanda tangan', undefined], ['Termin 2', 5_500_000, undefined, '2026-02-01'], ['Pelunasan', 26_845_679, undefined, undefined]])
+await ok('ocn_catat_bayar_termin', { proyek_sistem_id: sysKontrak.id, termin_id: kontrak.payments[0].id, nominal: 20_000_000, tanggal_bayar: today })
+const diDaftar = (await ok('ocn_cari_proyek_sistem', { cari: klien })).data.find((p) => p.id === sysKontrak.id)
+assert.equal(diDaftar.contract.value, 52_345_679)
+assert.match((await call('ocn_buat_kontrak_sistem', isiKontrak(sysKontrak.id))).text, /di aplikasi/)
 const bayar = { proyek_sistem_id: sysProject.id, termin_id: termin.id, tanggal_bayar: today }
 assert.match((await call('ocn_catat_bayar_termin', { ...bayar, nominal: 900_000 })).text, /Nilai termin/)
 const lunas = await ok('ocn_catat_bayar_termin', { ...bayar, nominal: 1_000_000 })
