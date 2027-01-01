@@ -133,6 +133,17 @@ const salah = await ok('ocn_catat_pengeluaran', { ...dobel, tetap_catat: true })
 const betul = await ok('ocn_ubah_pengeluaran', { id: salah.id, nominal: 13000 })
 assert.deepEqual([betul.amount, betul.description, betul.category, betul.date], [13000, 'Smoke MCP', kategori, '2026-01-17'])
 
+// Setoran modal: menambah modal dan kas, bukan omzet
+const modalAwal = (await ok('ocn_posisi_modal')).summary
+const setoran = { tanggal: today, nominal: 675_000, catatan: 'Smoke setoran' }
+const masuk = await ok('ocn_catat_setoran_modal', { ...setoran, tetap_catat: true })
+assert.deepEqual([masuk.type, masuk.date, masuk.amount, masuk.notes], ['deposit', today, 675_000, 'Smoke setoran'])
+assert.match((await call('ocn_catat_setoran_modal', { ...setoran, tanggal: '2026-01-17' })).text, /sudah ada setoran modal Rp 675\.000/)
+const modalAkhir = (await ok('ocn_posisi_modal')).summary
+assert.equal(modalAkhir.totalDeposit - modalAwal.totalDeposit, 675_000)
+assert.equal(modalAkhir.estimatedCash - modalAwal.estimatedCash, 675_000)
+assert.equal(modalAkhir.salesRevenue, modalAwal.salesRevenue)
+
 const klien = `Smoke ${randomBytes(4).toString('hex')}`
 const sysProject = await ok('ocn_buat_proyek_sistem', { nama: 'Smoke sistem', klien, pic: 'Ibu Smoke' })
 assert.equal(sysProject.stage, 'prospect')

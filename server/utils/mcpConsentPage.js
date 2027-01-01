@@ -56,7 +56,7 @@ ${error ? `<p class="e" role="alert">${esc(error)}</p>` : ''}
 ${account}
 <fieldset><legend>Hak akses</legend>
 <label class="o"><input type="radio" name="access" value="read"${canWrite ? '' : ' checked'}><span>Baca saja<small>Melihat laporan, proyek, RAB, stok, dan tagihan.</small></span></label>
-<label class="o"><input type="radio" name="access" value="write"${canWrite ? ' checked' : ''}><span>Baca dan catat<small>Juga membuat RAB, mencatat pengeluaran, jadwal, stok, dan pembayaran. Tidak bisa menghapus data.</small></span></label>
+<label class="o"><input type="radio" name="access" value="write"${canWrite ? ' checked' : ''}><span>Baca dan catat<small>Juga membuat RAB, mencatat pengeluaran, setoran modal, jadwal, stok, dan pembayaran. Tidak bisa menghapus data.</small></span></label>
 </fieldset>
 <button type="submit" name="decision" value="allow">Izinkan</button>
 <button type="submit" name="decision" value="deny" class="s" formnovalidate>Tolak</button>
