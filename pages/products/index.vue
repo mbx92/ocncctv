@@ -36,6 +36,7 @@ const cards = computed(() => {
   ]
 })
 const packText = (p) => (p.unitsPerPurchase > 1 ? `1 ${p.purchaseUnit || 'roll'} berisi ${formatNumber(p.unitsPerPurchase)} ${p.unit}` : '')
+const reservedText = (p) => p.reservedBy.map((r) => `${r.name} ${formatNumber(r.quantity)}`).join(', ')
 const subText = (p) => [p.supplier || 'Tanpa supplier', packText(p)].filter(Boolean).join(', ')
 function rowActions(p, withEdit) {
   return [
@@ -146,7 +147,9 @@ async function remove(p) {
             <tr>
               <th>Barang</th>
               <th>Status</th>
-              <th class="text-right">Stok</th>
+              <th class="text-right">Di gudang</th>
+              <th class="text-right">Dipesan proyek</th>
+              <th class="text-right">Bebas dipakai</th>
               <th class="text-right">Harga beli</th>
               <th class="text-right">Nilai</th>
               <th><span class="sr-only">Aksi</span></th>
@@ -168,6 +171,8 @@ async function remove(p) {
               </td>
               <td><span class="badge" :class="stockStatusBadge(p.status)">{{ stockStatusLabel(p.status) }}</span></td>
               <td class="num">{{ formatNumber(p.stockQuantity) }} {{ p.unit }}</td>
+              <td class="text-right"><template v-if="p.reservedQuantity"><span class="whitespace-nowrap">{{ formatNumber(p.reservedQuantity) }} {{ p.unit }}</span><span class="block text-xs text-ink-500">{{ reservedText(p) }}</span></template><template v-else>–</template></td>
+              <td class="text-right"><span class="badge whitespace-nowrap" :class="p.freeQuantity ? 'bg-green-100 text-green-700' : 'bg-ink-100 text-ink-700'">{{ formatNumber(p.freeQuantity) }} {{ p.unit }}</span></td>
               <td class="num">{{ formatIDR(p.pricePerUnit) }}</td>
               <td class="num font-medium">{{ formatIDR(p.value) }}</td>
               <td class="!py-1.5">
@@ -199,7 +204,7 @@ async function remove(p) {
             </div>
           </div>
           <div class="mt-1 flex items-center justify-between gap-2">
-            <p class="min-w-0 text-xs text-ink-600">Stok {{ formatNumber(p.stockQuantity) }} {{ p.unit }} / Beli {{ formatIDR(p.pricePerUnit) }}</p>
+            <p class="min-w-0 text-xs text-ink-600">Stok {{ formatNumber(p.stockQuantity) }} {{ p.unit }}<template v-if="p.reservedQuantity">, bebas {{ formatNumber(p.freeQuantity) }}, dipesan {{ reservedText(p) }}</template> / Beli {{ formatIDR(p.pricePerUnit) }}</p>
             <RowMenu class="-my-2 -mr-2" :items="rowActions(p, true)" :label="`Aksi untuk ${p.name}`" />
           </div>
         </li>

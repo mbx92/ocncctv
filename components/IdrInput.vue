@@ -6,6 +6,8 @@ const props = defineProps({
   required: Boolean,
   disabled: Boolean,
   min: { type: Number, default: 0 },
+  // Kosongkan kolom saat nilainya 0, untuk harga yang wajib diisi sendiri.
+  blankZero: Boolean,
   inputClass: { type: String, default: '' }
 })
 
@@ -26,6 +28,7 @@ function toInt(value) {
 }
 
 function formatId(value) {
+  if (props.blankZero && !toInt(value)) return ''
   return toInt(value).toLocaleString('id-ID')
 }
 

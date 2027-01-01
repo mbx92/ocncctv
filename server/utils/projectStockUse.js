@@ -3,18 +3,27 @@ import { usePackagingLot } from './packagingLots.js'
 import { isUnitItem } from './projectSurplus.js'
 import { normalizeProductStatus } from './projectStatus.js'
 import { loadProjectRequiredByPackaging } from './rabPurchase.js'
+import { loadStockReservations } from './stockReserve.js'
 
 const qtyOf = (value) => Math.max(Math.round(Number(value) || 0), 0)
 
 /**
  * Pilih lot untuk memenuhi `need`: lot yang dibeli untuk proyek ini dulu, lalu sisa terlama.
- * Lot milik proyek lain yang belum selesai tidak diambil.
+ * Dari lot milik proyek lain yang belum selesai, hanya kelebihan di atas kebutuhannya yang boleh
+ * diambil: `holds` = jumlah yang ditahan per proyek. Tanpa `holds`, seluruh lotnya ditahan.
  */
-export function planLotUsage({ lots, need, stock, projectId, openProjectIds = new Set() }) {
+export function planLotUsage({ lots, need, stock, projectId, openProjectIds = new Set(), holds = new Map() }) {
   let left = Math.min(qtyOf(need), qtyOf(stock))
   const own = (lot) => lot.originProjectId === projectId
+  const held = new Map(holds)
   const usable = lots
-    .filter((lot) => lot.remaining > 0 && (own(lot) || !openProjectIds.has(lot.originProjectId)))
+    .map((lot) => {
+      if (own(lot) || !openProjectIds.has(lot.originProjectId)) return lot
+      const hold = Math.min(held.get(lot.originProjectId) ?? Infinity, Math.max(lot.remaining, 0))
+      if (held.has(lot.originProjectId)) held.set(lot.originProjectId, held.get(lot.originProjectId) - hold)
+      return { ...lot, remaining: lot.remaining - hold }
+    })
+    .filter((lot) => lot.remaining > 0)
     .sort((a, b) => own(b) - own(a) || String(a.receivedDate).localeCompare(String(b.receivedDate)) || a.id - b.id)
   const picks = []
   for (const lot of usable) {
@@ -48,6 +57,7 @@ export async function consumeProjectStock(tx, schema, projectId, date) {
     ? await tx.select({ id: schema.products.id, status: schema.products.status }).from(schema.products).where(inArray(schema.products.id, originIds))
     : []
   const openProjectIds = new Set(origins.filter((p) => normalizeProductStatus(p.status) !== 'done').map((p) => p.id))
+  const reservations = await loadStockReservations(tx, schema)
   const total = (rows) => rows.reduce((sum, move) => sum + qtyOf(move.quantity), 0)
 
   const changes = []
@@ -65,13 +75,17 @@ export async function consumeProjectStock(tx, schema, projectId, date) {
     if (untracked > 0) {
       const [lot] = await tx
         .insert(schema.packagingLots)
-        .values({ packagingId: item.id, source: 'opening', quantityIn: untracked, receivedDate: date })
+        .values({ packagingId: item.id, source: 'opening', quantityIn: untracked, unitCost: item.pricePerUnit, receivedDate: date })
         .returning()
       itemLots.push({ ...lot, remaining: untracked })
     }
     // Roll milik proyek berjalan disisihkan; barang satuan yang tersisa di lot memang stok bebas.
     const reserved = isUnitItem(item) ? new Set() : openProjectIds
-    const picks = planLotUsage({ lots: itemLots, need, stock: fresh?.stock, projectId, openProjectIds: reserved })
+    const holds = new Map(
+      (reservations.get(item.id)?.projects || []).filter((p) => p.projectId !== projectId).map((p) => [p.projectId, p.own])
+    )
+    for (const id of openProjectIds) if (!holds.has(id)) holds.set(id, 0)
+    const picks = planLotUsage({ lots: itemLots, need, stock: fresh?.stock, projectId, openProjectIds: reserved, holds })
     for (const pick of picks) await usePackagingLot(tx, schema, { ...pick, projectId, date })
     const taken = total(picks)
     changes.push({ packagingId: item.id, name: item.name, unit: item.unit || '', returned: 0, taken, short: need - taken })

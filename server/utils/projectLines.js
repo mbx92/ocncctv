@@ -1,5 +1,5 @@
 import { asc, eq, inArray } from 'drizzle-orm'
-import { parseRabLines, presentRabLine } from './customOrders.js'
+import { loadRabLines, parseRabLines, presentRabLine, presentRabLines } from './customOrders.js'
 
 export async function loadProjectExtraLines(db, schema, productIds) {
   const ids = [...new Set((productIds || []).filter(Boolean))]
@@ -131,4 +131,24 @@ export async function replaceProjectRabAdjustments(tx, schema, productId, adjust
       quantity: row.quantity
     }))
   )
+}
+
+/** Barang proyek (RAB setelah pengurangan + tambahan, tanpa jasa) per proyek. */
+export async function loadProjectScopeLines(db, schema, productIds) {
+  const ids = [...new Set((productIds || []).filter(Boolean))]
+  const map = new Map(ids.map((id) => [id, []]))
+  if (!ids.length) return map
+  const rabs = await db
+    .select({ id: schema.customOrders.id, projectId: schema.customOrders.projectId })
+    .from(schema.customOrders)
+    .where(inArray(schema.customOrders.projectId, ids))
+  const lineMap = await loadRabLines(db, rabs.map((rab) => rab.id))
+  const adjustments = await loadProjectRabAdjustments(db, schema, ids)
+  for (const rab of rabs) {
+    const lines = applyRabAdjustments(presentRabLines(lineMap.get(rab.id)), adjustments.get(rab.projectId))
+    map.get(rab.projectId).push(...lines.map((line) => ({ ...line, source: 'rab' })))
+  }
+  for (const [id, lines] of await loadProjectExtraLines(db, schema, ids)) map.get(id).push(...lines)
+  for (const [id, lines] of map) map.set(id, lines.filter((line) => line.lineType !== 'service'))
+  return map
 }

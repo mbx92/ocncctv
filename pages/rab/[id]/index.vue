@@ -1,5 +1,6 @@
 <script setup>
 import {
+  ArchiveBoxIcon,
   ArrowDownTrayIcon,
   CheckIcon,
   DocumentTextIcon,
@@ -10,6 +11,7 @@ import {
   TrashIcon,
   XMarkIcon
 } from '@heroicons/vue/24/outline'
+import { leftoverNote } from '~/utils/rabStock.js'
 import { rabStatusLabel, rabStatusBadge } from '~/utils/rab.js'
 import { jobTypeLabel, jobTypeClass } from '~/utils/jobType.js'
 
@@ -50,6 +52,9 @@ const {
   isImage,
   formatSize
 } = useRabDetail(route.params.id)
+const { stock, stockSummary, stockFailed, recheckStock } = useRabStock(() => Number(route.params.id), lineDraft, canEdit)
+const stockIndex = ref(-1)
+const stockRow = computed(() => stock.value?.[stockIndex.value] || null)
 
 const projectId = computed(() => order.value?.projectId || order.value?.project?.id || null)
 const priceRows = computed(() => [
@@ -99,6 +104,14 @@ const costShare = computed(() => (totals.value.sale ? (totals.value.cost / total
             <dd class="font-semibold" :class="r.bad ? 'text-red-300' : ''">{{ formatIDR(r.value) }}</dd>
           </div>
         </dl>
+        <div v-if="stockSummary" class="mt-4 space-y-2.5 rounded-panel bg-ink-800 p-3.5 text-sm">
+          <p class="font-semibold">Kalau deal</p>
+          <dl class="space-y-2.5">
+            <div class="flex justify-between gap-3"><dt class="text-ink-300">Dari stok</dt><dd class="font-semibold">{{ formatIDR(stockSummary.stockValue) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-300">Perlu belanja</dt><dd class="font-semibold">{{ formatIDR(stockSummary.buyValue) }}</dd></div>
+          </dl>
+          <p v-if="leftoverNote(stock)" class="text-xs leading-4 text-ink-300">{{ leftoverNote(stock) }}</p>
+        </div>
         <div class="mt-5 grid gap-2">
           <NuxtLink v-if="projectId" :to="`/projects/${projectId}`" class="btn-primary"><FolderIcon />Buka proyek</NuxtLink>
           <button v-if="canEdit" type="button" class="btn-primary" :disabled="!!acting || savingLines" @click="markDeal"><CheckIcon />{{ acting === 'deal' ? 'Membuat proyek…' : 'Deal, buat proyek' }}</button>
@@ -114,7 +127,12 @@ const costShare = computed(() => (totals.value.sale ? (totals.value.cost / total
             <h2 class="panel-title">Isi RAB</h2>
             <span class="text-sm text-ink-500">{{ lineDraft.length }} baris</span>
           </div>
-          <RabLinesEditor v-model="lineDraft" :disabled="!canEdit" :margin-percent="marginPercent" :price-rounding="priceRounding" :show-totals="false" />
+          <div v-if="stockSummary?.fromStock" class="flex items-center gap-3 border-b border-ink-200 bg-green-50 px-4 py-3.5 text-sm md:px-6 max-md:mt-3">
+            <ArchiveBoxIcon class="h-5 w-5 shrink-0 text-green-700" />
+            <p class="text-ink-700"><span class="font-semibold text-ink-900">{{ stockSummary.fromStock }} barang bisa memakai stok.</span> {{ stockSummary.buyValue ? `Yang perlu dibeli tinggal ${formatIDR(stockSummary.buyValue)}.` : 'Tidak ada yang perlu dibeli.' }}</p>
+          </div>
+          <p v-if="stockFailed" class="px-4 pt-3 text-sm text-amber-700 md:px-6" role="status">Stok belum bisa dicek. <button type="button" class="link-action" @click="recheckStock">Coba lagi</button></p>
+          <RabLinesEditor v-model="lineDraft" :disabled="!canEdit" :margin-percent="marginPercent" :price-rounding="priceRounding" :show-totals="false" :stock="stock" @open-stock="stockIndex = $event" />
           <div class="border-t border-ink-200 p-4 md:px-6">
             <RabConsumableLot
               :lot-kind="lotKind"
@@ -167,6 +185,8 @@ const costShare = computed(() => (totals.value.sale ? (totals.value.cost / total
         </section>
       </div>
     </div>
+
+    <RabStockModal v-if="stockRow" :line="lineDraft[stockIndex]" :stock="stockRow" @close="stockIndex = -1" @linked="recheckStock" />
 
     <AppModal v-if="editing" title="Ubah data RAB" @close="editing = false">
       <form class="space-y-3" @submit.prevent="saveEdit">

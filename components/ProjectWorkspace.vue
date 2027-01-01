@@ -46,7 +46,6 @@ const isAdmin = computed(() => useState('authUser').value?.role === 'admin')
 const { data: product, refresh } = await useFetch(`/api/products/${id}`)
 const { data: materials, refresh: refreshMaterials } = await useFetch('/api/materials')
 const { data: settings } = await useFetch('/api/settings')
-const { data: suppliers, refresh: refreshSuppliers } = await useFetch('/api/suppliers')
 const { data: rabPurchaseStatus, refresh: refreshRabPurchaseStatus } = await useFetch(
   `/api/products/${id}/rab-purchase-status`
 )
@@ -292,206 +291,8 @@ const rabGoods = computed(() => catalogLines(rabLive.value))
 const rabJasa = computed(() => serviceLines(rabLive.value))
 
 const showRabPurchase = ref(false)
-const showRabSuppliers = ref(false)
-const rabPurchaseDraft = ref(null)
-const rabPurchaseLoading = ref(false)
-const rabPurchaseSaving = ref(false)
-const rabPurchaseError = ref('')
-const rabPurchaseForm = ref({
-  date: todayStr(),
-  supplier: '',
-  notes: '',
-  shippingFee: 0,
-  platformFee: 0
-})
-const rabPurchaseSelected = ref({})
-const rabSupplierForm = ref({ name: '', notes: '' })
-const rabSupplierError = ref('')
-const rabSupplierSaving = ref(false)
-
-function pickRabSupplier(preferred) {
-  const list = suppliers.value || []
-  if (preferred && list.some((s) => s.name === preferred)) return preferred
-  return list[0]?.name || preferred || ''
-}
-
-function openRabSuppliers() {
-  rabSupplierForm.value = { name: '', notes: '' }
-  rabSupplierError.value = ''
-  showRabSuppliers.value = true
-}
-
-async function saveRabSupplier() {
-  rabSupplierError.value = ''
-  rabSupplierSaving.value = true
-  try {
-    const created = await $fetch('/api/suppliers', { method: 'POST', body: rabSupplierForm.value })
-    await refreshSuppliers()
-    rabPurchaseForm.value.supplier = created.name
-    rabSupplierForm.value = { name: '', notes: '' }
-    useToast().success(`Supplier "${created.name}" ditambahkan.`)
-  } catch (e) {
-    rabSupplierError.value = e.data?.statusMessage || 'Gagal menambah supplier'
-  } finally {
-    rabSupplierSaving.value = false
-  }
-}
-
-async function removeRabSupplier(s) {
-  if (!(await useConfirm().confirm(`Hapus supplier "${s.name}"? Pembelian lama tetap tersimpan.`))) return
-  try {
-    await $fetch(`/api/suppliers/${s.id}`, { method: 'DELETE' })
-    await refreshSuppliers()
-    if (rabPurchaseForm.value.supplier === s.name) {
-      rabPurchaseForm.value.supplier = pickRabSupplier(rabPurchaseDraft.value?.suggestedSupplier)
-    }
-  } catch (e) {
-    useToast().error(e.data?.statusMessage || 'Gagal menghapus')
-  }
-}
-
-const rabPurchaseSelectedLines = computed(() =>
-  (rabPurchaseDraft.value?.lines || []).filter(
-    (line, index) => rabPurchaseSelected.value[line.key || `row:${index}`]
-  )
-)
-const rabPurchaseSelectedCount = computed(() => rabPurchaseSelectedLines.value.length)
-const rabPurchaseAllSelected = computed(() => {
-  const lines = rabPurchaseDraft.value?.lines || []
-  return lines.length > 0 && lines.every((line, index) => rabPurchaseSelected.value[line.key || `row:${index}`])
-})
-const rabPurchaseGoodsTotal = computed(() =>
-  rabPurchaseSelectedLines.value.reduce(
-    (sum, line) => sum + Math.round((Number(line.quantity) || 0) * (Number(line.unitPrice) || 0)),
-    0
-  )
-)
-const rabPurchaseGrandTotal = computed(() => {
-  const shipping = Math.max(Math.round(Number(rabPurchaseForm.value.shippingFee) || 0), 0)
-  const platform = Math.max(Math.round(Number(rabPurchaseForm.value.platformFee) || 0), 0)
-  return rabPurchaseGoodsTotal.value + shipping + platform
-})
-// "Perlu 480 meter, 1 roll 305 meter, sudah dibeli 2, stok 14"
-function rabNeedText(line, unit) {
-  return [
-    line.requiredQuantity != null && `perlu ${formatNumber(line.requiredQuantity)} ${unit || ''}`.trim(),
-    line.conversionHint,
-    line.alreadyPurchased && `sudah dibeli ${formatNumber(line.alreadyPurchased)}`,
-    line.stockAvailable && `stok ${formatNumber(line.stockAvailable)}`,
-    line.source === 'extra' && 'tambahan di luar RAB'
-  ].filter(Boolean).join(', ')
-}
-const rabPurchaseRows = computed(() => (rabPurchaseDraft.value?.lines || []).map((line, index) => {
-  const key = rabLineKey(line, index)
-  const need = rabNeedText(line, line.requiredUnit || line.stockUnit)
-  const [status, badge] = line.stockCovered ? ['Stok cukup', 'bg-green-100 text-green-700'] : line.matchStatus === 'matched' ? ['Gudang', 'bg-accent-100 text-accent-700'] : ['Produk baru', 'bg-amber-100 text-amber-700']
-  return { key, index, line, status, badge, checked: Boolean(rabPurchaseSelected.value[key]), need: need && need[0].toUpperCase() + need.slice(1), qty: `${formatNumber(line.quantity)} ${line.unit}`, amount: line.quantity * line.unitPrice }
-}))
-
-function rabLineKey(line, index) {
-  return line.key || `row:${index}`
-}
-
-function initRabPurchaseSelection(draft) {
-  const next = {}
-  for (const [index, line] of (draft?.lines || []).entries()) {
-    next[rabLineKey(line, index)] = !line.stockCovered
-  }
-  rabPurchaseSelected.value = next
-}
-
-function toggleRabPurchaseLine(line, index, checked) {
-  rabPurchaseSelected.value = {
-    ...rabPurchaseSelected.value,
-    [rabLineKey(line, index)]: checked
-  }
-}
-
-function selectAllRabPurchaseLines(on) {
-  const next = {}
-  for (const [index, line] of (rabPurchaseDraft.value?.lines || []).entries()) {
-    next[rabLineKey(line, index)] = on
-  }
-  rabPurchaseSelected.value = next
-}
-
-async function openRabPurchase() {
-  rabPurchaseError.value = ''
-  rabPurchaseLoading.value = true
-  showRabPurchase.value = true
-  try {
-    const draft = await $fetch(`/api/products/${id}/rab-purchase-draft`)
-    rabPurchaseDraft.value = draft
-    initRabPurchaseSelection(draft)
-    rabPurchaseForm.value = {
-      date: todayStr(),
-      supplier: pickRabSupplier(draft.suggestedSupplier),
-      notes: `Kebutuhan proyek, ${draft.projectName || product.value?.name || ''}`,
-      shippingFee: 0,
-      platformFee: 0
-    }
-  } catch (e) {
-    rabPurchaseError.value = e.data?.statusMessage || 'Gagal memuat kebutuhan RAB'
-    rabPurchaseDraft.value = null
-  } finally {
-    rabPurchaseLoading.value = false
-  }
-}
-
-function closeRabPurchase() {
-  showRabPurchase.value = false
-  rabPurchaseDraft.value = null
-  rabPurchaseSelected.value = {}
-  rabPurchaseError.value = ''
-}
-
-async function submitRabPurchase() {
-  rabPurchaseError.value = ''
-  const selectedKeys = (rabPurchaseDraft.value?.lines || [])
-    .map((line, index) => (rabPurchaseSelected.value[rabLineKey(line, index)] ? rabLineKey(line, index) : null))
-    .filter(Boolean)
-  if (!selectedKeys.length) {
-    rabPurchaseError.value = 'Centang minimal satu barang untuk pesanan ini.'
-    return
-  }
-  rabPurchaseSaving.value = true
-  try {
-    const res = await $fetch(`/api/products/${id}/purchases/from-rab`, {
-      method: 'POST',
-      body: {
-        ...rabPurchaseForm.value,
-        selectedKeys,
-        createMissingPackaging: true,
-        category: 'packaging'
-      }
-    })
-    await refreshRabPurchaseStatus()
-    try {
-      const draft = await $fetch(`/api/products/${id}/rab-purchase-draft`)
-      rabPurchaseDraft.value = draft
-      initRabPurchaseSelection(draft)
-      rabPurchaseForm.value = {
-        ...rabPurchaseForm.value,
-        shippingFee: 0,
-        platformFee: 0,
-        notes: `Kebutuhan proyek, ${draft.projectName || product.value?.name || ''}`
-      }
-      const left = draft.lines?.length || 0
-      useToast().success(
-        left
-          ? `Pembelian tercatat, ${formatIDR(res.purchase?.totalAmount || 0)}. ${left} barang tersisa untuk pesanan berikutnya.`
-          : `Pembelian tercatat, ${formatIDR(res.purchase?.totalAmount || 0)}`
-      )
-    } catch {
-      useToast().success(`Pembelian tercatat, ${formatIDR(res.purchase?.totalAmount || 0)}`)
-      closeRabPurchase()
-    }
-  } catch (e) {
-    rabPurchaseError.value = e.data?.statusMessage || 'Gagal mencatat pembelian'
-  } finally {
-    rabPurchaseSaving.value = false
-  }
-}
+const rabPurchaseLabel = computed(() => (rabPurchaseStatus.value?.lineCount ? 'Beli kebutuhan' : 'Kebutuhan dari stok'))
+const onRabPurchased = () => Promise.all([refresh(), refreshRabPurchaseStatus()])
 
 function setRabQty(line, value) {
   const original = Number(line.originalQuantity ?? line.quantity) || 0
@@ -751,7 +552,8 @@ const liveFinance = computed(() =>
     materialCost.value,
     consumableLot.value.amount,
     projectExpenses.value,
-    saleDiscount.value
+    saleDiscount.value,
+    product.value?.finance?.actualCost
   )
 )
 const jasaLines = computed(() => serviceLines(scopeLines.value).filter((line) => (Number(line.quantity) || 0) > 0))
@@ -1145,9 +947,20 @@ const headerMenu = computed(() => [
   isAdmin.value && { label: 'Ubah info', icon: PencilSquareIcon, onClick: openInfo },
   isAdmin.value && ['in_progress', 'done'].includes(projectPhase.value) && { label: 'Ubah tanggal', icon: CalendarDaysIcon, onClick: openDates },
   product.value?.rab && { label: 'Buka RAB', icon: ClipboardDocumentListIcon, to: `/rab/${product.value.rab.id}` },
-  canRabPurchase.value && { label: 'Beli kebutuhan', icon: TruckIcon, onClick: openRabPurchase },
+  canRabPurchase.value && { label: rabPurchaseLabel.value, icon: TruckIcon, onClick: () => { showRabPurchase.value = true } },
   isAdmin.value && projectPhase.value === 'done' && { label: 'Buka lagi proyek', icon: ArrowUturnLeftIcon, disabled: !!actingStatus.value, onClick: reopenProject }
 ])
+// Modal nyata: harga nota, harga beli stok lama, dan perkiraan untuk yang belum ada notanya.
+const actualCostRows = computed(() => {
+  const cost = liveFinance.value.actualCost
+  if (!cost) return []
+  return [
+    { label: 'Dibeli, harga nota', value: cost.bought },
+    { label: 'Dari stok, harga beli dulu', value: cost.stock },
+    { label: 'Belum ada nota, harga RAB', value: cost.estimate },
+    { label: 'Perlengkapan terpakai', value: liveFinance.value.materialCost }
+  ].filter((row) => row.value)
+})
 // Rincian dari pendapatan sampai laba, untuk tab Revenue & upah.
 const profitRows = computed(() => {
   const f = liveFinance.value
@@ -1156,7 +969,7 @@ const profitRows = computed(() => {
     { label: 'Jasa', value: f.serviceSale },
     f.discountAmount && { label: projectSale.value?.discountKind === 'percent' && projectSale.value?.discountPercent ? `Diskon ${projectSale.value.discountPercent}%` : 'Diskon', value: -f.discountAmount },
     { label: 'Total pendapatan', value: f.revenue, strong: true },
-    { label: 'Modal barang', note: f.materialCost ? `termasuk perlengkapan terpakai ${formatIDR(f.materialCost)}` : '', value: -f.goodsCost },
+    { label: 'Modal barang', note: [f.actualCost && `harga nyata, di RAB ${formatIDR(f.rabGoodsCost)}`, f.materialCost && `termasuk perlengkapan terpakai ${formatIDR(f.materialCost)}`].filter(Boolean).join(', '), value: -f.goodsCost },
     { label: 'Upah teknisi', value: -f.wageTotal },
     commissionTotal.value && { label: 'Komisi', value: -commissionTotal.value },
     otherExpenseTotal.value && { label: 'Pengeluaran terkait', value: -otherExpenseTotal.value },
@@ -1215,7 +1028,7 @@ watch(tab, showActiveTab, { flush: 'post' })
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <NuxtLink v-if="product.rab" :to="`/rab/${product.rab.id}`" class="btn-secondary hidden lg:inline-flex"><ClipboardDocumentListIcon />Buka RAB</NuxtLink>
-          <button v-if="canRabPurchase" type="button" class="btn-secondary hidden lg:inline-flex" @click="openRabPurchase"><TruckIcon />Beli kebutuhan</button>
+          <button v-if="canRabPurchase" type="button" class="btn-secondary hidden lg:inline-flex" @click="showRabPurchase = true"><TruckIcon />{{ rabPurchaseLabel }}</button>
           <button v-if="projectPhase === 'in_progress'" type="button" class="btn-primary" :disabled="!!actingStatus" @click="completeProject">
             <CheckIcon /><template v-if="actingStatus === 'complete'">Menyimpan…</template><template v-else><span class="hidden sm:inline">Tandai selesai</span><span class="sm:hidden">Selesai</span></template>
           </button>
@@ -1615,7 +1428,8 @@ watch(tab, showActiveTab, { flush: 'post' })
           <dl class="mt-2 space-y-2.5 text-sm">
             <div class="flex justify-between gap-3"><dt class="text-ink-500">Pendapatan</dt><dd class="font-semibold">{{ formatIDR(liveFinance.revenue) }}</dd></div>
             <div v-if="liveFinance.discountAmount" class="flex justify-between gap-3"><dt class="text-ink-500">Diskon</dt><dd>{{ formatIDR(liveFinance.discountAmount) }}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-ink-500">Modal barang</dt><dd class="font-semibold">{{ formatIDR(liveFinance.goodsCost) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-ink-500">Modal barang<span v-if="liveFinance.actualCost" class="block text-xs">di RAB {{ formatIDR(liveFinance.rabGoodsCost) }}</span></dt><dd class="font-semibold">{{ formatIDR(liveFinance.goodsCost) }}</dd></div>
+            <div v-for="row in actualCostRows" :key="row.label" class="flex justify-between gap-3 border-l-2 border-ink-200 pl-3 text-xs"><dt class="text-ink-500">{{ row.label }}</dt><dd>{{ formatIDR(row.value) }}</dd></div>
             <div v-if="liveFinance.wageTotal" class="flex justify-between gap-3"><dt class="text-ink-500">Upah teknisi</dt><dd class="font-semibold">{{ formatIDR(liveFinance.wageTotal) }}</dd></div>
             <div v-if="commissionTotal" class="flex justify-between gap-3"><dt class="text-ink-500">Komisi</dt><dd class="font-semibold">{{ formatIDR(commissionTotal) }}</dd></div>
             <div v-if="otherExpenseTotal" class="flex justify-between gap-3"><dt class="text-ink-500">Pengeluaran</dt><dd class="font-semibold">{{ formatIDR(otherExpenseTotal) }}</dd></div>
@@ -1660,115 +1474,7 @@ watch(tab, showActiveTab, { flush: 'post' })
       @changed="refreshTechnicians"
     />
 
-    <AppModal v-if="showRabPurchase" title="Beli kebutuhan proyek" subtitle="Centang barang untuk pesanan ini, sisanya bisa dibeli ke supplier lain." size="lg" @close="closeRabPurchase">
-      <p v-if="rabPurchaseLoading" class="py-10 text-center text-sm text-ink-500" role="status">Memuat kebutuhan dari RAB…</p>
-      <form v-else class="space-y-4" @submit.prevent="submitRabPurchase">
-        <div v-if="rabPurchaseRows.length">
-          <ul class="divide-y divide-ink-200 md:hidden">
-            <li v-for="r in rabPurchaseRows" :key="r.key">
-              <label class="flex items-start gap-3 py-3">
-                <input type="checkbox" class="check mt-0.5" :checked="r.checked" @change="toggleRabPurchaseLine(r.line, r.index, $event.target.checked)" />
-                <span class="min-w-0 flex-1">
-                  <span class="block break-words text-sm font-medium">{{ r.line.name }}</span>
-                  <span class="block text-xs text-ink-500">{{ r.need }}</span>
-                  <span class="block text-xs text-ink-600">{{ r.qty }}, {{ formatIDR(r.line.unitPrice) }}</span>
-                </span>
-                <span class="shrink-0 text-right"><span class="block text-sm font-semibold">{{ formatIDR(r.amount) }}</span><span class="badge mt-1" :class="r.badge">{{ r.status }}</span></span>
-              </label>
-            </li>
-          </ul>
-          <div class="hidden max-h-[22rem] overflow-y-auto rounded-panel border border-ink-200 md:block">
-            <table class="table-std">
-              <thead class="sticky top-0 z-10 bg-ink-50">
-                <tr>
-                  <th class="w-10"><input type="checkbox" class="check align-middle" aria-label="Pilih semua" :checked="rabPurchaseAllSelected" :indeterminate="rabPurchaseSelectedCount > 0 && !rabPurchaseAllSelected" @change="selectAllRabPurchaseLines($event.target.checked)" /></th>
-                  <th>Barang</th><th>Beli</th><th class="text-right">Harga</th><th>Status</th><th class="text-right">Jumlah</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="r in rabPurchaseRows" :key="r.key">
-                  <td><input type="checkbox" class="check align-middle" :checked="r.checked" :aria-label="`Pilih ${r.line.name}`" @change="toggleRabPurchaseLine(r.line, r.index, $event.target.checked)" /></td>
-                  <td><span class="block font-medium">{{ r.line.name }}</span><span class="block text-xs text-ink-500">{{ r.need }}</span></td>
-                  <td class="whitespace-nowrap">{{ r.qty }}</td>
-                  <td class="num">{{ formatIDR(r.line.unitPrice) }}</td>
-                  <td><span class="badge whitespace-nowrap" :class="r.badge">{{ r.status }}</span></td>
-                  <td class="num font-medium">{{ formatIDR(r.amount) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="mt-3 text-xs text-ink-500">Kabel roll dibeli utuh. Sisa meter masuk stok gudang.</p>
-        </div>
-
-        <details v-if="rabPurchaseDraft?.skippedLines?.length" class="note-box bg-green-100 text-green-700">
-          <summary class="cursor-pointer font-medium">{{ rabPurchaseDraft.skippedLines.length }} barang sudah terpenuhi</summary>
-          <ul class="mt-2 space-y-1">
-            <li v-for="(line, i) in rabPurchaseDraft.skippedLines" :key="i">{{ line.name }}: {{ rabNeedText(line, line.unit) }}</li>
-          </ul>
-        </details>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div class="date-field col-span-2 sm:col-span-1"><span class="label">Tanggal</span><DateInput v-model="rabPurchaseForm.date" required /></div>
-          <div class="col-span-2 min-w-0 sm:col-span-1">
-            <div class="flex items-baseline justify-between"><span class="label">Supplier</span><button type="button" class="link-action" @click="openRabSuppliers">Kelola</button></div>
-            <AppSelect v-model="rabPurchaseForm.supplier" :options="(suppliers || []).map((s) => ({ value: s.name, label: s.name }))" placeholder="Pilih supplier" search-placeholder="Cari supplier…" required aria-label="Supplier" />
-          </div>
-          <div><label class="label">Ongkir</label><IdrInput v-model="rabPurchaseForm.shippingFee" input-class="w-full" /></div>
-          <div><label class="label">Biaya platform</label><IdrInput v-model="rabPurchaseForm.platformFee" input-class="w-full" /></div>
-          <div class="col-span-2"><label class="label" for="rab-buy-notes">Catatan</label><input id="rab-buy-notes" v-model="rabPurchaseForm.notes" class="input" placeholder="Opsional" /></div>
-        </div>
-
-        <dl class="sum-box">
-          <div><dt>Subtotal barang</dt><dd>{{ formatIDR(rabPurchaseGoodsTotal) }}</dd></div>
-          <div v-if="rabPurchaseGrandTotal !== rabPurchaseGoodsTotal"><dt>Ongkir dan biaya platform</dt><dd>{{ formatIDR(rabPurchaseGrandTotal - rabPurchaseGoodsTotal) }}</dd></div>
-          <div class="sum-box__total"><dt>Total pembelian</dt><dd>{{ formatIDR(rabPurchaseGrandTotal) }}</dd></div>
-        </dl>
-
-        <p v-if="rabPurchaseError" class="note-box bg-red-100 text-red-600" role="alert">{{ rabPurchaseError }}</p>
-        <div class="flex flex-wrap items-center justify-end gap-2">
-          <p class="w-full text-center text-sm text-ink-500 sm:mr-auto sm:w-auto">{{ rabPurchaseSelectedCount }} dari {{ rabPurchaseRows.length }} barang dipilih</p>
-          <button type="button" class="btn-secondary max-sm:flex-1" @click="closeRabPurchase">Batal</button>
-          <button type="submit" class="btn-primary max-sm:flex-1" :disabled="rabPurchaseSaving || !rabPurchaseSelectedCount"><CheckIcon />{{ rabPurchaseSaving ? 'Mencatat…' : rabPurchaseSelectedCount ? `Catat ${rabPurchaseSelectedCount} barang` : 'Pilih barang' }}</button>
-        </div>
-      </form>
-    </AppModal>
-
-    <AppModal v-if="showRabSuppliers" title="Supplier" nested @close="showRabSuppliers = false">
-      <div class="space-y-4">
-        <form class="space-y-3" @submit.prevent="saveRabSupplier">
-          <div>
-            <label class="label">Nama supplier baru</label>
-            <input v-model="rabSupplierForm.name" class="input" required placeholder="PL TUNAS JAYA ELEKTRONIK" />
-          </div>
-          <div>
-            <label class="label">Catatan</label>
-            <input v-model="rabSupplierForm.notes" class="input" placeholder="Opsional" />
-          </div>
-          <p v-if="rabSupplierError" class="text-sm text-red-600">{{ rabSupplierError }}</p>
-          <div class="flex justify-end">
-            <button type="submit" class="btn-primary" :disabled="rabSupplierSaving">
-              <CheckIcon class="w-4 h-4" />{{ rabSupplierSaving ? 'Menyimpan...' : 'Tambah' }}
-            </button>
-          </div>
-        </form>
-
-        <div>
-          <div class="label">Daftar supplier</div>
-          <ul v-if="suppliers?.length" class="border border-ink-200 rounded-panel divide-y divide-ink-100 max-h-56 overflow-y-auto">
-            <li v-for="s in suppliers" :key="s.id" class="flex items-center gap-2 px-3 py-2">
-              <div class="min-w-0 flex-1">
-                <div class="font-medium text-sm truncate">{{ s.name }}</div>
-                <div v-if="s.notes" class="text-xs text-ink-400 truncate">{{ s.notes }}</div>
-              </div>
-              <button type="button" class="btn-action-danger" @click="removeRabSupplier(s)">
-                <TrashIcon class="w-3.5 h-3.5" />
-              </button>
-            </li>
-          </ul>
-          <p v-else class="text-sm text-ink-500 py-3 text-center">Belum ada supplier. Tambahkan lewat form di atas.</p>
-        </div>
-      </div>
-    </AppModal>
+    <RabPurchaseModal v-if="showRabPurchase" :project-id="id" :project-name="product.name" @close="showRabPurchase = false" @saved="onRabPurchased" />
 
     <AppModal v-if="showInfo" title="Ubah info proyek" @close="showInfo = false">
       <form class="space-y-3" @submit.prevent="saveInfo">

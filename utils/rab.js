@@ -87,7 +87,9 @@ export function summarizeProjectRevenue(
   materialCost = 0,
   lotSale = 0,
   projectExpenses = 0,
-  discountAmount = 0
+  discountAmount = 0,
+  // Modal nyata dari nota dan stok; null = pakai modal di RAB.
+  actualCost = null
 ) {
   let goodsSale = 0
   let goodsCost = 0
@@ -104,7 +106,8 @@ export function summarizeProjectRevenue(
   const supplies = Math.max(Math.round(Number(materialCost) || 0), 0)
   const lot = Math.max(Math.round(Number(lotSale) || 0), 0)
   goodsSale += lot
-  goodsCost += supplies
+  const rabGoodsCost = goodsCost + supplies
+  goodsCost = (actualCost ? actualCost.total : goodsCost) + supplies
   const wageTotal = (wages || []).reduce((sum, row) => sum + Math.max(Math.round(Number(row.amount) || 0), 0), 0)
   const expenseTotal = projectExpenseTotal(projectExpenses)
   const grossRevenue = goodsSale + serviceSale
@@ -113,6 +116,8 @@ export function summarizeProjectRevenue(
   return {
     goodsSale,
     goodsCost,
+    rabGoodsCost,
+    actualCost,
     serviceSale,
     materialCost: supplies,
     lotSale: lot,

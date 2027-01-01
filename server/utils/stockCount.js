@@ -113,7 +113,7 @@ export async function applyStockCount(tx, schema, { date, note, username, lines 
     for (const row of goods) {
       const own = lots.filter((l) => l.packagingId === row.itemId).map((l) => ({ ...l, remaining: l.quantityIn - (used.get(l.id) || 0) }))
       const { add, take } = planLotCorrection(own, row.counted)
-      if (add) await tx.insert(schema.packagingLots).values({ packagingId: row.itemId, source: 'opening', quantityIn: add, receivedDate: date })
+      if (add) await tx.insert(schema.packagingLots).values({ packagingId: row.itemId, source: 'opening', quantityIn: add, unitCost: row.pricePerUnit, receivedDate: date })
       if (take.length) await tx.insert(schema.packagingLotMoves).values(take.map((t) => ({ ...t, date, affectsStock: true, stockCountId: count.id })))
       await tx.update(schema.packaging).set({ stockQuantity: row.counted }).where(eq(schema.packaging.id, row.itemId))
     }
