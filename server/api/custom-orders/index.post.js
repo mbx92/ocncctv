@@ -1,5 +1,6 @@
 import { useDb, schema } from '../../db/index.js'
 import { logAudit } from '../../utils/audit.js'
+import { resolveCustomer } from '../../utils/customers.js'
 import { parseCustomOrderBody, replaceRabLines, withRabTotals } from '../../utils/customOrders.js'
 
 export default defineEventHandler(async (event) => {
@@ -7,9 +8,10 @@ export default defineEventHandler(async (event) => {
   const { header, lines } = parseCustomOrderBody(body, { allowEmptyLines: true, requireJobType: true })
   const db = useDb()
   const row = await db.transaction(async (tx) => {
+    const customer = await resolveCustomer(tx, body)
     const [created] = await tx
       .insert(schema.customOrders)
-      .values({ ...header, status: 'draft', channel: 'direct' })
+      .values({ ...header, ...customer, status: 'draft', channel: 'direct' })
       .returning()
     await replaceRabLines(tx, created.id, lines || [])
     return created

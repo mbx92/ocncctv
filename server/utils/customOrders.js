@@ -69,7 +69,8 @@ export function parseRabLines(raw) {
 }
 
 export function parseCustomOrderBody(body, { allowEmptyLines = false, requireJobType = false } = {}) {
-  if (!body.date || !String(body.customerName || '').trim() || !String(body.title || '').trim()) {
+  // customerId saja cukup: namanya diisi resolveCustomer dari data pelanggan.
+  if (!body.date || !(String(body.customerName || '').trim() || Number(body.customerId) > 0) || !String(body.title || '').trim()) {
     throw createError({ statusCode: 400, statusMessage: 'Tanggal, nama pelanggan, dan judul wajib diisi' })
   }
   const hasLines = Array.isArray(body.lines)
@@ -83,7 +84,7 @@ export function parseCustomOrderBody(body, { allowEmptyLines = false, requireJob
   const materialId = body.materialId ? Number(body.materialId) : null
   const header = {
     date: body.date,
-    customerName: String(body.customerName).trim(),
+    customerName: String(body.customerName || '').trim(),
     title: String(body.title).trim(),
     quantity: 1,
     materialId: Number.isInteger(materialId) && materialId > 0 ? materialId : null,

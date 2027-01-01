@@ -114,7 +114,7 @@ export function parseProjectBody(body = {}, { partial = false } = {}) {
   }
   if (!partial || has('customerName')) {
     out.customerName = text(body.customerName, 200)
-    if (!out.customerName) throw createError({ statusCode: 400, statusMessage: 'Nama klien wajib diisi' })
+    if (!out.customerName && !(Number(body.customerId) > 0)) throw createError({ statusCode: 400, statusMessage: 'Nama klien wajib diisi' })
   }
   for (const k of ['customerContact', 'customerAddress', 'picName', 'kind', 'nextAction', 'contractNumber', 'team']) {
     if (!partial || has(k)) out[k] = text(body[k], 500)

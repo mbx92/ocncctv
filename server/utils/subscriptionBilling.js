@@ -183,6 +183,7 @@ export async function createSubscriptionFromProject(tx, project, { anchorDate, i
     projectId: project.id,
     name: `Pemeliharaan ${project.name}`.slice(0, 200),
     customerName: project.customerName,
+    customerId: project.customerId,
     customerContact: project.customerContact,
     cycle: quote?.recurringCycle || 'monthly',
     anchorDate

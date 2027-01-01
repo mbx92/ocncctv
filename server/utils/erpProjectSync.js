@@ -1,5 +1,6 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import { useDb, schema } from '../db/index.js'
+import { resolveCustomer } from './customers.js'
 import { replaceProjectExtraLines } from './projectLines.js'
 import { replaceProjectTechnicianWages } from './projectWages.js'
 
@@ -228,12 +229,15 @@ export async function syncCompletedErpProjects({ baseUrl, apiKey, projectIds }) 
       await db.update(schema.products).set(productValues).where(eq(schema.products.id, productId))
       updated += 1
     } else {
+      // Nama dari ERP hanya dicocokkan; pelanggan baru dibuat di OCN.
+      const { customerId } = await resolveCustomer(db, { customerName: mapped.customerName }, null, { create: false })
       const [row] = await db
         .insert(schema.products)
         .values({
           erpProjectId: mapped.erpProjectId,
           status: 'pending',
-          ...productValues
+          ...productValues,
+          customerId
         })
         .returning({ id: schema.products.id })
       productId = row.id

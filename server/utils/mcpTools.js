@@ -8,6 +8,7 @@ import { CONNECTION_CHECKS, checkConnections } from './mcpConnections.js'
 import { assertNewDeposit, assertNewSystemProject, assertNewTermin, contractTerms, assertNotRecorded, purchaseBody, purchaseTotal, systemCostKindOf, systemProjectBody } from './mcpRecords.js'
 import { SYSTEM_PROJECT_STAGE_VALUES } from '../../utils/systemQuote.js'
 import { detailOf, matchesQuery, pageOf, pickFields } from './mcpFormat.js'
+import { matchesCustomer } from '../../utils/customers.js'
 
 // Daftar tool MCP. Tiap tool memanggil endpoint /api yang sama dengan halaman OCN
 // (`api`), jadi validasi, RBAC, dan log aktivitas tidak ditulis ulang di sini.
@@ -36,6 +37,18 @@ const SALE_FIELDS = ['id', 'date', 'invoiceNumber', 'customerName', 'productName
 const EXPENSE_FIELDS = ['id', 'date', 'category', 'categoryName', 'description', 'amount', 'productName', 'technicianName', 'systemProjectName', 'fromPurchase']
 const SUBSCRIPTION_FIELDS = ['id', 'name', 'customerName', 'projectName', 'cycle', 'status', 'amount', 'cost', 'nextDueDate', 'openInvoice', 'scheduledChange', 'suspendedAt']
 const SUB_INVOICE_FIELDS = ['id', 'number', 'customerName', 'status', 'total', 'issueDate', 'dueDate', 'paidAt', 'periodStart', 'periodEnd', 'overdue', 'subscriptions']
+
+const CUSTOMER_FIELDS = ['id', 'name', 'contactName', 'phone', 'address', 'payerNames', 'notes', 'archivedAt', 'work', 'ongoing', 'waitingRab', 'paid', 'unpaid', 'waiting', 'firstDate', 'lastDate']
+const pelangganId = id('pelanggan dari ocn_cari_pelanggan; lebih pasti daripada nama').optional()
+const customerInput = {
+  kontak: z.string().trim().max(200).optional().describe('Nama orang yang dihubungi'),
+  whatsapp: z.string().trim().max(50).optional(),
+  alamat: z.string().trim().max(500).optional(),
+  pengirim_transfer: z.array(text()).max(20).optional().describe('Nama pengirim seperti di mutasi bank; mengganti daftar lama'),
+  catatan: z.string().trim().max(5000).optional()
+}
+const customerBody = (a) => ({ name: a.nama, contactName: a.kontak, phone: a.whatsapp, address: a.alamat, payerNames: a.pengirim_transfer, notes: a.catatan, archived: a.arsip })
+const LINK_INPUT = { rab: 'RAB', proyek: 'proyek CCTV', proyek_sistem: 'proyek sistem', langganan: 'langganan', jadwal: 'jadwal kalender' }
 
 const systemProjectInput = {
   kontak: text(500).optional().describe('Telepon atau email klien'),
@@ -122,6 +135,26 @@ export const MCP_TOOLS = [
     description: 'Setoran dan penarikan modal, estimasi kas, piutang, dan nilai aset peralatan.',
     input: {},
     run: async (_a, { api }) => detailOf(await api('/api/capital'))
+  },
+  {
+    name: 'ocn_cari_pelanggan',
+    title: 'Cari pelanggan',
+    description: 'Daftar pelanggan dengan kontak, pekerjaan, uang yang sudah dan belum dibayar. Kata kunci juga dicocokkan ke nomor WhatsApp dan nama pengirim transfer, jadi pakai ini untuk mengenali uang masuk di mutasi bank. Satu nama pengirim bisa milik lebih dari satu pelanggan: tanyakan ke user bila hasilnya lebih dari satu.',
+    input: { ...search, ...paging },
+    async run(a, { api }) {
+      const { customers } = await api('/api/customers')
+      return pageOf(customers.filter((c) => matchesCustomer(c, a.cari)).map((c) => pickFields(c, CUSTOMER_FIELDS)), a)
+    }
+  },
+  {
+    name: 'ocn_detail_pelanggan',
+    title: 'Detail pelanggan',
+    description: 'Data satu pelanggan dan riwayatnya: RAB, proyek, tagihan, langganan, dan akses perangkat (tanpa password).',
+    input: { id: id('pelanggan dari ocn_cari_pelanggan') },
+    async run(a, { api }) {
+      const { history, ...c } = await api(`/api/customers/${a.id}`)
+      return detailOf({ ...pickFields(c, CUSTOMER_FIELDS), history: history.map(({ type, date: tanggal, title, tag, amount, to }) => ({ type, date: tanggal, title, status: tag, amount, halaman: to })) })
+    }
   },
   {
     name: 'ocn_cari_proyek',
@@ -601,6 +634,38 @@ export const MCP_TOOLS = [
     }
   },
   {
+    name: 'ocn_tambah_pelanggan',
+    title: 'Tambah pelanggan',
+    description: 'Tambah pelanggan baru. Cari dulu di ocn_cari_pelanggan; nama yang sama ditolak. Pekerjaan lama yang namanya sama persis langsung terhubung, sisanya lewat ocn_hubungkan_pelanggan.',
+    write: true,
+    input: { nama: text().describe('Nama orang atau usaha'), ...customerInput },
+    run: async (a, { api }) => detailOf(pickFields(await api('/api/customers', { method: 'POST', body: customerBody(a) }), CUSTOMER_FIELDS))
+  },
+  {
+    name: 'ocn_ubah_pelanggan',
+    title: 'Ubah pelanggan',
+    description: 'Ubah data pelanggan. Hanya kolom yang diisi yang berubah; teks kosong mengosongkan. Nama di RAB, invoice, dan kwitansi yang sudah ada tidak ikut berubah.',
+    write: true,
+    overwrites: true,
+    input: { id: id('pelanggan'), nama: text().optional(), ...customerInput, arsip: z.boolean().optional().describe('true = arsipkan, false = aktifkan lagi') },
+    run: async (a, { api }) => detailOf(pickFields(await api(`/api/customers/${a.id}`, { method: 'PUT', body: customerBody(a) }), CUSTOMER_FIELDS))
+  },
+  {
+    name: 'ocn_hubungkan_pelanggan',
+    title: 'Hubungkan pekerjaan ke pelanggan',
+    description: 'Hubungkan pekerjaan lama ke satu pelanggan. RAB dan proyeknya, langganan proyek sistem, serta jadwalnya ikut terhubung. Invoice, kwitansi, dan akses mengikuti proyeknya. Nama di dokumen tidak berubah. Khusus admin.',
+    write: true,
+    overwrites: true,
+    input: {
+      id: id('pelanggan'),
+      ...Object.fromEntries(Object.entries(LINK_INPUT).map(([key, what]) => [key, z.array(z.number().int().positive()).max(200).optional().describe(`ID ${what}`)]))
+    },
+    async run(a, { api }) {
+      const records = Object.keys(LINK_INPUT).flatMap((type) => (a[type] || []).map((recordId) => ({ type, id: recordId })))
+      return detailOf(await api(`/api/customers/${a.id}/link`, { method: 'POST', body: { records } }))
+    }
+  },
+  {
     name: 'ocn_buat_jadwal',
     title: 'Buat jadwal',
     description: 'Tambah jadwal ke kalender OCN. Pengingat dikirim ke perangkat yang mengaktifkan notifikasi.',
@@ -610,14 +675,15 @@ export const MCP_TOOLS = [
       jam: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe('HH:mm, waktu setempat'),
       jenis: z.enum(['survey', 'meeting', 'followup', 'other']).default('survey').describe('survey = cek lokasi'),
       judul: text(),
-      pelanggan: text().optional(),
+      pelanggan: text().optional().describe('Nama yang belum ada di daftar dibuatkan pelanggan baru'),
+      pelanggan_id: pelangganId,
       catatan: text(2000).optional()
     },
     run: async (a, { api }) =>
       detailOf(
         await api('/api/calendar-events', {
           method: 'POST',
-          body: { date: a.tanggal, time: a.jam, kind: a.jenis, title: a.judul, customerName: a.pelanggan, notes: a.catatan }
+          body: { date: a.tanggal, time: a.jam, kind: a.jenis, title: a.judul, customerId: a.pelanggan_id, customerName: a.pelanggan, notes: a.catatan }
         })
       )
   },
@@ -638,7 +704,8 @@ export const MCP_TOOLS = [
     write: true,
     input: {
       tanggal: date('Tanggal RAB'),
-      pelanggan: text(),
+      pelanggan: text().optional().describe('Wajib bila pelanggan_id kosong. Nama yang belum ada di daftar dibuatkan pelanggan baru, jadi cari dulu di ocn_cari_pelanggan'),
+      pelanggan_id: pelangganId,
       judul: text().describe('Nama pekerjaan, misalnya "Pasang 4 CCTV rumah"'),
       tipe: z.enum(['install', 'maintenance']).describe('install = pasang baru'),
       catatan: text(2000).optional(),
@@ -646,7 +713,7 @@ export const MCP_TOOLS = [
       baris: z.array(rabLine).max(100).default([])
     },
     async run(a, { api }) {
-      const body = { date: a.tanggal, customerName: a.pelanggan, title: a.judul, jobType: a.tipe, notes: a.catatan, lines: await buildRabLines(a.baris, api) }
+      const body = { date: a.tanggal, customerId: a.pelanggan_id, customerName: a.pelanggan, title: a.judul, jobType: a.tipe, notes: a.catatan, lines: await buildRabLines(a.baris, api) }
       if (a.lot_perlengkapan != null) body.consumableLotSale = a.lot_perlengkapan
       const { id: rabId } = await api('/api/custom-orders', { method: 'POST', body })
       return { ...detailOf(await api(`/api/custom-orders/${rabId}`)), halaman: `/rab/${rabId}` }
@@ -662,6 +729,7 @@ export const MCP_TOOLS = [
       id: id('RAB'),
       tanggal: date('Tanggal RAB').optional(),
       pelanggan: text().optional(),
+      pelanggan_id: pelangganId,
       judul: text().optional(),
       tipe: z.enum(['install', 'maintenance']).optional(),
       catatan: text(2000).optional(),
@@ -677,6 +745,8 @@ export const MCP_TOOLS = [
       const body = {
         ...old,
         date: a.tanggal ?? old.date,
+        // Tanpa pelanggan baru, hubungan yang ada tidak disentuh.
+        customerId: a.pelanggan_id,
         customerName: a.pelanggan ?? old.customerName,
         title: a.judul ?? old.title,
         jobType: a.tipe ?? old.jobType,

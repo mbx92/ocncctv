@@ -186,6 +186,41 @@ export const machines = pgTable('machines', {
   acquisition: text('acquisition').notNull().default('owned')
 })
 
+// Satu pelanggan untuk RAB, proyek, langganan, dan proyek sistem. Dokumen tetap menyimpan nama
+// saat dibuat (customer_name); kolom customer_id hanya menghubungkannya ke pelanggan ini.
+export const customers = pgTable(
+  'customers',
+  {
+    id: serial('id').primaryKey(),
+    name: text('name').notNull(),
+    // Nama tanpa beda huruf besar dan spasi, supaya nama yang sama tidak tercatat dua kali.
+    nameKey: text('name_key').notNull(),
+    contactName: text('contact_name'),
+    phone: text('phone'),
+    address: text('address'),
+    // Nama pengirim di mutasi bank. Hanya petunjuk: dua pelanggan boleh punya nama yang sama.
+    payerNames: jsonb('payer_names').notNull().default([]),
+    notes: text('notes'),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+  },
+  (t) => ({
+    nameKeyUniq: uniqueIndex('customers_name_key_uidx').on(t.nameKey)
+  })
+)
+
+// Pasangan nama mirip yang sudah dipastikan dua pelanggan berbeda (a_id < b_id).
+export const customerDistinct = pgTable(
+  'customer_distinct',
+  {
+    aId: integer('a_id').notNull().references(() => customers.id, { onDelete: 'cascade' }),
+    bId: integer('b_id').notNull().references(() => customers.id, { onDelete: 'cascade' })
+  },
+  (t) => ({
+    pairUniq: uniqueIndex('customer_distinct_pair_uidx').on(t.aId, t.bId)
+  })
+)
+
 export const products = pgTable('products', {
   id: serial('id').primaryKey(),
   name: text('name').notNull(),
@@ -203,6 +238,7 @@ export const products = pgTable('products', {
   startedAt: date('started_at'),
   completedAt: date('completed_at'),
   customerName: text('customer_name'),
+  customerId: integer('customer_id').references(() => customers.id, { onDelete: 'set null' }),
   erpProjectId: text('erp_project_id'),
   erpTotalValue: integer('erp_total_value'),
   jobType: jobTypeEnum('job_type'),
@@ -510,6 +546,7 @@ export const customOrders = pgTable(
     id: serial('id').primaryKey(),
     date: date('date').notNull(),
     customerName: text('customer_name').notNull(),
+    customerId: integer('customer_id').references(() => customers.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     channel: salesChannelEnum('channel').notNull().default('direct'),
     quantity: integer('quantity').notNull().default(1),
@@ -570,6 +607,7 @@ export const calendarEvents = pgTable(
     kind: text('kind').notNull().default('survey'),
     title: text('title').notNull(),
     customerName: text('customer_name'),
+    customerId: integer('customer_id').references(() => customers.id, { onDelete: 'set null' }),
     notes: text('notes'),
     customOrderId: integer('custom_order_id').references(() => customOrders.id, { onDelete: 'set null' }),
     productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
@@ -1124,6 +1162,7 @@ export const systemProjects = pgTable(
     id: serial('id').primaryKey(),
     name: text('name').notNull(),
     customerName: text('customer_name').notNull(),
+    customerId: integer('customer_id').references(() => customers.id, { onDelete: 'set null' }),
     customerContact: text('customer_contact'),
     customerAddress: text('customer_address'),
     picName: text('pic_name'),
@@ -1450,6 +1489,7 @@ export const subscriptions = pgTable(
     projectId: integer('project_id').references(() => systemProjects.id, { onDelete: 'set null' }),
     name: text('name').notNull(),
     customerName: text('customer_name').notNull(),
+    customerId: integer('customer_id').references(() => customers.id, { onDelete: 'set null' }),
     customerContact: text('customer_contact'),
     cycle: recurringCycleEnum('cycle').notNull().default('monthly'),
     anchorDate: date('anchor_date').notNull(),

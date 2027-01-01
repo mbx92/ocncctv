@@ -15,7 +15,8 @@ import {
   CodeBracketSquareIcon,
   ArrowPathRoundedSquareIcon,
   ServerStackIcon,
-  KeyIcon
+  KeyIcon,
+  UsersIcon
 } from '@heroicons/vue/24/outline'
 import { OPS_ROLES, USER_ROLES } from '~/utils/roles.js'
 
@@ -27,7 +28,8 @@ export const navigationGroups = [
     label: 'Utama',
     items: [
       { to: '/', label: 'Dashboard', icon: Squares2X2Icon, roles: USER_ROLES },
-      { to: '/calendar', label: 'Kalender', icon: CalendarDaysIcon, roles: OPS_ROLES }
+      { to: '/calendar', label: 'Kalender', icon: CalendarDaysIcon, roles: OPS_ROLES },
+      { to: '/customers', label: 'Pelanggan', icon: UsersIcon, roles: OPS_ROLES, keywords: 'klien kontak whatsapp pengirim transfer' }
     ]
   },
   {

@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb, schema } from '../../../db/index.js'
 import { logAudit } from '../../../utils/audit.js'
+import { resolveCustomer } from '../../../utils/customers.js'
 import { parseCustomOrderBody, replaceRabLines, withRabTotals } from '../../../utils/customOrders.js'
 
 export default defineEventHandler(async (event) => {
@@ -13,7 +14,14 @@ export default defineEventHandler(async (event) => {
     if (visit.customOrderId) {
       throw createError({ statusCode: 400, statusMessage: 'Jadwal ini sudah punya RAB' })
     }
-    const customerName = String(body.customerName || visit.customerName || '').trim()
+    const { customerId, customerName } = await resolveCustomer(
+      tx,
+      {
+        customerId: body.customerId ?? (body.customerName ? undefined : visit.customerId),
+        customerName: body.customerName || visit.customerName
+      },
+      visit
+    )
     if (!customerName) {
       throw createError({ statusCode: 400, statusMessage: 'Nama pelanggan wajib diisi untuk membuat RAB' })
     }
@@ -30,12 +38,12 @@ export default defineEventHandler(async (event) => {
     )
     const [created] = await tx
       .insert(schema.customOrders)
-      .values({ ...header, status: 'draft', channel: 'direct' })
+      .values({ ...header, customerId, status: 'draft', channel: 'direct' })
       .returning()
     await replaceRabLines(tx, created.id, lines || [])
     const [updated] = await tx
       .update(schema.calendarEvents)
-      .set({ customOrderId: created.id, customerName })
+      .set({ customOrderId: created.id, customerId, customerName })
       .where(eq(schema.calendarEvents.id, id))
       .returning()
     return { visit: updated, order: created, lines: lines || [] }

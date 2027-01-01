@@ -144,7 +144,7 @@ async function billNow() {
 const form = ref(null)
 const saving = ref(false)
 function openAdd() {
-  form.value = { name: '', customerName: '', customerContact: '', cycle: 'monthly', anchorDate: today, notes: '', items: [{ name: '', amount: 0, costAmount: 0 }] }
+  form.value = { name: '', customerId: null, customerName: '', customerContact: '', cycle: 'monthly', anchorDate: today, notes: '', items: [{ name: '', amount: 0, costAmount: 0 }] }
 }
 async function save() {
   saving.value = true
@@ -261,7 +261,7 @@ async function save() {
       <form class="space-y-4" @submit.prevent="save">
         <label class="block"><span class="label">Nama layanan</span><input v-model="form.name" class="input" required placeholder="Pemeliharaan sistem kasir" /></label>
         <div class="grid grid-cols-2 gap-4">
-          <label class="block min-w-0"><span class="label">Klien</span><input v-model="form.customerName" class="input" required /></label>
+          <div class="min-w-0"><span class="label">Klien</span><CustomerPicker v-model:name="form.customerName" v-model:id="form.customerId" required /></div>
           <label class="block min-w-0"><span class="label">Kontak klien</span><input v-model="form.customerContact" class="input" placeholder="Nomor WhatsApp" /></label>
           <div class="min-w-0"><span class="label">Siklus</span><AppSelect v-model="form.cycle" :options="CYCLE_OPTIONS" aria-label="Siklus" /></div>
           <div class="date-field min-w-0"><span class="label">Jatuh tempo pertama</span><DateInput v-model="form.anchorDate" required aria-label="Jatuh tempo pertama" /></div>

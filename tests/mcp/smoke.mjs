@@ -178,6 +178,47 @@ assert.equal((await ok('ocn_ubah_pengeluaran', { id: bagiHasil.id, keterangan: '
 assert.ok(!(await ok('ocn_ubah_pengeluaran', { id: bagiHasil.id, proyek_sistem_id: null })).systemProjectId)
 
 const tag = randomBytes(4).toString('hex')
+
+// Pelanggan: dibuat dari RAB, diikuti proyek, digabung, dan nama dokumen tidak berubah
+const nomor = `08${parseInt(tag, 16).toString().padStart(10, '0')}`
+const cari = async (q) => (await ok('ocn_cari_pelanggan', { cari: q })).data
+const rabBaru = (isi) => ok('ocn_buat_rab', { tanggal: today, judul: `Kamera ${tag}`, tipe: 'install', baris: [{ nama: 'Kamera', qty: 1, harga_modal: 400_000, harga_jual: 500_000 }], ...isi })
+const rabA = await rabBaru({ pelanggan: `Klinik ${tag}` })
+const rabB = await rabBaru({ pelanggan: `klinik  ${tag}` })
+assert.ok(rabA.customerId)
+assert.equal(rabB.customerId, rabA.customerId, 'nama sama = pelanggan sama')
+assert.match((await call('ocn_buat_rab', { tanggal: today, judul: 'x', tipe: 'install' })).text, /pelanggan/i)
+assert.match((await call('ocn_tambah_pelanggan', { nama: `KLINIK ${tag}` })).text, /sudah ada/)
+const cabang = await ok('ocn_tambah_pelanggan', { nama: `Klinik ${tag} Cabang`, pengirim_transfer: [`PENGIRIM ${tag}`], whatsapp: nomor })
+assert.deepEqual((await cari(`pengirim ${tag}`)).map((c) => c.id), [cabang.id])
+const rabC = await rabBaru({ pelanggan_id: cabang.id })
+assert.equal(rabC.customerName, `Klinik ${tag} Cabang`)
+await ok('ocn_ubah_rab', { id: rabC.id, judul: `Kamera ${tag} C` })
+assert.equal((await ok('ocn_detail_rab', { id: rabC.id })).customerId, cabang.id, 'ubah RAB tidak melepas pelanggan')
+const proyekC = (await web(`/api/custom-orders/${rabC.id}/deal`, {})).projectId
+assert.equal((await web(`/api/products/${proyekC}`, null, 'GET')).customerId, cabang.id)
+// Tablet hanya mengirim nama.
+await web(`/api/products/${proyekC}`, { name: `Kamera ${tag} C`, customerName: `Klinik ${tag} Cabang`, jobType: 'install' }, 'PUT')
+assert.equal((await web(`/api/products/${proyekC}`, null, 'GET')).customerId, cabang.id)
+await web('/api/sales', { date: today, productId: proyekC, salePricePerUnit: 550_000, paymentStatus: 'paid' })
+assert.deepEqual([(await cari(`${tag} cabang`))[0].paid, (await cari(`${tag} cabang`))[0].work], [550_000, '1 proyek'])
+const mirip = async () => (await web('/api/customers', null, 'GET')).duplicates.filter((d) => d.includes(cabang.id))
+assert.deepEqual(await mirip(), [[rabA.customerId, cabang.id]])
+await web('/api/customers/distinct', { ids: [cabang.id, rabA.customerId] })
+assert.deepEqual(await mirip(), [])
+assert.equal((await fetch(`${base}/api/customers/${cabang.id}`, { method: 'DELETE', headers: { cookie } })).status, 409)
+await web(`/api/customers/${rabA.customerId}/merge`, { fromId: cabang.id })
+const gabung = await ok('ocn_detail_pelanggan', { id: rabA.customerId })
+assert.deepEqual([gabung.phone, gabung.payerNames, gabung.paid], [nomor, [`PENGIRIM ${tag}`], 550_000])
+assert.equal(gabung.history.filter((h) => h.type === 'rab').length, 3)
+assert.equal((await ok('ocn_detail_rab', { id: rabC.id })).customerName, `Klinik ${tag} Cabang`)
+assert.ok((await call('ocn_detail_pelanggan', { id: cabang.id })).error)
+const lain = await ok('ocn_tambah_pelanggan', { nama: `Bengkel ${tag}` })
+assert.deepEqual((await ok('ocn_hubungkan_pelanggan', { id: lain.id, proyek: [proyekC] })).linked, { rab: [rabC.id], proyek: [proyekC], proyek_sistem: [], langganan: [], jadwal: [] })
+assert.match((await call('ocn_hubungkan_pelanggan', { id: lain.id, rab: [999999] })).text, /Tidak ditemukan/)
+await ok('ocn_ubah_pelanggan', { id: lain.id, arsip: true })
+await ok('ocn_buat_jadwal', { tanggal: today, judul: 'Survei', pelanggan: `bengkel ${tag}` })
+assert.ok(!(await ok('ocn_detail_pelanggan', { id: lain.id })).archivedAt, 'pekerjaan baru mengaktifkan lagi')
 const produk = await web('/api/packaging', { name: `Smoke HDD ${tag}`, unit: 'pcs', pricePerUnit: 1 })
 const stokProduk = async () => (await ok('ocn_cek_stok', { jenis: 'produk', cari: tag })).data[0]
 const beli = { tanggal: today, supplier: `Smoke ${tag}`, barang: [{ produk_id: produk.id, qty: 2, harga: 750_000 + produk.id }], ongkir: 10_000 }

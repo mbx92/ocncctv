@@ -82,7 +82,7 @@ const showForm = ref(false)
 const form = ref({})
 const errorMsg = ref('')
 function openAdd() {
-  form.value = { name: '', customerName: '', description: '', jobType: 'install' }
+  form.value = { name: '', customerId: null, customerName: '', description: '', jobType: 'install' }
   errorMsg.value = ''
   showForm.value = true
 }
@@ -237,8 +237,8 @@ function clearFilters() {
           <input v-model="form.name" class="input" required placeholder="Pasang 4 kamera rumah" />
         </div>
         <div>
-          <label class="label">Pelanggan</label>
-          <input v-model="form.customerName" class="input" placeholder="Nama atau toko" />
+          <span class="label">Pelanggan</span>
+          <CustomerPicker v-model:name="form.customerName" v-model:id="form.customerId" />
         </div>
         <JobTypePicker v-model="form.jobType" />
         <div>

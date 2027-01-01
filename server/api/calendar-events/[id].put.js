@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { logAudit } from '../../utils/audit.js'
+import { resolveCustomer } from '../../utils/customers.js'
 import { parseCalendarEventBody } from '../../utils/calendarEvent.js'
 import { queueReminderDispatch } from '../../utils/reminders.js'
 
@@ -11,11 +12,15 @@ export default defineEventHandler(async (event) => {
   const db = useDb()
   const [existing] = await db.select().from(schema.calendarEvents).where(eq(schema.calendarEvents.id, id))
   if (!existing) throw createError({ statusCode: 404, statusMessage: 'Jadwal tidak ditemukan' })
-  const [row] = await db
-    .update(schema.calendarEvents)
-    .set(values)
-    .where(eq(schema.calendarEvents.id, id))
-    .returning()
+  const row = await db.transaction(async (tx) => {
+    const customer = await resolveCustomer(tx, body, existing)
+    const [updated] = await tx
+      .update(schema.calendarEvents)
+      .set({ ...values, ...customer })
+      .where(eq(schema.calendarEvents.id, id))
+      .returning()
+    return updated
+  })
   await logAudit(event, {
     action: 'update',
     entity: 'calendar_event',

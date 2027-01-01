@@ -151,7 +151,7 @@ const errorMsg = ref('')
 const form = ref({})
 
 function openAdd(businessModel = 'sale') {
-  form.value = { businessModel, name: '', customerName: '', customerContact: '', picName: '', kind: '', estimatedValue: null, nextAction: '', nextActionDate: '' }
+  form.value = { businessModel, name: '', customerId: null, customerName: '', customerContact: '', picName: '', kind: '', estimatedValue: null, nextAction: '', nextActionDate: '' }
   errorMsg.value = ''
   showForm.value = true
 }
@@ -336,7 +336,7 @@ function clearFilters() {
         </div>
         <label class="block"><span class="label">Nama proyek</span><input v-model="form.name" class="input" required :placeholder="form.businessModel === 'investment' ? 'Aplikasi reservasi' : 'Sistem kasir dan stok'" /></label>
         <div class="grid grid-cols-2 gap-4">
-          <label class="block min-w-0"><span class="label">{{ form.businessModel === 'investment' ? 'Partner' : 'Klien' }}</span><input v-model="form.customerName" class="input" required placeholder="Nama usaha" /></label>
+          <div class="min-w-0"><span class="label">{{ form.businessModel === 'investment' ? 'Partner' : 'Klien' }}</span><CustomerPicker v-model:name="form.customerName" v-model:id="form.customerId" required /></div>
           <label class="block min-w-0"><span class="label">{{ form.businessModel === 'investment' ? 'Kontak partner' : 'Kontak klien' }}</span><input v-model="form.customerContact" class="input" placeholder="Nama atau nomor HP" /></label>
           <label class="block min-w-0"><span class="label">Jenis sistem</span><input v-model="form.kind" class="input" placeholder="Aplikasi web" /></label>
           <label class="block min-w-0"><span class="label">PIC internal</span><input v-model="form.picName" class="input" /></label>
