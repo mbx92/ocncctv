@@ -5,6 +5,15 @@ import { loadProjectFinanceMap } from './projectRevenue.js'
 import { toDateStr } from './dates.js'
 import { saleMoney } from './salePayment.js'
 
+/**
+ * Modal satu penjualan. Proyek tanpa RAB memakai modal dari barang/jasa dan
+ * perlengkapan yang dicatat langsung di proyeknya.
+ */
+export function saleCogs(sale, finance, customHpp) {
+  if (sale.customOrderId && !finance?.rab) return customHpp?.total ?? 0
+  return finance?.summary?.goodsCost ?? 0
+}
+
 export async function attachSaleCogs(rows) {
   const db = useDb()
   const financeMap = await loadProjectFinanceMap(
@@ -19,9 +28,7 @@ export async function attachSaleCogs(rows) {
 
   return rows.map((r) => {
     const finance = r.productId ? financeMap.get(r.productId) : null
-    let totalHpp = 0
-    if (finance?.rab) totalHpp = finance.summary?.goodsCost ?? 0
-    else if (r.customOrderId) totalHpp = customHpp.get(r.customOrderId)?.total ?? 0
+    const totalHpp = saleCogs(r, finance, customHpp.get(r.customOrderId))
     const qty = r.quantity || 0
     const hppPerUnit = qty ? Math.round(totalHpp / qty) : totalHpp
     return {
