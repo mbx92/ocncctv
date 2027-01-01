@@ -714,6 +714,40 @@ export const MCP_TOOLS = [
     run: async (a, { api }) => detailOf(await api(`/api/materials/${a.id}/adjust-stock`, { method: 'POST', body: { delta: a.perubahan } }))
   },
   {
+    name: 'ocn_stok_opname',
+    title: 'Stok opname',
+    description: 'Jadikan hitungan fisik sebagai stok baru untuk produk dan perlengkapan, lengkap dengan riwayat dan sisa per pembelian. Panggil dulu tanpa simpan untuk melihat selisihnya, tunjukkan ke user, lalu panggil lagi dengan simpan: true setelah user setuju. Barang yang tidak disebut tidak berubah. Khusus admin.',
+    write: true,
+    overwrites: true,
+    input: {
+      tanggal: date('Tanggal hitung'),
+      hitungan: z.array(z.strictObject({
+        jenis: z.enum(['produk', 'perlengkapan']),
+        id: id('barang dari ocn_cek_stok').optional(),
+        jumlah: z.number().int().min(0).max(10_000_000).describe('Jumlah fisik dalam satuan stok'),
+        stok_tercatat: z.number().int().optional().describe('Stok di OCN saat dihitung. Bila sudah berubah, opname ditolak'),
+        nama_baru: text().optional().describe('Hanya untuk barang yang belum terdaftar, pengganti id'),
+        satuan: text(20).optional().describe('Untuk barang baru, bawaan pcs'),
+        harga_modal: rupiah('Untuk barang baru: harga modal per satuan').optional()
+      })).min(1).max(500),
+      catatan: text(500).optional(),
+      simpan: z.boolean().default(false).describe('false = hanya pratinjau selisih, true = ubah stok')
+    },
+    run: async (a, { api }) => detailOf(await api('/api/stock/counts', {
+      method: 'POST',
+      body: {
+        date: a.tanggal,
+        note: a.catatan,
+        preview: !a.simpan,
+        lines: a.hitungan.map((h) => ({
+          itemType: h.jenis === 'produk' ? 'packaging' : 'material',
+          itemId: h.id, counted: h.jumlah, expected: h.stok_tercatat,
+          name: h.nama_baru, unit: h.satuan, pricePerUnit: h.harga_modal
+        }))
+      }
+    }))
+  },
+  {
     name: 'ocn_ubah_pembayaran_penjualan',
     title: 'Tandai penjualan lunas / belum lunas',
     description: 'Ubah status bayar invoice penjualan CCTV. Lunas menerbitkan kwitansi pelunasan; dikembalikan ke belum lunas membatalkan kwitansinya. Pastikan dulu invoice yang dimaksud ke user.',

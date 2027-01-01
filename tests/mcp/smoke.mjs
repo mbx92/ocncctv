@@ -245,6 +245,17 @@ if (supply) {
   assert.equal(moved.stockQuantity, supply.stockQuantity + 3)
   await ok('ocn_ubah_stok_perlengkapan', { id: supply.id, perubahan: -3 })
 }
+const goods = (await ok('ocn_cek_stok', { jenis: 'produk', limit: 1 })).data[0]
+if (goods) {
+  const count = (jumlah, extra) => ({ tanggal: today, hitungan: [{ jenis: 'produk', id: goods.id, jumlah }], ...extra })
+  const stockNow = async () => (await ok('ocn_cek_stok', { jenis: 'produk', limit: 100 })).data.find((p) => p.id === goods.id).stockQuantity
+  const next = Math.max(goods.stockQuantity, 0) + 2
+  assert.equal((await ok('ocn_stok_opname', count(next))).lines[0].diff, next - goods.stockQuantity)
+  assert.equal(await stockNow(), goods.stockQuantity, 'pratinjau tidak mengubah stok')
+  await ok('ocn_stok_opname', count(next, { simpan: true }))
+  assert.equal(await stockNow(), next)
+  await ok('ocn_stok_opname', count(Math.max(goods.stockQuantity, 0), { simpan: true }))
+}
 const sale = (await ok('ocn_cari_penjualan', { limit: 1 })).data[0]
 if (sale) {
   const paid = await ok('ocn_ubah_pembayaran_penjualan', { id: sale.id, lunas: true, tanggal_bayar: today, metode: 'transfer' })
