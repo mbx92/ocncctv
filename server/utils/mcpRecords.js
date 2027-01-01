@@ -7,19 +7,30 @@ const reject = (statusMessage, statusCode = 400) => {
   throw createError({ statusCode, statusMessage })
 }
 
+const aroundDate = (tanggal) => ({ dateFrom: addDaysYmd(tanggal, -DUPLICATE_DAYS), dateTo: addDaysYmd(tanggal, DUPLICATE_DAYS) })
+
+function rejectSameAmount(rows, nominal, jenis, label) {
+  const same = rows.filter((r) => r.amount === nominal)
+  if (!same.length) return
+  const list = same.slice(0, 5).map((r) => `#${r.id} ${r.date} "${label(r)}"`).join('; ')
+  reject(`Belum dicatat: sudah ada ${jenis} ${rp(nominal)} di tanggal berdekatan (${list}). Bila memang transaksi lain, ulangi dengan tetap_catat: true.`, 409)
+}
+
 /**
  * Cegah catatan ganda saat mencocokkan mutasi: tolak bila sudah ada pengeluaran (termasuk dari
  * pembelian) dengan nominal sama di sekitar tanggalnya. Tanggal bank sering beda 1-2 hari.
  */
 export async function assertNotRecorded(api, { tanggal, nominal, tetap_catat }) {
   if (tetap_catat) return
-  const rows = await api('/api/expenses', {
-    query: { dateFrom: addDaysYmd(tanggal, -DUPLICATE_DAYS), dateTo: addDaysYmd(tanggal, DUPLICATE_DAYS) }
-  })
-  const same = rows.filter((r) => r.amount === nominal)
-  if (!same.length) return
-  const list = same.slice(0, 5).map((r) => `#${r.id} ${r.date} "${r.description}"`).join('; ')
-  reject(`Belum dicatat: sudah ada pengeluaran ${rp(nominal)} di tanggal berdekatan (${list}). Bila memang transaksi lain, ulangi dengan tetap_catat: true.`, 409)
+  const rows = await api('/api/expenses', { query: aroundDate(tanggal) })
+  rejectSameAmount(rows, nominal, 'pengeluaran', (r) => r.description)
+}
+
+/** Sama seperti pengeluaran, untuk setoran modal. Penarikan bernominal sama tidak dihitung. */
+export async function assertNewDeposit(api, { tanggal, nominal, tetap_catat }) {
+  if (tetap_catat) return
+  const { transactions } = await api('/api/capital', { query: { type: 'deposit', ...aroundDate(tanggal) } })
+  rejectSameAmount(transactions, nominal, 'setoran modal', (r) => r.notes || 'tanpa catatan')
 }
 
 /** Bayar bagian rekan di proyek sistem bukan biaya proyek; tanpa jenis ini bagi hasil salah hitung. */

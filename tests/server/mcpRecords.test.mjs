@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assertNewSystemProject, assertNewTermin, assertNotRecorded, contractTerms, purchaseBody, purchaseTotal, systemCostKindOf, systemProjectBody } from '../../server/utils/mcpRecords.js'
+import { assertNewDeposit, assertNewSystemProject, assertNewTermin, assertNotRecorded, contractTerms, purchaseBody, purchaseTotal, systemCostKindOf, systemProjectBody } from '../../server/utils/mcpRecords.js'
 import { repricePurchase } from '../../server/utils/supplierPurchase.js'
 
 const stock = {
@@ -29,6 +29,15 @@ test('catatan ganda: nominal sama dalam 3 hari ditolak', async () => {
   assert.deepEqual(asked, { dateFrom: '2026-11-28', dateTo: '2026-12-04' })
   await assertNotRecorded(api, { tanggal: '2026-12-01', nominal: 203001 })
   await assertNotRecorded(api, { tanggal: '2026-12-01', nominal: 203000, tetap_catat: true })
+})
+
+test('setoran modal ganda: hanya setoran dalam 3 hari yang diperiksa', async () => {
+  let asked
+  const api = async (path, { query }) => { asked = { path, ...query }; return { transactions: [{ id: 4, date: '2026-12-08', notes: null, amount: 335000 }] } }
+  await assert.rejects(assertNewDeposit(api, { tanggal: '2026-12-07', nominal: 335000 }), /setoran modal Rp 335\.000 .*#4 2026-12-08 "tanpa catatan"/)
+  assert.deepEqual(asked, { path: '/api/capital', type: 'deposit', dateFrom: '2026-12-04', dateTo: '2026-12-10' })
+  await assertNewDeposit(api, { tanggal: '2026-12-07', nominal: 335001 })
+  await assertNewDeposit(api, { tanggal: '2026-12-07', nominal: 335000, tetap_catat: true })
 })
 
 test('bagi hasil rekan di proyek sistem bukan biaya proyek', () => {

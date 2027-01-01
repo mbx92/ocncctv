@@ -5,7 +5,7 @@ import { mapStoredCatalogItem, searchCatalogItems } from './supplierCatalog.js'
 import { normalizeProductStatus } from './projectStatus.js'
 import { loadRabLookup, presentCatalogItem, resolveRabLines } from './mcpRab.js'
 import { CONNECTION_CHECKS, checkConnections } from './mcpConnections.js'
-import { assertNewSystemProject, assertNewTermin, contractTerms, assertNotRecorded, purchaseBody, purchaseTotal, systemCostKindOf, systemProjectBody } from './mcpRecords.js'
+import { assertNewDeposit, assertNewSystemProject, assertNewTermin, contractTerms, assertNotRecorded, purchaseBody, purchaseTotal, systemCostKindOf, systemProjectBody } from './mcpRecords.js'
 import { SYSTEM_PROJECT_STAGE_VALUES } from '../../utils/systemQuote.js'
 import { detailOf, matchesQuery, pageOf, pickFields } from './mcpFormat.js'
 
@@ -435,6 +435,22 @@ export const MCP_TOOLS = [
         body.systemCostKind = systemCostKindOf(body.category, body.systemProjectId)
       }
       return detailOf(await api(`/api/expenses/${expenseId}`, { method: 'PUT', body }))
+    }
+  },
+  {
+    name: 'ocn_catat_setoran_modal',
+    title: 'Catat setoran modal',
+    description: 'Catat uang pribadi pemilik yang masuk ke usaha. Menambah modal dan estimasi kas, tidak dihitung sebagai omzet atau laba. Bukan untuk pembayaran dari pelanggan. Penarikan pribadi dicatat sebagai pengeluaran pribadi, bukan di sini. Ditolak bila setoran bernominal sama sudah tercatat dalam 3 hari sebelum atau sesudahnya.',
+    write: true,
+    input: {
+      tanggal: date('Tanggal uang masuk'),
+      nominal: rupiah('Jumlah setoran').min(1),
+      catatan: text(500).describe('Asal uang, misalnya "Dari rekening sendiri"'),
+      tetap_catat: tetapCatat
+    },
+    async run(a, { api }) {
+      await assertNewDeposit(api, a)
+      return detailOf(await api('/api/capital', { method: 'POST', body: { type: 'deposit', date: a.tanggal, amount: a.nominal, notes: a.catatan } }))
     }
   },
   {
