@@ -5,6 +5,7 @@ import { mapStoredCatalogItem, searchCatalogItems } from './supplierCatalog.js'
 import { normalizeProductStatus } from './projectStatus.js'
 import { loadRabLookup, presentCatalogItem, resolveRabLines } from './mcpRab.js'
 import { CONNECTION_CHECKS, checkConnections } from './mcpConnections.js'
+import { assertNotRecorded, purchaseBody, purchaseTotal, systemCostKindOf } from './mcpRecords.js'
 import { detailOf, matchesQuery, pageOf, pickFields } from './mcpFormat.js'
 
 // Daftar tool MCP. Tiap tool memanggil endpoint /api yang sama dengan halaman OCN
@@ -15,6 +16,7 @@ const id = (what) => z.number().int().positive().describe(`ID ${what}`)
 const date = (what) => z.iso.date().describe(`${what}, format YYYY-MM-DD`)
 const rupiah = (what) => z.number().int().min(0).max(2_000_000_000).describe(`${what}, rupiah bulat tanpa titik`)
 const text = (max = 200) => z.string().trim().min(1).max(max)
+const tetapCatat = z.boolean().default(false).describe('Isi true hanya bila sudah dipastikan bukan transaksi yang sama dengan catatan yang ditemukan')
 const period = { dari: date('Tanggal awal').optional(), sampai: date('Tanggal akhir').optional() }
 const search = { cari: z.string().trim().max(100).optional().describe('Kata kunci; semua kata harus cocok') }
 const paging = {
@@ -30,7 +32,7 @@ const PROJECT_FIELDS = ['id', 'name', 'status', 'customerName', 'jobType', 'plan
 const RAB_STATUS = { open: 'draft', ready: 'sent', delivered: 'deal', cancelled: 'lost' }
 const RAB_FIELDS = ['id', 'date', 'customerName', 'title', 'status', 'jobType', 'totalSale', 'totalCost', 'margin', 'projectId']
 const SALE_FIELDS = ['id', 'date', 'invoiceNumber', 'customerName', 'productName', 'productId', 'customOrderId', 'channel', 'grossRevenue', 'discountAmount', 'netRevenue', 'downPaymentAmount', 'dueAmount', 'paymentStatus', 'paymentMethod', 'paidAt', 'dueDate', 'notes']
-const EXPENSE_FIELDS = ['id', 'date', 'category', 'categoryName', 'description', 'amount', 'productName', 'technicianName', 'systemProjectName']
+const EXPENSE_FIELDS = ['id', 'date', 'category', 'categoryName', 'description', 'amount', 'productName', 'technicianName', 'systemProjectName', 'fromPurchase']
 const SUBSCRIPTION_FIELDS = ['id', 'name', 'customerName', 'projectName', 'cycle', 'status', 'amount', 'cost', 'nextDueDate', 'openInvoice', 'scheduledChange', 'suspendedAt']
 const SUB_INVOICE_FIELDS = ['id', 'number', 'customerName', 'status', 'total', 'issueDate', 'dueDate', 'paidAt', 'periodStart', 'periodEnd', 'overdue', 'subscriptions']
 
@@ -205,7 +207,7 @@ export const MCP_TOOLS = [
   {
     name: 'ocn_cari_pengeluaran',
     title: 'Cari pengeluaran',
-    description: 'Daftar pengeluaran beserta jumlah totalnya.',
+    description: 'Daftar pengeluaran beserta jumlah totalnya. fromPurchase = dibuat otomatis dari pembelian supplier.',
     input: {
       ...search,
       kategori: text(60).optional().describe('key kategori dari ocn_kategori_pengeluaran'),
@@ -232,13 +234,13 @@ export const MCP_TOOLS = [
   {
     name: 'ocn_cari_pembelian',
     title: 'Cari pembelian supplier',
-    description: 'Riwayat pembelian ke supplier beserta barang yang dibeli.',
+    description: 'Riwayat pembelian ke supplier beserta barang yang dibeli. baris_id dipakai di ocn_koreksi_harga_pembelian.',
     input: { ...search, ...period, ...paging },
     async run(a, { api }) {
       const rows = (await api('/api/purchases'))
         .map(({ lines, ...p }) => ({
-          ...pickFields(p, ['id', 'date', 'supplier', 'totalAmount', 'projectName', 'notes']),
-          barang: lines.map((l) => ({ nama: l.itemName, qty: l.quantity, satuan: l.unit, harga: l.unitPrice }))
+          ...pickFields(p, ['id', 'date', 'supplier', 'totalAmount', 'shippingFee', 'platformFee', 'projectName', 'notes']),
+          barang: lines.map((l) => ({ baris_id: l.id, nama: l.itemName, qty: l.quantity, satuan: l.unit, harga: l.unitPrice }))
         }))
         .filter((p) => inPeriod(p.date, a) && matchesQuery({ ...p, isi: p.barang.map((b) => b.nama).join(' ') }, a.cari, ['supplier', 'projectName', 'notes', 'isi']))
       return pageOf(rows, { ...a, extra: { total_nominal: sum(rows, 'totalAmount') } })
@@ -341,7 +343,7 @@ export const MCP_TOOLS = [
   {
     name: 'ocn_catat_pengeluaran',
     title: 'Catat pengeluaran',
-    description: 'Catat satu pengeluaran. Langsung mengurangi estimasi kas dan masuk laporan. Cek dulu key kategori lewat ocn_kategori_pengeluaran. Panggilan ulang membuat catatan ganda.',
+    description: 'Catat satu pengeluaran. Langsung mengurangi estimasi kas dan masuk laporan. Cek dulu key kategori lewat ocn_kategori_pengeluaran. Untuk barang stok dari supplier pakai ocn_catat_pembelian. Ditolak bila nominal yang sama sudah tercatat dalam 3 hari sebelum atau sesudahnya.',
     write: true,
     input: {
       tanggal: date('Tanggal pengeluaran'),
@@ -350,12 +352,14 @@ export const MCP_TOOLS = [
       nominal: rupiah('Jumlah').min(1),
       proyek_id: id('proyek CCTV terkait').optional(),
       proyek_sistem_id: id('proyek sistem terkait').optional(),
-      teknisi_id: id('teknisi, untuk upah').optional()
+      teknisi_id: id('teknisi, untuk upah').optional(),
+      tetap_catat: tetapCatat
     },
     async run(a, { api }) {
       // Tanpa cek ini, id yang salah hanya memunculkan galat database.
       if (a.proyek_id) await api(`/api/products/${a.proyek_id}`)
       if (a.proyek_sistem_id) await api(`/api/system-projects/${a.proyek_sistem_id}`)
+      await assertNotRecorded(api, a)
       const row = await api('/api/expenses', {
         method: 'POST',
         body: {
@@ -365,10 +369,126 @@ export const MCP_TOOLS = [
           amount: a.nominal,
           relatedProductId: a.proyek_id,
           systemProjectId: a.proyek_sistem_id,
+          systemCostKind: systemCostKindOf(a.kategori, a.proyek_sistem_id),
           technicianId: a.teknisi_id
         }
       })
       return detailOf(row)
+    }
+  },
+  {
+    name: 'ocn_ubah_pengeluaran',
+    title: 'Ubah pengeluaran',
+    description: 'Betulkan pengeluaran yang salah catat. Hanya kolom yang diisi yang berubah. Pengeluaran dari pembelian (fromPurchase) dikoreksi lewat ocn_koreksi_harga_pembelian.',
+    write: true,
+    overwrites: true,
+    input: {
+      id: id('pengeluaran dari ocn_cari_pengeluaran'),
+      tanggal: date('Tanggal pengeluaran').optional(),
+      kategori: text(60).optional().describe('key kategori'),
+      keterangan: text(500).optional(),
+      nominal: rupiah('Jumlah').min(1).optional(),
+      proyek_id: id('proyek CCTV terkait').nullable().optional().describe('ID proyek CCTV terkait; null = lepas dari proyek'),
+      proyek_sistem_id: id('proyek sistem terkait').nullable().optional().describe('ID proyek sistem terkait; null = lepas dari proyek'),
+      teknisi_id: id('teknisi').nullable().optional().describe('ID teknisi, untuk upah; null = kosongkan')
+    },
+    async run({ id: expenseId, ...a }, { api }) {
+      const old = (await api('/api/expenses')).find((r) => r.id === expenseId)
+      if (!old) throw createError({ statusCode: 404, statusMessage: 'Pengeluaran tidak ditemukan' })
+      if (old.fromPurchase) {
+        throw createError({ statusCode: 409, statusMessage: 'Pengeluaran ini dari pembelian supplier. Koreksi lewat ocn_koreksi_harga_pembelian atau halaman Pembelian.' })
+      }
+      if (a.proyek_id) await api(`/api/products/${a.proyek_id}`)
+      if (a.proyek_sistem_id) await api(`/api/system-projects/${a.proyek_sistem_id}`)
+      const pick = (value, current) => (value === undefined ? current : value)
+      const body = {
+        date: pick(a.tanggal, old.date),
+        category: pick(a.kategori, old.category),
+        description: pick(a.keterangan, old.description),
+        amount: pick(a.nominal, old.amount),
+        relatedProductId: pick(a.proyek_id, old.relatedProductId),
+        systemProjectId: pick(a.proyek_sistem_id, old.systemProjectId),
+        technicianId: pick(a.teknisi_id, old.technicianId)
+      }
+      // Jenis biaya lama (mis. pemeliharaan) dipertahankan kecuali kategori atau proyeknya berubah.
+      if (body.category !== old.category || body.systemProjectId !== old.systemProjectId) {
+        body.systemCostKind = systemCostKindOf(body.category, body.systemProjectId)
+      }
+      return detailOf(await api(`/api/expenses/${expenseId}`, { method: 'PUT', body }))
+    }
+  },
+  {
+    name: 'ocn_catat_pembelian',
+    title: 'Catat pembelian supplier',
+    description: 'Catat pembelian barang ke supplier: masuk riwayat Pembelian, menambah stok, dan otomatis membuat pengeluarannya (jangan dicatat lagi lewat ocn_catat_pengeluaran). Barang harus sudah ada di ocn_cek_stok. qty dan harga per satuan BELI (mis. per roll atau pack), bukan per meter/pcs. Pakai harga yang benar-benar dibayar. Ditolak bila total yang sama sudah tercatat dalam 3 hari sebelum atau sesudahnya.',
+    write: true,
+    input: {
+      tanggal: date('Tanggal pembelian'),
+      supplier: text(),
+      barang: z
+        .array(
+          z.strictObject({
+            produk_id: id('dari ocn_cek_stok jenis produk').optional(),
+            perlengkapan_id: id('dari ocn_cek_stok jenis perlengkapan').optional(),
+            qty: z.number().int().positive().max(1_000_000).describe('Jumlah dalam satuan beli (purchaseUnit bila ada)'),
+            harga: rupiah('Harga per satuan beli'),
+            qty_masuk_stok: z.number().int().min(0).max(1_000_000).optional().describe('Bagian qty yang masuk gudang. Kosong = semua, atau 0 untuk barang satuan bila proyek_id diisi (langsung terpakai di proyek)')
+          })
+        )
+        .min(1)
+        .max(100),
+      ongkir: rupiah('Ongkos kirim').default(0),
+      biaya_platform: rupiah('Biaya layanan marketplace').default(0),
+      proyek_id: id('proyek CCTV yang memakai barang ini').optional(),
+      kategori: text(60).optional().describe('key kategori pengeluaran. Kosong = mengikuti jenis barang'),
+      catatan: text(500).optional(),
+      tetap_catat: tetapCatat
+    },
+    async run(a, { api }) {
+      const [packaging, materials] = await Promise.all([api('/api/packaging'), api('/api/materials')])
+      const body = purchaseBody(a, { packaging, materials })
+      await assertNotRecorded(api, { ...a, nominal: purchaseTotal(body) })
+      return detailOf(await api('/api/purchases', { method: 'POST', body }))
+    }
+  },
+  {
+    name: 'ocn_koreksi_harga_pembelian',
+    title: 'Koreksi harga pembelian',
+    description: 'Betulkan harga, ongkir, atau biaya platform pembelian yang berbeda dari yang dibayar. Total dan pengeluarannya ikut berubah; qty dan stok tidak disentuh. Hanya yang diisi yang berubah.',
+    write: true,
+    overwrites: true,
+    input: {
+      id: id('pembelian dari ocn_cari_pembelian'),
+      baris: z.array(z.strictObject({ baris_id: id('baris dari ocn_cari_pembelian'), harga: rupiah('Harga per satuan beli yang benar') })).max(100).default([]),
+      ongkir: rupiah('Ongkos kirim').optional(),
+      biaya_platform: rupiah('Biaya layanan marketplace').optional()
+    },
+    async run(a, { api }) {
+      const body = { lines: a.baris.map((l) => ({ lineId: l.baris_id, unitPrice: l.harga })), shippingFee: a.ongkir, platformFee: a.biaya_platform }
+      return detailOf(await api(`/api/purchases/${a.id}/prices`, { method: 'PUT', body }))
+    }
+  },
+  {
+    name: 'ocn_catat_bayar_termin',
+    title: 'Catat pembayaran termin proyek sistem',
+    description: 'Tandai satu termin proyek sistem lunas saat uangnya masuk. Menerbitkan kwitansi, dan invoice bila belum ada. Nominal harus sama dengan nilai termin; bila berbeda, termin perlu disesuaikan dulu di aplikasi.',
+    write: true,
+    overwrites: true,
+    input: {
+      proyek_sistem_id: id('proyek sistem'),
+      termin_id: id('termin, dari payments di ocn_detail_proyek_sistem'),
+      nominal: rupiah('Uang yang diterima').min(1),
+      tanggal_bayar: date('Tanggal uang diterima'),
+      metode: z.enum(['cash', 'transfer', 'other']).default('transfer')
+    },
+    async run(a, { api }) {
+      const project = await api(`/api/system-projects/${a.proyek_sistem_id}`)
+      const payment = project.execution.payments.find((p) => p.id === a.termin_id)
+      if (!payment) throw createError({ statusCode: 404, statusMessage: 'Termin tidak ditemukan di proyek ini' })
+      if (payment.amount !== a.nominal) {
+        throw createError({ statusCode: 409, statusMessage: `Nilai termin "${payment.label}" Rp ${payment.amount.toLocaleString('id-ID')}, bukan Rp ${a.nominal.toLocaleString('id-ID')}` })
+      }
+      return detailOf(await api(`/api/system-payments/${a.termin_id}/pay`, { method: 'POST', body: { date: a.tanggal_bayar, method: a.metode } }))
     }
   },
   {
