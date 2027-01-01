@@ -58,6 +58,13 @@
   .top-topbar-safe {
     top: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
+  /* Isi halaman dari md ke atas: tidak ada bilah atas, jadi isinya sendiri yang turun di bawah status bar iPad. */
+  .pt-page-safe {
+    padding-top: calc(1.5rem + env(safe-area-inset-top, 0px));
+  }
+  .top-sticky-safe {
+    top: calc(1rem + env(safe-area-inset-top, 0px));
+  }
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;

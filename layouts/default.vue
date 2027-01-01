@@ -77,7 +77,7 @@ async function logout() {
       </div>
     </aside>
 
-    <main class="app-main flex-1 w-full min-w-0 max-w-full px-3 pt-3 sm:px-4 md:p-6 md:pl-2 pb-bottom-nav">
+    <main class="app-main flex-1 w-full min-w-0 max-w-full px-3 pt-3 sm:px-4 md:p-6 md:pl-2 md:pt-page-safe pb-bottom-nav">
       <PageSkeleton v-if="slowPage" />
       <div v-show="!slowPage">
         <p v-if="failed && !failedShown" class="note-box mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 bg-red-100 text-red-700" role="alert">

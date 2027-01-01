@@ -1424,7 +1424,7 @@ watch(tab, showActiveTab, { flush: 'post' })
       </div>
 
       <!-- Kanan: keuangan & tagihan -->
-      <aside class="space-y-3 md:space-y-4 lg:sticky lg:top-4">
+      <aside class="space-y-3 md:space-y-4 lg:sticky lg:top-sticky-safe">
         <p v-if="tab === 'invoice' && !projectSale" class="rounded-panel bg-accent-100 px-4 py-3 text-sm text-accent-700">Nomor invoice terbit setelah penjualan dicatat.</p>
 
         <section class="panel p-4 md:p-6" :class="tab === 'revenue' ? 'hidden lg:block' : ''">

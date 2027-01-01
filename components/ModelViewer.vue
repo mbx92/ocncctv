@@ -641,6 +641,7 @@ onUnmounted(() => {
       <div
         v-if="editorOpen"
         class="absolute inset-x-0 top-0 p-2 flex flex-wrap items-center gap-1 bg-gradient-to-b from-white/95 to-transparent"
+        :class="expanded && 'pt-[calc(0.5rem+env(safe-area-inset-top,0px))]'"
       >
         <button type="button" class="tool-btn border border-ink-200" :class="toolClass('orbit')" title="Lihat (Esc)" @click="setMode('orbit')">Lihat</button>
         <button type="button" class="tool-btn border border-ink-200" :class="toolClass('translate')" title="Geser (G)" @click="setMode('translate')">Geser</button>

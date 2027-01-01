@@ -364,7 +364,7 @@ const pct = (n) => formatNumber(n, n % 1 ? 1 : 0)
         </section>
       </div>
 
-      <div class="space-y-3 md:space-y-4 min-w-0 lg:sticky lg:top-4">
+      <div class="space-y-3 md:space-y-4 min-w-0 lg:sticky lg:top-sticky-safe">
         <section class="panel-dark p-4 md:p-6">
           <h2 class="text-[1.0625rem] leading-6 font-semibold tracking-[-0.01em]">Ringkasan</h2>
           <dl class="mt-3 space-y-2.5 text-sm">

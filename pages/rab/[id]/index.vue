@@ -89,7 +89,7 @@ const costShare = computed(() => (totals.value.sale ? (totals.value.cost / total
     </div>
 
     <div class="grid grid-cols-1 gap-3 md:gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] items-start">
-      <aside class="panel-dark p-5 lg:order-last lg:sticky lg:top-4">
+      <aside class="panel-dark p-5 lg:order-last lg:sticky lg:top-sticky-safe">
         <p class="text-sm text-ink-300">Harga ke pelanggan</p>
         <p class="mt-0.5 text-[1.75rem] leading-9 font-semibold tracking-[-0.02em]">{{ formatIDR(totals.sale) }}</p>
         <div class="my-4 grid place-items-center">

@@ -190,7 +190,7 @@ async function downloadPdf() {
         </section>
       </div>
 
-      <aside class="space-y-3 md:space-y-4 lg:sticky lg:top-4">
+      <aside class="space-y-3 md:space-y-4 lg:sticky lg:top-sticky-safe">
         <section class="panel-dark p-5">
           <h2 class="text-[1.0625rem] font-semibold">Harga paket</h2>
           <dl class="mt-3 space-y-2.5 text-sm">
