@@ -947,6 +947,37 @@ export const supplierPurchaseLines = pgTable('supplier_purchase_lines', {
   amount: integer('amount').notNull().default(0)
 })
 
+// Stok opname: hitungan fisik yang menjadi stok baru. Baris menyimpan nama dan angka
+// saat itu supaya riwayat tetap terbaca meski barangnya diubah atau dihapus.
+export const stockCounts = pgTable('stock_counts', {
+  id: serial('id').primaryKey(),
+  date: date('date').notNull(),
+  note: text('note'),
+  username: text('username'),
+  createdAt: timestamp('created_at').notNull().defaultNow()
+})
+
+export const stockCountLines = pgTable(
+  'stock_count_lines',
+  {
+    id: serial('id').primaryKey(),
+    countId: integer('count_id')
+      .notNull()
+      .references(() => stockCounts.id, { onDelete: 'cascade' }),
+    itemType: text('item_type').notNull(), // packaging | material
+    itemId: integer('item_id').notNull(),
+    name: text('name').notNull(),
+    unit: text('unit').notNull(),
+    pricePerUnit: integer('price_per_unit').notNull().default(0),
+    before: integer('before').notNull(),
+    counted: integer('counted').notNull(),
+    isNew: boolean('is_new').notNull().default(false)
+  },
+  (t) => ({
+    countIdx: pgIndex('stock_count_lines_count_id_idx').on(t.countId)
+  })
+)
+
 // Satu lot = satu kedatangan stok produk. origin_project_id adalah proyek pertama
 // dan tidak berubah meskipun sisa dipakai proyek lain.
 export const packagingLots = pgTable(
@@ -980,6 +1011,8 @@ export const packagingLotMoves = pgTable(
     quantity: integer('quantity').notNull().default(0),
     date: date('date').notNull(),
     affectsStock: boolean('affects_stock').notNull().default(true),
+    // Terisi = koreksi stok opname, bukan pemakaian proyek.
+    stockCountId: integer('stock_count_id').references(() => stockCounts.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
   (t) => ({

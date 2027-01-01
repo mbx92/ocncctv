@@ -1,5 +1,5 @@
 <script setup>
-import { CheckIcon, ClipboardDocumentIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, ShoppingCartIcon, TrashIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, ClipboardDocumentCheckIcon, ClipboardDocumentIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, ShoppingCartIcon, TrashIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
 import { copyText } from '~/composables/copyText.js'
 import { shortDate } from '~/utils/dateText.js'
 import { STOCK_STATUS_OPTIONS, countByStatus, shortNames } from '~/utils/stockView.js'
@@ -75,6 +75,7 @@ function rowActions(m, all) {
 const showRepair = ref(false)
 const pageActions = computed(() => isAdmin.value ? [
   { label: 'Tambah perlengkapan', icon: PlusIcon, onClick: openAdd },
+  { label: 'Stok opname', icon: ClipboardDocumentCheckIcon, onClick: () => navigateTo('/stock-count') },
   { label: 'Perbaiki stok', icon: WrenchScrewdriverIcon, onClick: () => { showRepair.value = true } }
 ] : [])
 

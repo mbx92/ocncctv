@@ -59,10 +59,11 @@ function lotNote(lot) {
   const qty = (n) => `${formatNumber(n)} ${lot.unit}`
   return [
     !props.packagingId && lot.packagingName,
-    `beli ${qty(lot.quantityIn)}${lot.originProjectName ? '' : ' untuk stok'}`,
+    lot.source === 'opening' ? `stok tanpa pembelian ${qty(lot.quantityIn)}`
+      : `beli ${qty(lot.quantityIn)}${lot.originProjectName ? '' : ' untuk stok'}`,
     lot.originProjectName && `proyek pertama ${lot.originProjectName}`,
     `sisa ${qty(left(lot))}`
-  ].filter(Boolean).join(', ').replace(/^b/, 'B')
+  ].filter(Boolean).join(', ').replace(/^[a-z]/, (c) => c.toUpperCase())
 }
 </script>
 
@@ -77,12 +78,12 @@ function lotNote(lot) {
       <ul v-if="lot.moves.length" class="mt-2 -mb-2 divide-y divide-ink-200">
         <li v-for="move in lot.moves" :key="move.id" class="flex items-center justify-between gap-3 py-2 text-sm">
           <div class="min-w-0">
-            <p class="font-medium break-words">{{ move.projectName || 'Tanpa proyek' }}</p>
+            <p class="font-medium break-words">{{ move.stockCountId ? 'Koreksi stok opname' : move.projectName || 'Tanpa proyek' }}</p>
             <p class="text-xs text-ink-500">{{ shortDate(move.date, today) }}{{ move.affectsStock ? '' : ', dipakai saat beli' }}</p>
           </div>
           <div class="shrink-0 text-right">
             <p class="font-semibold">{{ formatNumber(move.quantity) }} {{ lot.unit }}</p>
-            <button v-if="move.affectsStock" type="button" class="link-action" :disabled="busy" @click="undo(lot, move)">Batalkan</button>
+            <button v-if="move.affectsStock && !move.stockCountId" type="button" class="link-action" :disabled="busy" @click="undo(lot, move)">Batalkan</button>
           </div>
         </li>
       </ul>

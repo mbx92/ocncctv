@@ -55,7 +55,7 @@ export const navigationGroups = [
     id: 'stok',
     label: 'Stok & Pembelian',
     items: [
-      { to: '/products', label: 'Stok', icon: CubeIcon, roles: OPS_ROLES, match: ['/materials', '/machines'], keywords: 'produk perlengkapan peralatan barang aset' },
+      { to: '/products', label: 'Stok', icon: CubeIcon, roles: OPS_ROLES, match: ['/materials', '/machines', '/stock-count'], keywords: 'produk perlengkapan peralatan barang aset opname' },
       { to: '/jasa', label: 'Jasa', icon: QueueListIcon, roles: OPS_ROLES },
       { to: '/purchases', label: 'Pembelian', icon: TruckIcon, roles: OPS_ROLES, match: ['/catalog'], keywords: 'katalog supplier', syncDot: true }
     ]

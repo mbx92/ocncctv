@@ -132,20 +132,22 @@ export async function previewPackagingStockRepair(db, schema) {
     .sort((a, b) => a.name.localeCompare(b.name, 'id'))
 }
 
-export async function applyPackagingStockRepair(tx, schema) {
+// Pembelian lama yang belum punya lot dibuatkan dulu. packagingIds kosong = semua barang.
+export async function createMissingPurchaseLots(tx, schema, packagingIds = null) {
   const [items, lots, lines, purchases] = await Promise.all([
     tx.select().from(schema.packaging),
     tx.select().from(schema.packagingLots),
     tx.select().from(schema.supplierPurchaseLines),
     tx.select().from(schema.supplierPurchases)
   ])
+  const only = packagingIds && new Set(packagingIds)
   const purchaseMap = new Map(purchases.map((row) => [row.id, row]))
-  const lotByLine = new Map(lots.filter((lot) => lot.purchaseLineId).map((lot) => [lot.purchaseLineId, lot.id]))
-  const hadLots = new Set(lots.map((lot) => lot.packagingId))
+  const withLot = new Set(lots.map((lot) => lot.purchaseLineId).filter(Boolean))
 
-  let lotsCreated = 0
+  let created = 0
   for (const line of lines) {
-    if (line.itemType !== 'packaging' || !line.packagingId || lotByLine.has(line.id)) continue
+    if (line.itemType !== 'packaging' || !line.packagingId || withLot.has(line.id)) continue
+    if (only && !only.has(line.packagingId)) continue
     const purchase = purchaseMap.get(line.purchaseId)
     const item = items.find((row) => row.id === line.packagingId)
     if (!purchase || !item) continue
@@ -158,8 +160,15 @@ export async function applyPackagingStockRepair(tx, schema) {
       quantityIn,
       usedNow: Math.max(quantityIn - stockIn, 0)
     })
-    lotsCreated += 1
+    created += 1
   }
+  return created
+}
+
+export async function applyPackagingStockRepair(tx, schema) {
+  const [items, lots] = await Promise.all([tx.select().from(schema.packaging), tx.select().from(schema.packagingLots)])
+  const hadLots = new Set(lots.map((lot) => lot.packagingId))
+  let lotsCreated = await createMissingPurchaseLots(tx, schema)
 
   const refreshedLots = await tx.select().from(schema.packagingLots)
   const refreshedMoves = await tx.select().from(schema.packagingLotMoves)

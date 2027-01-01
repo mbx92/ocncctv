@@ -12,6 +12,7 @@ const entityLabel = {
   material: 'Perlengkapan',
   machine: 'Peralatan',
   packaging: 'Produk',
+  stock_count: 'Stok opname',
   product: 'Proyek',
   product_recipe: 'Recipe',
   product_file: 'File 3D',
