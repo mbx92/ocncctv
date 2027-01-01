@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import { assertExpenseCategory } from './expenseCategory.js'
 import { setExpenseProducts } from './expenseProducts.js'
 import { applyMaterialStockDelta } from './materialStock.js'
@@ -227,12 +227,12 @@ async function insertPricedLines(tx, schema, purchase, priced) {
   return names
 }
 
+function extrasNote({ extras, shippingFee, platformFee }) {
+  return extras ? ` · ongkir ${shippingFee.toLocaleString('id-ID')} · fee ${platformFee.toLocaleString('id-ID')}` : ''
+}
+
 function purchaseExpenseDescription(supplier, names, parsed) {
-  return `Pembelian ke ${supplier}: ${names.join(', ')}${
-    parsed.extras
-      ? ` · ongkir ${parsed.shippingFee.toLocaleString('id-ID')} · fee ${parsed.platformFee.toLocaleString('id-ID')}`
-      : ''
-  }`
+  return `Pembelian ke ${supplier}: ${names.join(', ')}${extrasNote(parsed)}`
 }
 
 async function syncPurchaseExpense(tx, schema, { purchase, parsed, names, expenseId }) {
@@ -345,4 +345,93 @@ export async function updateSupplierPurchase(tx, schema, id, body) {
   })
   const updated = await linkPurchaseExpense(tx, schema, purchase, expense)
   return { purchase: updated, expense }
+}
+
+/** Hitung ulang baris dan total dari harga baru. `changes`: [{ lineId, unitPrice }]. */
+export function repricePurchase(purchase, lines, body = {}) {
+  const changes = new Map((Array.isArray(body.lines) ? body.lines : []).map((l) => [Number(l.lineId), Math.round(Number(l.unitPrice))]))
+  for (const [lineId, unitPrice] of changes) {
+    if (!lines.some((l) => l.id === lineId)) {
+      throw createError({ statusCode: 400, statusMessage: `Baris ${lineId} bukan bagian dari pembelian ini` })
+    }
+    if (!(unitPrice >= 0)) throw createError({ statusCode: 400, statusMessage: 'Harga tidak valid' })
+  }
+  const { shippingFee, platformFee } = extraFees({
+    shippingFee: body.shippingFee ?? purchase.shippingFee,
+    platformFee: body.platformFee ?? purchase.platformFee
+  })
+  const extras = shippingFee + platformFee
+  const before = landedUnitPrices(lines, (purchase.shippingFee || 0) + (purchase.platformFee || 0))
+  const after = landedUnitPrices(lines.map((l) => ({ ...l, unitPrice: changes.get(l.id) ?? l.unitPrice })), extras)
+  return {
+    shippingFee,
+    platformFee,
+    extras,
+    totalAmount: after.reduce((total, l) => total + l.goodsAmount, 0) + extras,
+    lines: after.map((l, i) => ({ ...l, amount: l.goodsAmount, previousLandedUnit: before[i].landedUnit }))
+  }
+}
+
+// Harga barang mengikuti pembelian terakhir. Hanya disesuaikan bila harganya memang masih
+// berasal dari baris ini: belum diubah manual dan belum ada pembelian yang lebih baru.
+async function syncItemPrice(tx, schema, line) {
+  if (!(line.stockQuantity > 0) || line.landedUnit === line.previousLandedUnit) return
+  const isMaterial = line.itemType === 'material'
+  const table = isMaterial ? schema.materials : schema.packaging
+  const column = isMaterial ? schema.supplierPurchaseLines.materialId : schema.supplierPurchaseLines.packagingId
+  const itemId = isMaterial ? line.materialId : line.packagingId
+  const [item] = await tx.select().from(table).where(eq(table.id, itemId))
+  if (!item) return
+  const perStockUnit = (price) =>
+    isMaterial ? stockUnitPriceFromPurchase(item, price) : Math.round(price / packagingMeterMultiplier(item))
+  if (item.pricePerUnit !== perStockUnit(line.previousLandedUnit)) return
+  const [latest] = await tx
+    .select({ id: schema.supplierPurchaseLines.id })
+    .from(schema.supplierPurchaseLines)
+    .innerJoin(schema.supplierPurchases, eq(schema.supplierPurchaseLines.purchaseId, schema.supplierPurchases.id))
+    .where(and(eq(column, itemId), gt(schema.supplierPurchaseLines.stockQuantity, 0)))
+    .orderBy(desc(schema.supplierPurchases.date), desc(schema.supplierPurchases.id), desc(schema.supplierPurchaseLines.id))
+    .limit(1)
+  if (latest?.id !== line.id) return
+  await tx.update(table).set({ pricePerUnit: perStockUnit(line.landedUnit) }).where(eq(table.id, itemId))
+}
+
+// Koreksi harga saja. Berbeda dari updateSupplierPurchase, qty stok dan lot tidak disentuh,
+// jadi aman untuk barang yang sudah terpakai di proyek.
+export async function correctPurchasePrices(tx, schema, id, body) {
+  const [existing] = await tx.select().from(schema.supplierPurchases).where(eq(schema.supplierPurchases.id, id)).for('update')
+  if (!existing) throw createError({ statusCode: 404, statusMessage: 'Pembelian tidak ditemukan' })
+  const [expense] = existing.expenseId
+    ? await tx.select().from(schema.expenses).where(eq(schema.expenses.id, existing.expenseId))
+    : []
+  if (!expense) {
+    throw createError({ statusCode: 409, statusMessage: 'Pengeluaran pembelian ini sudah dihapus. Simpan ulang pembeliannya di halaman Pembelian dulu.' })
+  }
+  const oldLines = await tx
+    .select()
+    .from(schema.supplierPurchaseLines)
+    .where(eq(schema.supplierPurchaseLines.purchaseId, id))
+    .orderBy(schema.supplierPurchaseLines.id)
+  const priced = repricePurchase(existing, oldLines, body)
+
+  for (const line of priced.lines) {
+    await tx
+      .update(schema.supplierPurchaseLines)
+      .set({ unitPrice: line.unitPrice, amount: line.amount })
+      .where(eq(schema.supplierPurchaseLines.id, line.id))
+    await syncItemPrice(tx, schema, line)
+  }
+  const [purchase] = await tx
+    .update(schema.supplierPurchases)
+    .set({ shippingFee: priced.shippingFee, platformFee: priced.platformFee, totalAmount: priced.totalAmount })
+    .where(eq(schema.supplierPurchases.id, id))
+    .returning()
+  await tx
+    .update(schema.expenses)
+    .set({
+      amount: priced.totalAmount,
+      description: expense.description.replace(/ · ongkir [\d.]+ · fee [\d.]+$/, '') + extrasNote(priced)
+    })
+    .where(eq(schema.expenses.id, expense.id))
+  return { purchase, previousTotal: existing.totalAmount }
 }

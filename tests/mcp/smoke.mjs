@@ -93,6 +93,14 @@ assert.ok(refreshed.access_token)
 assert.equal((await tokenCall({ grant_type: 'refresh_token', refresh_token: readTokens.refresh_token })).status, 400)
 assert.equal((await fetch(`${base}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${readTokens.access_token}` } })).status, 401)
 
+const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) })
+const cookie = login.headers.get('set-cookie').split(';')[0]
+const web = async (path, body, method = 'POST') => {
+  const r = await fetch(base + path, { method, headers: { cookie, 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+  assert.ok(r.ok, `${path}: ${r.status}`)
+  return r.json()
+}
+
 // Semua tool baca
 const writer = await open((await connect('write')).access_token)
 const { ok, call } = writer
@@ -112,11 +120,57 @@ if (project) await ok('ocn_detail_proyek', { id: project.id })
 const today = '2026-01-15'
 const kategori = (await ok('ocn_kategori_pengeluaran'))[0].key
 const before = await ok('ocn_cari_pengeluaran', { cari: 'Smoke MCP' })
-await ok('ocn_catat_pengeluaran', { tanggal: today, kategori, keterangan: 'Smoke MCP', nominal: 12500 })
+await ok('ocn_catat_pengeluaran', { tanggal: today, kategori, keterangan: 'Smoke MCP', nominal: 12500, tetap_catat: true })
 const after = await ok('ocn_cari_pengeluaran', { cari: 'smoke mcp' })
 assert.equal(after.total_nominal - before.total_nominal, 12500)
 assert.match((await call('ocn_catat_pengeluaran', { tanggal: today, kategori: 'tidak-ada', keterangan: 'x', nominal: 1 })).text, /Kategori/)
 assert.match((await call('ocn_catat_pengeluaran', { tanggal: today, kategori, keterangan: 'x', nominal: 1, proyek_id: 999999 })).text, /Proyek tidak ditemukan/)
+
+// Rekonsiliasi: catatan ganda, ubah pengeluaran, pembelian, koreksi harga, dan termin
+const dobel = { tanggal: '2026-01-17', kategori, keterangan: 'Smoke MCP', nominal: 12500 }
+assert.match((await call('ocn_catat_pengeluaran', dobel)).text, /sudah ada pengeluaran Rp 12\.500/)
+const salah = await ok('ocn_catat_pengeluaran', { ...dobel, tetap_catat: true })
+const betul = await ok('ocn_ubah_pengeluaran', { id: salah.id, nominal: 13000 })
+assert.deepEqual([betul.amount, betul.description, betul.category, betul.date], [13000, 'Smoke MCP', kategori, '2026-01-17'])
+
+const sysProject = await web('/api/system-projects', { name: 'Smoke sistem', customerName: 'Smoke' })
+const termin = await web(`/api/system-projects/${sysProject.id}/payments`, { label: 'DP', amount: 1_000_000 })
+const bayar = { proyek_sistem_id: sysProject.id, termin_id: termin.id, tanggal_bayar: today }
+assert.match((await call('ocn_catat_bayar_termin', { ...bayar, nominal: 900_000 })).text, /Nilai termin/)
+const lunas = await ok('ocn_catat_bayar_termin', { ...bayar, nominal: 1_000_000 })
+assert.deepEqual([lunas.status, lunas.paidAt, lunas.paidMethod], ['paid', today, 'transfer'])
+assert.ok(lunas.receiptNumber)
+assert.match((await call('ocn_catat_bayar_termin', { ...bayar, nominal: 1_000_000 })).text, /sudah lunas/)
+const bagiHasil = await ok('ocn_catat_pengeluaran', { tanggal: today, kategori: 'partner_share', keterangan: 'Smoke rekan', nominal: 400_000 + sysProject.id, proyek_sistem_id: sysProject.id })
+assert.equal(bagiHasil.systemCostKind, 'partner_payout')
+assert.equal((await ok('ocn_ubah_pengeluaran', { id: bagiHasil.id, keterangan: 'Smoke rekan 2' })).systemCostKind, 'partner_payout')
+assert.ok(!(await ok('ocn_ubah_pengeluaran', { id: bagiHasil.id, proyek_sistem_id: null })).systemProjectId)
+
+const tag = randomBytes(4).toString('hex')
+const produk = await web('/api/packaging', { name: `Smoke HDD ${tag}`, unit: 'pcs', pricePerUnit: 1 })
+const stokProduk = async () => (await ok('ocn_cek_stok', { jenis: 'produk', cari: tag })).data[0]
+const beli = { tanggal: today, supplier: `Smoke ${tag}`, barang: [{ produk_id: produk.id, qty: 2, harga: 750_000 + produk.id }], ongkir: 10_000 }
+const dibeli = await ok('ocn_catat_pembelian', beli)
+assert.equal(dibeli.totalAmount, 1_510_000 + 2 * produk.id)
+assert.match((await call('ocn_catat_pembelian', beli)).text, /sudah ada pengeluaran/)
+assert.equal((await stokProduk()).stockQuantity, 2)
+// Barang sudah terpakai: koreksi harga tidak boleh mengembalikan stok.
+await web(`/api/packaging/${produk.id}`, { ...produk, pricePerUnit: (await stokProduk()).pricePerUnit, stockQuantity: 0 }, 'PUT')
+const riwayat = async () => (await ok('ocn_cari_pembelian', { cari: tag })).data[0]
+const baris = (await riwayat()).barang[0].baris_id
+const koreksi = await ok('ocn_koreksi_harga_pembelian', { id: dibeli.id, baris: [{ baris_id: baris, harga: 650_000 }], ongkir: 0 })
+assert.equal(koreksi.totalAmount, 1_300_000)
+assert.equal((await riwayat()).barang[0].harga, 650_000)
+const sesudah = await stokProduk()
+assert.deepEqual([sesudah.stockQuantity, sesudah.pricePerUnit], [0, 650_000])
+const biaya = (await ok('ocn_cari_pengeluaran', { cari: tag })).data[0]
+assert.deepEqual([biaya.amount, biaya.fromPurchase, /ongkir/.test(biaya.description)], [1_300_000, true, false])
+assert.match((await call('ocn_ubah_pengeluaran', { id: biaya.id, nominal: 1 })).text, /dari pembelian/)
+// Pembelian lama tidak menimpa harga dari pembelian yang lebih baru.
+await ok('ocn_catat_pembelian', { ...beli, tanggal: '2026-02-15', ongkir: 0, barang: [{ produk_id: produk.id, qty: 1, harga: 700_000 + produk.id }] })
+await ok('ocn_koreksi_harga_pembelian', { id: dibeli.id, baris: [{ baris_id: baris, harga: 600_000 }] })
+assert.deepEqual([(await stokProduk()).stockQuantity, (await stokProduk()).pricePerUnit], [1, 700_000 + produk.id])
+assert.match((await call('ocn_koreksi_harga_pembelian', { id: dibeli.id, baris: [{ baris_id: 999999, harga: 1 }] })).text, /bukan bagian/)
 
 await ok('ocn_buat_jadwal', { tanggal: today, jam: '09:30', judul: 'Smoke MCP' })
 
@@ -159,8 +213,6 @@ if (sale) {
 }
 
 // Putuskan sambungan dari Pengaturan
-const login = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password }) })
-const cookie = login.headers.get('set-cookie').split(';')[0]
 const { connections } = await fetch(`${base}/api/mcp/connections`, { headers: { cookie } }).then(json)
 const mine = connections.filter((c) => c.clientName === 'Smoke <b>')
 assert.ok(mine.length >= 2)
