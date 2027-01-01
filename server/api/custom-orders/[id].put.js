@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { logAudit } from '../../utils/audit.js'
+import { resolveCustomer } from '../../utils/customers.js'
 import {
   loadRabLines,
   parseCustomOrderBody,
@@ -20,9 +21,10 @@ export default defineEventHandler(async (event) => {
     if (rabIsLocked(existing.status)) {
       throw createError({ statusCode: 400, statusMessage: 'RAB yang sudah Deal atau Tidak deal tidak bisa diubah' })
     }
+    const customer = await resolveCustomer(tx, body, existing)
     const [row] = await tx
       .update(schema.customOrders)
-      .set(header)
+      .set({ ...header, ...customer })
       .where(eq(schema.customOrders.id, id))
       .returning()
     if (lines) await replaceRabLines(tx, id, lines)

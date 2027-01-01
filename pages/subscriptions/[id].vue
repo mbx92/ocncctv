@@ -69,6 +69,7 @@ function openEdit() {
   const s = sub.value
   editing.value = {
     name: s.name,
+    customerId: s.customerId ?? null,
     customerName: s.customerName,
     customerContact: s.customerContact || '',
     notes: s.notes || '',
@@ -534,7 +535,7 @@ watch(() => sub.value?.notes, (v) => { notesDraft.value = v || '' })
       <form class="space-y-4" @submit.prevent="saveEdit">
         <label class="block"><span class="label">Nama layanan</span><input v-model="editing.name" class="input" required /></label>
         <div class="grid grid-cols-2 gap-4">
-          <label class="block min-w-0"><span class="label">Klien</span><input v-model="editing.customerName" class="input" required /></label>
+          <div class="min-w-0"><span class="label">Klien</span><CustomerPicker v-model:name="editing.customerName" v-model:id="editing.customerId" required /></div>
           <label class="block min-w-0"><span class="label">Kontak klien</span><input v-model="editing.customerContact" class="input" placeholder="Nomor WhatsApp" /></label>
           <template v-if="editing.items">
             <div class="min-w-0"><span class="label">Siklus</span><AppSelect v-model="editing.cycle" :options="CYCLE_OPTIONS" aria-label="Siklus" /></div>

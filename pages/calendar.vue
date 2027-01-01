@@ -106,6 +106,7 @@ function visitItem(v) {
     id: `visit-${v.id}`,
     visitId: v.id,
     name: v.title,
+    customerId: v.customerId,
     customerName: v.customerName,
     calendarKind: calendarEventKindLabel[kind] || 'Jadwal',
     kind,
@@ -261,6 +262,7 @@ function openAdd(date = selectedDate.value) {
     date: date || today,
     time: '',
     kind: 'survey',
+    customerId: null,
     customerName: '',
     title: '',
     notes: ''
@@ -276,6 +278,7 @@ function openEdit(item) {
     date: item.date,
     time: item.time || '',
     kind: item.kind || 'survey',
+    customerId: item.customerId ?? null,
     customerName: item.customerName || '',
     title: item.name || '',
     notes: item.notes || ''
@@ -329,12 +332,13 @@ async function createRabFromVisit() {
   acting.value = 'rab'
   errorMsg.value = ''
   try {
-    if (editing.value.name !== form.value.title || editing.value.customerName !== form.value.customerName || editing.value.notes !== form.value.notes || editing.value.date !== form.value.date || editing.value.time !== form.value.time || editing.value.kind !== form.value.kind) {
+    if (editing.value.name !== form.value.title || editing.value.customerName !== form.value.customerName || (editing.value.customerId ?? null) !== form.value.customerId || editing.value.notes !== form.value.notes || editing.value.date !== form.value.date || editing.value.time !== form.value.time || editing.value.kind !== form.value.kind) {
       await $fetch(`/api/calendar-events/${editing.value.visitId}`, { method: 'PUT', body: form.value })
     }
     const created = await $fetch(`/api/calendar-events/${editing.value.visitId}/rab`, {
       method: 'POST',
       body: {
+        customerId: form.value.customerId ?? undefined,
         customerName: form.value.customerName,
         title: form.value.title,
         notes: form.value.notes
@@ -474,10 +478,10 @@ useOpenFromQuery(() => openAdd())
           <div class="min-w-0"><span class="label">Tanggal</span><DateInput v-model="form.date" required /></div>
           <div class="min-w-0"><span class="label">Jam</span><DateInput v-model="form.time" type="time" placeholder="Opsional" /></div>
         </div>
-        <label class="block">
-          <span class="label">Nama pelanggan</span>
-          <input v-model="form.customerName" class="input" placeholder="Opsional, wajib untuk membuat RAB" />
-        </label>
+        <div>
+          <span class="label">Pelanggan</span>
+          <CustomerPicker v-model:name="form.customerName" v-model:id="form.customerId" placeholder="Opsional, wajib untuk membuat RAB" />
+        </div>
         <label class="block">
           <span class="label">Judul</span>
           <input v-model="form.title" class="input" required placeholder="Cek lokasi 8 titik" />

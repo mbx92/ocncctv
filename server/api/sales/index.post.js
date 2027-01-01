@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { logAudit } from '../../utils/audit.js'
+import { resolveCustomer } from '../../utils/customers.js'
 import { allocateInvoiceNumber } from '../../utils/invoice.js'
 import { parseSalePayment, resolveDueDate } from '../../utils/salePayment.js'
 import { queueReminderDispatch } from '../../utils/reminders.js'
@@ -48,6 +49,12 @@ export default defineEventHandler(async (event) => {
 
     const customerName =
       String(body.customerName || '').trim() || String(rab?.customerName || '').trim() || null
+    // Proyek lama tanpa pelanggan: nama di invoice sekaligus menghubungkannya.
+    if (!product.customerId && customerName) {
+      const { customerId } = await resolveCustomer(tx, { customerName })
+      await tx.update(schema.products).set({ customerId }).where(eq(schema.products.id, productId))
+      if (rab && !rab.customerId) await tx.update(schema.customOrders).set({ customerId }).where(eq(schema.customOrders.id, rab.id))
+    }
     const invoiceNumber = await allocateInvoiceNumber(tx, schema, body.date)
     const financeMap = await loadProjectFinanceMap(tx, schema, [productId])
     const downPaymentAmount = downPaymentTotal(financeMap.get(productId)?.downPayments || [])

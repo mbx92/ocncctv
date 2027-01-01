@@ -29,6 +29,7 @@ export default defineEventHandler(async (event) => {
           name: existing.title,
           description,
           customerName: existing.customerName,
+          customerId: existing.customerId,
           status: 'waiting',
           jobType: existing.jobType || null,
           consumableLotSale: parseConsumableLotSale(existing.consumableLotSale)

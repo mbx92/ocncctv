@@ -33,6 +33,7 @@ export function useRabDetail(id) {
     const o = order.value
     form.value = {
       date: o.date,
+      customerId: o.customerId,
       customerName: o.customerName,
       title: o.title,
       notes: o.notes || '',

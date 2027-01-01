@@ -191,7 +191,7 @@ const costShare = computed(() => (totals.value.sale ? (totals.value.cost / total
     <AppModal v-if="editing" title="Ubah data RAB" @close="editing = false">
       <form class="space-y-3" @submit.prevent="saveEdit">
         <div class="date-field"><label class="label">Tanggal</label><DateInput v-model="form.date" required /></div>
-        <div><label class="label">Nama pelanggan</label><input v-model="form.customerName" class="input" required /></div>
+        <div><span class="label">Pelanggan</span><CustomerPicker v-model:name="form.customerName" v-model:id="form.customerId" required /></div>
         <div><label class="label">Judul pekerjaan</label><input v-model="form.title" class="input" required /></div>
         <JobTypePicker v-model="form.jobType" />
         <div><label class="label">Catatan</label><input v-model="form.notes" class="input" /></div>

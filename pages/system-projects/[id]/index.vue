@@ -39,7 +39,7 @@ async function setStage(stage, message, opts = { title: 'Ubah tahap', confirmTex
 // ---------- Edit info ----------
 const editing = ref(null)
 const saving = ref(false)
-const FIELDS = ['name', 'customerName', 'customerContact', 'customerAddress', 'picName', 'kind', 'description', 'estimatedValue',
+const FIELDS = ['name', 'customerId', 'customerName', 'customerContact', 'customerAddress', 'picName', 'kind', 'description', 'estimatedValue',
   'nextAction', 'nextActionDate', 'contractNumber', 'startedAt', 'targetHandoverAt', 'handoverAt', 'team', 'notes',
   'businessModel', 'partnerTerms', 'laborValue']
 const NULLABLE_NUM = ['estimatedValue', 'laborValue']
@@ -337,7 +337,7 @@ const dialogSubtitle = computed(() => `${project.value.name}, ${project.value.cu
         <div class="grid grid-cols-2 gap-4">
           <label class="col-span-2 sm:col-span-1 block min-w-0"><span class="label">Nama proyek</span><input v-model="editing.name" class="input" required /></label>
           <div class="col-span-2 sm:col-span-1 min-w-0"><span class="label">Jenis proyek</span><AppSelect v-model="editing.businessModel" :options="BUSINESS_MODELS" required aria-label="Jenis proyek" /></div>
-          <label class="block min-w-0"><span class="label">{{ editing.businessModel === 'investment' ? 'Partner' : 'Klien' }}</span><input v-model="editing.customerName" class="input" required /></label>
+          <div class="min-w-0"><span class="label">{{ editing.businessModel === 'investment' ? 'Partner' : 'Klien' }}</span><CustomerPicker v-model:name="editing.customerName" v-model:id="editing.customerId" required /></div>
           <label class="block min-w-0"><span class="label">{{ editing.businessModel === 'investment' ? 'Kontak partner' : 'Kontak klien' }}</span><input v-model="editing.customerContact" class="input" /></label>
           <label class="col-span-2 block"><span class="label">{{ editing.businessModel === 'investment' ? 'Alamat partner' : 'Alamat klien' }}</span><input v-model="editing.customerAddress" class="input" /></label>
           <template v-if="editing.businessModel === 'investment'">

@@ -53,6 +53,7 @@ const { data: projectSales, refresh: refreshSales } = await useFetch(`/api/sales
 
 const info = ref({
   name: product.value?.name,
+  customerId: product.value?.customerId ?? null,
   customerName: product.value?.rab?.customerName || product.value?.customerName || '',
   description: product.value?.description,
   jobType: product.value?.jobType || 'install'
@@ -72,6 +73,7 @@ watch(
     if (!product.value || savingInfo.value) return
     info.value = {
       name: product.value.name,
+      customerId: product.value.customerId ?? null,
       customerName: product.value.rab?.customerName || product.value.customerName || '',
       description: product.value.description,
       jobType: product.value.jobType || 'install'
@@ -83,6 +85,7 @@ watch(
 function openInfo() {
   info.value = {
     name: product.value.name,
+    customerId: product.value.customerId ?? null,
     customerName: clientName.value,
     description: product.value.description,
     jobType: product.value.jobType || 'install'
@@ -101,6 +104,7 @@ async function saveInfo() {
       method: 'PUT',
       body: {
         name: info.value.name,
+        customerId: info.value.customerId,
         customerName: info.value.customerName,
         description: info.value.description,
         jobType: info.value.jobType
@@ -1479,7 +1483,7 @@ watch(tab, showActiveTab, { flush: 'post' })
     <AppModal v-if="showInfo" title="Ubah info proyek" @close="showInfo = false">
       <form class="space-y-3" @submit.prevent="saveInfo">
         <div><label class="label">Nama</label><input v-model="info.name" class="input" required /></div>
-        <div><label class="label">Pelanggan</label><input v-model="info.customerName" class="input" :required="Boolean(product.rab)" placeholder="nama klien / toko" /></div>
+        <div><span class="label">Pelanggan</span><CustomerPicker v-model:name="info.customerName" v-model:id="info.customerId" :required="Boolean(product.rab)" /></div>
         <JobTypePicker v-model="info.jobType" />
         <div><label class="label">Catatan</label><textarea v-model="info.description" class="input" rows="4" placeholder="Lokasi, paket, atau catatan lapangan" /></div>
         <div class="flex justify-end gap-2">

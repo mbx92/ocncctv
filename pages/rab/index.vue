@@ -60,15 +60,20 @@ const form = ref({})
 const errorMsg = ref('')
 const saving = ref(false)
 
-function openAdd() {
+async function openAdd({ customerId = null } = {}) {
   form.value = {
     date: todayStr(),
+    customerId: null,
     customerName: '',
     title: '',
     notes: '',
     jobType: 'install'
   }
   errorMsg.value = ''
+  if (customerId) {
+    const c = await $fetch(`/api/customers/${customerId}`).catch(() => null)
+    if (c) Object.assign(form.value, { customerId: c.id, customerName: c.name })
+  }
   showForm.value = true
 }
 
@@ -100,7 +105,7 @@ async function remove(row) {
   }
 }
 
-useOpenFromQuery(() => openAdd())
+useOpenFromQuery(openAdd)
 
 function clearFilters() {
   search.value = status.value = jobType.value = period.value = ''
@@ -211,8 +216,8 @@ function clearFilters() {
           <DateInput v-model="form.date" required />
         </div>
         <div>
-          <label class="label">Nama pelanggan</label>
-          <input v-model="form.customerName" class="input" required placeholder="Nama atau toko" />
+          <span class="label">Pelanggan</span>
+          <CustomerPicker v-model:name="form.customerName" v-model:id="form.customerId" required />
         </div>
         <div>
           <label class="label">Judul pekerjaan</label>
@@ -223,7 +228,7 @@ function clearFilters() {
           <label class="label">Catatan</label>
           <input v-model="form.notes" class="input" placeholder="Opsional" />
         </div>
-        <p class="text-xs text-ink-500">Barang dan jasa diisi di halaman berikutnya.</p>
+        <p class="text-xs text-ink-500">Pelanggan baru cukup namanya dulu. Nomor dan alamat bisa diisi nanti. Barang dan jasa diisi di halaman berikutnya.</p>
         <p v-if="errorMsg" class="note-box bg-red-100 text-red-600" role="alert">{{ errorMsg }}</p>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" class="btn-secondary" @click="showForm = false">Batal</button>

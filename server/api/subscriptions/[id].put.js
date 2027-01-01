@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { useDb, schema } from '../../db/index.js'
 import { logAudit } from '../../utils/audit.js'
+import { resolveCustomer } from '../../utils/customers.js'
 import { idParam } from '../../utils/systemProjects.js'
 import { getSubscriptionOr404, parseItems, replaceItems } from '../../utils/subscriptionBilling.js'
 import { SUBSCRIPTION_STATUSES } from '../../../utils/subscriptions.js'
@@ -15,7 +16,6 @@ export default defineEventHandler(async (event) => {
   const has = (k) => Object.prototype.hasOwnProperty.call(body, k)
   const patch = { updatedAt: new Date() }
   if (has('name')) patch.name = String(body.name || '').trim().slice(0, 200) || sub.name
-  if (has('customerName')) patch.customerName = String(body.customerName || '').trim().slice(0, 200) || sub.customerName
   if (has('customerContact')) patch.customerContact = String(body.customerContact || '').trim() || null
   if (has('notes')) patch.notes = String(body.notes || '').trim() || null
   if (has('endDate')) patch.endDate = /^\d{4}-\d{2}-\d{2}$/.test(body.endDate || '') ? body.endDate : null
@@ -30,6 +30,9 @@ export default defineEventHandler(async (event) => {
   if (has('anchorDate') && /^\d{4}-\d{2}-\d{2}$/.test(body.anchorDate)) patch.anchorDate = body.anchorDate
   if (has('cycle')) patch.cycle = body.cycle === 'yearly' ? 'yearly' : 'monthly'
   await db.transaction(async (tx) => {
+    if (has('customerName') || has('customerId')) {
+      Object.assign(patch, await resolveCustomer(tx, { customerId: body.customerId, customerName: body.customerName || sub.customerName }, sub))
+    }
     await tx.update(schema.subscriptions).set(patch).where(eq(schema.subscriptions.id, id))
     if (has('items')) await replaceItems(tx, id, parseItems(body.items))
   })
