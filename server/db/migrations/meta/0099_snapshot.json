@@ -1,5 +1,5 @@
 {
-  "id": "6ea8e515-577b-46ac-8ef1-3d1d7c0a16bd",
+  "id": "87476927-7f26-40b8-8fef-9406a02a096c",
   "prevId": "67573a9d-32cf-4c3b-9377-5017b102ce06",
   "version": "7",
   "dialect": "postgresql",
@@ -2744,52 +2744,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.packaging_links": {
-      "name": "packaging_links",
-      "schema": "",
-      "columns": {
-        "match_key": {
-          "name": "match_key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "packaging_id": {
-          "name": "packaging_id",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "packaging_links_packaging_id_packaging_id_fk": {
-          "name": "packaging_links_packaging_id_packaging_id_fk",
-          "tableFrom": "packaging_links",
-          "tableTo": "packaging",
-          "columnsFrom": [
-            "packaging_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.packaging_lot_moves": {
       "name": "packaging_lot_moves",
       "schema": "",
@@ -2831,6 +2785,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "stock_count_id": {
+          "name": "stock_count_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -2877,6 +2837,19 @@
           "tableTo": "products",
           "columnsFrom": [
             "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "packaging_lot_moves_stock_count_id_stock_counts_id_fk": {
+          "name": "packaging_lot_moves_stock_count_id_stock_counts_id_fk",
+          "tableFrom": "packaging_lot_moves",
+          "tableTo": "stock_counts",
+          "columnsFrom": [
+            "stock_count_id"
           ],
           "columnsTo": [
             "id"
@@ -2932,12 +2905,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
-        },
-        "unit_cost": {
-          "name": "unit_cost",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
         },
         "received_date": {
           "name": "received_date",
@@ -5539,6 +5506,155 @@
         },
         "notes": {
           "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.stock_count_lines": {
+      "name": "stock_count_lines",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "count_id": {
+          "name": "count_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item_type": {
+          "name": "item_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_per_unit": {
+          "name": "price_per_unit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "before": {
+          "name": "before",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "counted": {
+          "name": "counted",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "is_new": {
+          "name": "is_new",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "stock_count_lines_count_id_idx": {
+          "name": "stock_count_lines_count_id_idx",
+          "columns": [
+            {
+              "expression": "count_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "stock_count_lines_count_id_stock_counts_id_fk": {
+          "name": "stock_count_lines_count_id_stock_counts_id_fk",
+          "tableFrom": "stock_count_lines",
+          "tableTo": "stock_counts",
+          "columnsFrom": [
+            "count_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.stock_counts": {
+      "name": "stock_counts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "username": {
+          "name": "username",
           "type": "text",
           "primaryKey": false,
           "notNull": false

@@ -81,6 +81,12 @@ export async function assertLotCanBeRebuilt(tx, schema, purchaseLineId) {
   const [lot] = await tx.select().from(schema.packagingLots).where(eq(schema.packagingLots.purchaseLineId, purchaseLineId))
   if (!lot) return
   const moves = await tx.select().from(schema.packagingLotMoves).where(eq(schema.packagingLotMoves.lotId, lot.id))
+  if (moves.some((move) => move.stockCountId)) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: `Sisa lot ${lotCode(lot.id)} sudah dikoreksi stok opname, jadi jumlah pembeliannya tidak bisa diubah.`
+    })
+  }
   if (moves.some((move) => move.affectsStock)) {
     throw createError({
       statusCode: 409,
@@ -149,6 +155,9 @@ export async function undoPackagingLotMove(tx, schema, moveId) {
       statusCode: 409,
       statusMessage: 'Pemakaian ini bagian dari pembelian. Ubah lewat dokumen pembelian.'
     })
+  }
+  if (move.stockCountId) {
+    throw createError({ statusCode: 409, statusMessage: 'Koreksi stok opname tidak bisa dibatalkan. Hitung ulang lewat stok opname baru.' })
   }
   const [lot] = await tx.select().from(schema.packagingLots).where(eq(schema.packagingLots.id, move.lotId))
   await tx.delete(schema.packagingLotMoves).where(eq(schema.packagingLotMoves.id, moveId))

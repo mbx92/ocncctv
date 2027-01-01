@@ -1,5 +1,5 @@
 <script setup>
-import { CheckIcon, ClipboardDocumentIcon, ClockIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
+import { CheckIcon, ClipboardDocumentCheckIcon, ClipboardDocumentIcon, ClockIcon, CubeIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon, WrenchScrewdriverIcon } from '@heroicons/vue/24/outline'
 import { copyText } from '~/composables/copyText.js'
 import { stockStatusBadge, stockStatusLabel } from '~/utils/materialType.js'
 import { STOCK_STATUS_OPTIONS, countByStatus, packagingStatus, shortNames } from '~/utils/stockView.js'
@@ -47,7 +47,7 @@ function rowActions(p, withEdit) {
   ]
 }
 const showRepair = ref(false)
-const pageActions = computed(() => [isAdmin.value && { label: 'Perbaiki stok', icon: WrenchScrewdriverIcon, onClick: () => { showRepair.value = true } }])
+const pageActions = computed(() => [isAdmin.value && { label: 'Stok opname', icon: ClipboardDocumentCheckIcon, onClick: () => navigateTo('/stock-count') }, isAdmin.value && { label: 'Perbaiki stok', icon: WrenchScrewdriverIcon, onClick: () => { showRepair.value = true } }])
 
 const showForm = ref(false)
 const traceItem = ref(null)
