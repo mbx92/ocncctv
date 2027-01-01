@@ -64,6 +64,7 @@ export async function loadSalesWithHpp({ dateFrom, dateTo } = {}) {
       discountAmount: schema.sales.discountAmount,
       downPaymentAmount: schema.sales.downPaymentAmount,
       paymentStatus: schema.sales.paymentStatus,
+      paidAt: schema.sales.paidAt,
       customerName: sql`coalesce(${schema.customOrders.customerName}, ${schema.products.customerName})`.as('customerName')
     })
     .from(schema.sales)

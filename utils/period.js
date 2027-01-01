@@ -41,14 +41,52 @@ export function periodTitle(period, today) {
 
 /** Keterangan kecil di bawah angka: "bulan ini", "tahun ini". */
 export function periodNote(period) {
-  return { month: 'bulan ini', last: 'bulan lalu', year: 'tahun ini', 30: '30 hari terakhir', range: 'tanggal pilihan' }[period] || 'semua tanggal'
+  return { month: 'bulan ini', last: 'bulan lalu', year: 'tahun ini', lastyear: 'tahun lalu', 30: '30 hari terakhir', range: 'tanggal pilihan' }[period] || 'semua tanggal'
 }
 
-/** Batas tanggal untuk laporan: 'month', '30', 'year'. */
+const monthEnd = (key) => {
+  const [y, m] = key.split('-').map(Number)
+  return `${key}-${new Date(Date.UTC(y, m, 0)).getUTCDate()}`
+}
+
+/** Batas tanggal untuk laporan: 'month', 'last', '30', 'year', 'lastyear'. */
 export function reportRange(period, today) {
+  const year = Number(today.slice(0, 4))
   if (period === '30') return { dateFrom: addDays(today, -29), dateTo: today }
-  if (period === 'year') return { dateFrom: `${today.slice(0, 4)}-01-01`, dateTo: today }
+  if (period === 'year') return { dateFrom: `${year}-01-01`, dateTo: today }
+  if (period === 'lastyear') return { dateFrom: `${year - 1}-01-01`, dateTo: `${year - 1}-12-31` }
+  if (period === 'last') {
+    const key = previousMonth(today)
+    return { dateFrom: `${key}-01`, dateTo: monthEnd(key) }
+  }
   return { dateFrom: `${today.slice(0, 7)}-01`, dateTo: today }
+}
+
+/** Tanggal neraca: 'today', 'last' (akhir bulan lalu), 'lastyear' (akhir tahun lalu). */
+export function balanceDate(period, today) {
+  return period === 'last' || period === 'lastyear' ? reportRange(period, today).dateTo : today
+}
+
+/** "31 Desember 2026". */
+export function longDate(value) {
+  const s = ymd(value)
+  if (!s) return ''
+  const [y, m, d] = s.split('-').map(Number)
+  return `${d} ${MONTHS[m - 1]} ${y}`
+}
+
+/** Baris tanggal di kepala laporan: "Periode 1 Desember 2026 s/d 31 Desember 2026". */
+export function periodLine(from, to) {
+  const [a, b] = [longDate(from), longDate(to)]
+  if (a && b) return a === b ? `Tanggal ${a}` : `Periode ${a} s/d ${b}`
+  if (a) return `Sejak ${a}`
+  return b ? `Sampai ${b}` : 'Semua tanggal'
+}
+
+/** "Agustus sampai Desember 2026"; tahun ditulis dua kali hanya bila berbeda. */
+export function monthSpan(first, last) {
+  if (first === last) return monthName(first)
+  return first.slice(0, 4) === last.slice(0, 4) ? `${monthName(first).slice(0, -5)} sampai ${monthName(last)}` : `${monthName(first)} sampai ${monthName(last)}`
 }
 
 /** "1 sampai 23 Desember 2026"; bulan dan tahun ditulis sekali bila sama. */

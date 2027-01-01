@@ -90,6 +90,7 @@ async function buildRabLines(input, api) {
 
 const REPORTS = {
   laba_rugi: (api, a) => api('/api/reports/summary', { query: range(a) }),
+  neraca: (api, a) => api('/api/reports/balance', { query: { date: a.sampai } }),
   bulanan: (api, a) => api('/api/reports/monthly', { query: { months: a.jumlah_bulan } }),
   proyek: (api, a) => api('/api/reports/products', { query: range(a) }),
   channel: (api, a) => api('/api/reports/channels', { query: range(a) }),
@@ -121,7 +122,7 @@ export const MCP_TOOLS = [
   {
     name: 'ocn_laporan',
     title: 'Laporan keuangan',
-    description: 'Laporan keuangan. laba_rugi: total pendapatan, HPP, biaya, laba. bulanan: tren per bulan. pengeluaran: total per kategori. proyek: pendapatan dan margin per proyek. channel: per saluran penjualan. Tanpa dari/sampai berarti sepanjang waktu.',
+    description: 'Laporan keuangan. laba_rugi: total pendapatan, HPP, biaya, laba. bulanan: tren per bulan. pengeluaran: total per kategori. proyek: pendapatan dan margin per proyek. channel: per saluran penjualan. neraca: aset, kewajiban, dan modal per tanggal sampai (default hari ini). Tanpa dari/sampai berarti sepanjang waktu.',
     input: {
       jenis: z.enum(Object.keys(REPORTS)),
       ...period,

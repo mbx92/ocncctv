@@ -1844,3 +1844,12 @@ export const projectAccessLogs = pgTable(
     productIdx: pgIndex('project_access_logs_product_id_idx').on(t.productId, t.id)
   })
 )
+
+// Nilai stok di akhir tiap hari. Jumlah stok hanya disimpan keadaan terakhirnya,
+// jadi neraca tanggal lampau memakai catatan ini. Ditulis server/plugins/stock-value-schedule.js.
+export const stockValues = pgTable('stock_values', {
+  date: date('date').primaryKey(),
+  goods: integer('goods').notNull().default(0),
+  supplies: integer('supplies').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+})

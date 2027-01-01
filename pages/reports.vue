@@ -1,14 +1,22 @@
 <script setup>
-import { DocumentArrowDownIcon } from '@heroicons/vue/24/outline'
 import { plainText, shortDate } from '~/utils/dateText.js'
-import { REPORT_TABS as TABS, profitLossGroups } from '~/utils/profitLoss.js'
-import { monthName, periodNote, reportRange, rangeText } from '~/utils/period.js'
+import { REPORT_TABS as TABS, profitLossLines } from '~/utils/profitLoss.js'
+import { balanceDate, longDate, monthName, periodLine, periodNote, rangeText, reportRange } from '~/utils/period.js'
+import { chartMonths, chartSpanText, chartTotals } from '~/utils/reportChart.js'
 
+// only: pilihan yang hanya ada di satu ukuran layar. Di HP tanggalnya baru terbuka lewat "Pilih".
 const PERIODS = [
   { key: 'month', label: 'Bulan ini' },
-  { key: '30', label: '30 hari' },
+  { key: 'last', label: 'Bulan lalu' },
+  { key: '30', label: '30 hari', only: 'max-sm:hidden' },
   { key: 'year', label: 'Tahun ini' },
-  { key: 'range', label: 'Pilih tanggal' }
+  { key: 'lastyear', label: 'Tahun lalu' },
+  { key: 'range', label: 'Pilih', only: 'sm:hidden' }
+]
+const BALANCE_PERIODS = [
+  { key: 'today', label: 'Hari ini' },
+  { key: 'last', label: 'Akhir bulan lalu' },
+  { key: 'lastyear', label: 'Akhir tahun lalu' }
 ]
 
 const route = useRoute()
@@ -17,8 +25,16 @@ const today = todayStr()
 const tab = ref(TABS.some((t) => t.key === route.query.tab) ? route.query.tab : TABS[0].key)
 const period = ref('month')
 const filters = ref(reportRange('month', today))
-// Grafik dan tren selalu 12 bulan terakhir, jadi pilihan tanggal tidak berlaku.
+// Grafik dan tren memakai bulan tetap, neraca memakai satu tanggal.
 const yearly = computed(() => tab.value === 'grafik' || tab.value === 'bulanan')
+const ranged = computed(() => !yearly.value && tab.value !== 'neraca')
+const balanceOn = ref(today)
+// Di bulan Januari akhir bulan lalu sama dengan akhir tahun lalu, jadi pilihannya diingat sendiri.
+const balancePeriod = ref('today')
+function setBalance(key, date = balanceDate(key, today)) {
+  balancePeriod.value = key
+  balanceOn.value = date
+}
 
 const tabBar = ref(null)
 function setTab(key) {
@@ -36,22 +52,42 @@ function setPeriod(key) {
   period.value = key
   if (key !== 'range') filters.value = reportRange(key, today)
 }
+function setDate(key, value) {
+  filters.value = { ...filters.value, [key]: value }
+  period.value = 'range'
+}
 
 const query = computed(() => Object.fromEntries(Object.entries(filters.value).filter(([, v]) => v)))
-const [{ data: summary, error: summaryError }, { data: byProduct, error: productError }, { data: byExpense, error: expenseError }, { data: monthly, error: monthlyError }] = await Promise.all([
+const balanceQuery = computed(() => ({ date: balanceOn.value || today }))
+const [{ data: summary, error: summaryError }, { data: byProduct, error: productError }, { data: byExpense, error: expenseError }, { data: monthly, error: monthlyError }, { data: balance, error: balanceError }] = await Promise.all([
   useFetch('/api/reports/summary', { query }),
   useFetch('/api/reports/products', { query }),
   useFetch('/api/reports/expenses', { query }),
-  useFetch('/api/reports/monthly', { query: { months: 12 } })
+  // 13 bulan: grafik melewati bulan berjalan.
+  useFetch('/api/reports/monthly', { query: { months: 13 } }),
+  useFetch('/api/reports/balance', { query: balanceQuery })
 ])
-const failed = computed(() => (yearly.value ? monthlyError.value : summaryError.value || productError.value || expenseError.value))
+const failed = computed(() => {
+  if (tab.value === 'neraca') return balanceError.value
+  return yearly.value ? monthlyError.value : summaryError.value || productError.value || expenseError.value
+})
 
-const subtitle = computed(() => (yearly.value ? '12 bulan terakhir' : rangeText(filters.value.dateFrom, filters.value.dateTo)))
-const plGroups = computed(() => profitLossGroups(summary.value, byExpense.value?.categories))
-const receivedPercent = computed(() => (summary.value?.netRevenue ? Math.round((summary.value.received / summary.value.netRevenue) * 100) : 0))
-const activityNote = computed(() => {
+const subtitle = computed(() => {
+  if (tab.value === 'laba-rugi') return 'Pendapatan dikurangi modal dan biaya pada periode terpilih'
+  if (tab.value === 'neraca') return 'Posisi aset, kewajiban, dan modal pada satu tanggal'
+  if (tab.value === 'grafik') return chartSpanText(lineMonths.value)
+  return tab.value === 'bulanan' ? '12 bulan terakhir' : rangeText(filters.value.dateFrom, filters.value.dateTo)
+})
+const plLines = computed(() => profitLossLines(summary.value, byExpense.value?.categories))
+const plCards = computed(() => {
   const s = summary.value || {}
-  return [`${formatNumber(s.orderCount)} transaksi`, s.servicePaymentCount ? `${s.servicePaymentCount} pembayaran sistem dan langganan` : ''].filter(Boolean).join(', ')
+  const received = s.netRevenue ? Math.round((s.received / s.netRevenue) * 100) : 0
+  return [
+    { label: 'Pendapatan', value: formatIDR(s.netRevenue), note: [`${formatNumber(s.orderCount)} penjualan`, s.servicePaymentCount ? `${s.servicePaymentCount} ${s.subscriptionRevenue || s.investmentRevenue ? 'pembayaran sistem dan langganan' : 'termin'}` : ''].filter(Boolean).join(', ') },
+    { label: s.netProfit < 0 ? 'Rugi bersih' : 'Laba bersih', value: formatIDR(s.netProfit), note: `margin ${s.netProfitPercent || 0}%`, tone: loss(s.netProfit) },
+    { label: 'Sudah diterima', value: formatIDR(s.received), note: `${received}% dari pendapatan` },
+    { label: 'Kas keluar', value: formatIDR(byExpense.value?.total), note: `${formatNumber(byExpense.value?.entryCount)} catatan pengeluaran`, onClick: () => setTab('pengeluaran') }
+  ]
 })
 // Pembelian barang, alat, dan pengeluaran pribadi memotong kas tapi bukan biaya di laba rugi.
 const cashOnly = computed(() => (byExpense.value?.categories || []).filter((c) => !c.operating))
@@ -69,115 +105,97 @@ watch(query, () => {
   expensePager.reset()
 })
 
-const months = computed(() => (monthly.value || []).map((m) => ({ ...m, key: m.month, name: monthName(m.month), revenue: m.netRevenue, profit: m.netProfit })))
+const months = computed(() => (monthly.value || []).slice(-12).map((m) => ({ ...m, key: m.month, name: monthName(m.month), revenue: m.netRevenue, profit: m.netProfit })))
 const monthsNewestFirst = computed(() => [...months.value].reverse())
+const lineMonths = computed(() => chartMonths(monthly.value, today))
 const yearCards = computed(() => {
-  // Rata-rata dihitung sejak bulan pertama yang ada catatannya.
-  const first = months.value.findIndex((m) => m.revenue || m.cogs || m.operatingExpenses)
-  const active = first < 0 ? [] : months.value.slice(first)
-  const revenue = active.reduce((a, m) => a + m.revenue, 0)
-  const profit = active.reduce((a, m) => a + m.profit, 0)
-  const best = active.reduce((a, m) => (!a || m.revenue > a.revenue ? m : a), null)
+  const { average, best, profit, margin } = chartTotals(lineMonths.value)
   return [
-    { label: 'Rata-rata pendapatan', value: formatIDR(active.length ? Math.round(revenue / active.length) : 0), note: active.length < 12 ? `per bulan, ${active.length} bulan tercatat` : 'per bulan' },
-    { label: 'Bulan terbaik', value: best?.revenue ? best.name : '–', note: best?.revenue ? formatIDR(best.revenue) : 'Belum ada pendapatan', tone: best?.revenue ? 'text-green-600' : '' },
-    { label: 'Laba bersih 12 bulan', value: formatIDR(profit), note: `margin ${revenue ? Math.round((profit / revenue) * 100) : 0}%`, tone: profit < 0 ? 'text-red-600' : '' }
+    { label: 'Rata-rata pendapatan', value: formatIDR(average), note: lineMonths.value.length < 12 ? `per bulan, ${lineMonths.value.length} bulan tercatat` : 'per bulan' },
+    { label: 'Bulan terbaik', value: best ? monthName(best.month) : '–', note: best ? formatIDR(best.netRevenue) : 'Belum ada pendapatan' },
+    { label: 'Laba bersih', value: formatIDR(profit), note: `margin ${margin}%`, tone: loss(profit) }
   ]
 })
 
 const loss = (v) => ((v || 0) < 0 ? 'text-red-600' : '')
 
-// PDF dibuat server dari tab yang terbuka, dengan semua barisnya.
+// Berkas dibuat server dari tab yang terbuka, dengan semua barisnya.
 const { busy, download } = useDownload()
-function downloadReport() {
-  const params = new URLSearchParams({ tab: tab.value, ...(yearly.value ? {} : query.value) })
-  download(`/api/reports/pdf?${params}`, `Laporan-${tab.value}-${(!yearly.value && filters.value.dateTo) || today}.pdf`)
+function downloadReport(format) {
+  const params = new URLSearchParams({ tab: tab.value, ...(ranged.value ? query.value : tab.value === 'neraca' ? balanceQuery.value : {}) })
+  const date = tab.value === 'neraca' ? balanceQuery.value.date : (ranged.value && filters.value.dateTo) || today
+  download(`/api/reports/${format}?${params}`, `Laporan-${tab.value}-${date}.${format === 'excel' ? 'xlsx' : 'pdf'}`)
 }
 </script>
 
 <template>
   <div class="report space-y-3 md:space-y-4">
-    <div class="flex items-start justify-between gap-3">
+    <div class="flex items-center justify-between gap-3 sm:items-start">
       <div class="min-w-0">
-        <h1 class="page-title">Laporan<span class="hidden print:inline">{{ ` ${TABS.find((t) => t.key === tab).label.toLowerCase()}` }}</span></h1>
-        <p class="mt-0.5 text-sm text-ink-500">{{ subtitle }}</p>
+        <h1 class="page-title">Laporan</h1>
+        <p class="mt-0.5 text-sm text-ink-500 max-sm:hidden">{{ subtitle }}</p>
       </div>
-      <button type="button" class="btn-secondary shrink-0 print:!hidden" :disabled="busy" @click="downloadReport"><DocumentArrowDownIcon />{{ busy ? 'Mengunduh…' : 'Unduh PDF' }}</button>
+      <div class="flex shrink-0 gap-2 print:hidden">
+        <button type="button" class="btn-secondary" aria-label="Unduh PDF" :disabled="busy" @click="downloadReport('pdf')">PDF</button>
+        <button type="button" class="btn-secondary" aria-label="Unduh Excel" :disabled="busy" @click="downloadReport('excel')">Excel</button>
+      </div>
     </div>
 
-    <div class="flex flex-col-reverse gap-3 lg:flex-row lg:items-center lg:justify-between print:hidden">
-      <div ref="tabBar" class="tab-bar relative" role="group" aria-label="Jenis laporan">
-        <button v-for="t in TABS" :key="t.key" type="button" class="tab" :class="tab === t.key ? 'tab--active' : ''" :aria-pressed="tab === t.key" @click="setTab(t.key)">{{ t.label }}</button>
+    <div ref="tabBar" class="tab-bar relative print:hidden" role="group" aria-label="Jenis laporan">
+      <button v-for="t in TABS" :key="t.key" type="button" class="tab" :class="tab === t.key ? 'tab--active' : ''" :aria-pressed="tab === t.key" @click="setTab(t.key)">{{ t.label }}</button>
+    </div>
+
+    <div v-if="ranged" class="flex flex-col-reverse gap-3 sm:flex-row sm:flex-wrap sm:items-center print:hidden">
+      <div class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[13rem_auto_13rem]" :class="period === 'range' ? '' : 'max-sm:hidden'" role="group" aria-label="Tanggal">
+        <DateInput :model-value="filters.dateFrom" placeholder="Dari" @update:model-value="setDate('dateFrom', $event)" />
+        <span class="text-sm text-ink-500 max-sm:hidden">s/d</span>
+        <DateInput :model-value="filters.dateTo" placeholder="Sampai" @update:model-value="setDate('dateTo', $event)" />
       </div>
-      <div v-if="!yearly" class="tab-bar" role="group" aria-label="Periode">
-        <button v-for="p in PERIODS" :key="p.key" type="button" class="tab max-sm:!px-2.5" :class="period === p.key ? 'tab--active' : ''" :aria-pressed="period === p.key" @click="setPeriod(p.key)">{{ p.label }}</button>
+      <div class="tab-bar" role="group" aria-label="Periode">
+        <button v-for="p in PERIODS" :key="p.key" type="button" class="tab max-sm:!px-2" :class="[period === p.key ? 'tab--active' : '', p.only]" :aria-pressed="period === p.key" @click="setPeriod(p.key)">{{ p.label }}</button>
       </div>
     </div>
-    <div v-if="period === 'range' && !yearly" class="grid max-w-md grid-cols-2 gap-2 lg:ml-auto print:hidden">
-      <div class="date-field"><label class="label">Dari</label><DateInput v-model="filters.dateFrom" /></div>
-      <div class="date-field"><label class="label">Sampai</label><DateInput v-model="filters.dateTo" /></div>
+    <div v-else-if="tab === 'neraca'" class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center print:hidden">
+      <div class="flex items-center gap-2" role="group" aria-label="Per tanggal">
+        <span class="shrink-0 text-sm text-ink-500">Per tanggal</span>
+        <div class="min-w-0 flex-1 sm:w-[11rem] sm:flex-none"><DateInput :model-value="balanceOn" required :max="today" @update:model-value="setBalance('', $event)" /></div>
+      </div>
+      <div class="tab-bar" role="group" aria-label="Pilihan tanggal">
+        <button v-for="p in BALANCE_PERIODS" :key="p.key" type="button" class="tab" :class="balancePeriod === p.key ? 'tab--active' : ''" :aria-pressed="balancePeriod === p.key" @click="setBalance(p.key)">{{ p.label }}</button>
+      </div>
     </div>
 
     <p v-if="failed" class="panel px-4 py-10 text-center text-sm text-red-600">Laporan gagal dimuat. Ubah tanggal atau muat ulang halaman.</p>
 
     <!-- Laba rugi -->
-    <div v-else-if="tab === 'laba-rugi'" class="grid grid-cols-1 items-start gap-3 md:gap-4 xl:grid-cols-[minmax(0,1fr)_22.5rem] print:!block print:space-y-4">
-      <section class="panel min-w-0 p-5">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-3">
-          <h2 class="panel-title">Laba rugi</h2>
-          <p class="text-xs text-ink-500">{{ activityNote }}</p>
+    <template v-else-if="tab === 'laba-rugi'">
+      <ReportCards :cards="plCards" class="max-sm:hidden" />
+      <ReportPaper title="Laporan Laba Rugi" :subtitle="periodLine(filters.dateFrom, filters.dateTo)">
+        <StatementLines :lines="plLines" label="Laba rugi" />
+      </ReportPaper>
+    </template>
+
+    <!-- Neraca -->
+    <template v-else-if="tab === 'neraca'">
+      <ReportPaper v-if="balance" title="Neraca" :subtitle="`Per ${longDate(balance.date)}`">
+        <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-10">
+          <StatementLines :lines="balance.assets" label="Aset" />
+          <StatementLines :lines="balance.claims" label="Kewajiban dan modal" />
         </div>
-        <dl class="text-sm">
-          <div v-for="g in plGroups" :key="g.label" class="border-b border-ink-200 pb-3 pt-3.5 last:border-0 last:pb-0">
-            <div v-for="r in g.rows" :key="r.label" class="flex items-baseline justify-between gap-3 py-1.5">
-              <dt class="min-w-0 text-ink-500">{{ r.label }}</dt><dd class="shrink-0 font-medium">{{ r.value }}</dd>
-            </div>
-            <div class="flex items-baseline justify-between gap-3 pt-2.5">
-              <dt class="min-w-0 font-semibold">{{ g.label }}<span v-if="g.note" class="block text-xs font-normal text-ink-500">{{ g.note }}</span></dt>
-              <dd class="shrink-0 text-lg font-semibold tracking-[-0.01em]" :class="loss(g.total)">{{ formatIDR(g.total) }}</dd>
-            </div>
-          </div>
-        </dl>
-      </section>
-
-      <aside class="grid min-w-0 grid-cols-1 items-start gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-1 print:!grid-cols-2">
-        <section class="panel-dark flex items-center gap-5 p-5" aria-label="Margin dan uang diterima">
-          <DualRing :outer="receivedPercent" :inner="summary?.netProfitPercent" :size="144" :label="`${receivedPercent}% pendapatan sudah diterima, margin laba ${summary?.netProfitPercent || 0}%`">
-            <p class="text-xl font-semibold leading-6">{{ summary?.netProfitPercent || 0 }}%</p>
-            <p class="text-xs text-ink-300">margin</p>
-          </DualRing>
-          <dl class="min-w-0 space-y-3">
-            <div>
-              <dt class="flex items-center gap-1.5 text-xs text-ink-300"><span class="h-2 w-2 rounded-full bg-emerald-400"></span>{{ (summary?.netProfit || 0) < 0 ? 'Rugi bersih' : 'Laba bersih' }}</dt>
-              <dd class="font-semibold" :class="(summary?.netProfit || 0) < 0 ? 'text-red-400' : ''">{{ formatIDR(summary?.netProfit) }}</dd>
-            </div>
-            <div>
-              <dt class="flex items-center gap-1.5 text-xs text-ink-300"><span class="h-2 w-2 rounded-full bg-accent-400"></span>Sudah diterima</dt>
-              <dd class="font-semibold">{{ formatIDR(summary?.received) }}</dd>
-              <dd class="text-xs text-ink-300">{{ receivedPercent }}% dari pendapatan</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section class="panel p-5">
-          <div class="flex items-baseline justify-between gap-3">
-            <h2 class="panel-title">Kas keluar</h2>
-            <button type="button" class="link-action" aria-label="Lihat rincian pengeluaran" @click="setTab('pengeluaran')">{{ formatIDR(byExpense?.total) }}</button>
-          </div>
-          <CategoryBars v-if="byExpense?.categories?.length" :items="byExpense.categories" class="mt-4" />
-          <p v-else class="mt-2 text-sm text-ink-500">Belum ada pengeluaran.</p>
-          <p v-if="cashOnly.length" class="mt-4 text-xs text-ink-500">{{ cashOnly.map((c) => c.name).join(', ') }} memotong kas, tapi tidak dihitung sebagai biaya di laba rugi. Modal barang sudah masuk lewat penjualannya.</p>
-        </section>
-      </aside>
-    </div>
+      </ReportPaper>
+      <p class="px-1 text-xs leading-5 text-ink-500">{{ balance?.notes.join(' ') }}</p>
+    </template>
 
     <!-- Grafik -->
     <template v-else-if="tab === 'grafik'">
-      <section class="panel p-5">
-        <h2 class="panel-title mb-2">Pendapatan dan laba bersih<span class="hidden sm:inline">, juta rupiah</span></h2>
-        <ReportYearChart :months="months" />
-      </section>
-      <StatStrip :cards="yearCards" />
+      <p v-if="!lineMonths.length" class="panel px-4 py-10 text-center text-sm text-ink-500">Grafik muncul setelah bulan pertama selesai.</p>
+      <template v-else>
+        <section class="panel p-4 sm:p-6">
+          <h2 class="panel-title mb-3">Pendapatan dan laba<span class="hidden sm:inline"> bersih</span>, juta rupiah</h2>
+          <ReportYearChart :months="lineMonths" />
+        </section>
+        <ReportCards :cards="yearCards" />
+      </template>
     </template>
 
     <!-- Per proyek -->
@@ -254,6 +272,7 @@ function downloadReport() {
         <p class="text-2xl font-semibold tracking-[-0.02em]">{{ formatIDR(byExpense?.total) }}</p>
         <p class="text-xs text-ink-500">Total {{ periodNote(period) }}, {{ byExpense?.entryCount || 0 }} catatan</p>
         <CategoryBars v-if="byExpense?.categories?.length" :items="byExpense.categories" class="mt-4" />
+        <p v-if="cashOnly.length" class="mt-4 text-xs text-ink-500">{{ cashOnly.map((c) => c.name).join(', ') }} memotong kas, tapi tidak dihitung sebagai biaya di laba rugi. Modal barang sudah masuk lewat penjualannya.</p>
       </section>
     </div>
 

@@ -1,17 +1,22 @@
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { docText } from './docModel.js'
 import { hex } from './pdfText.js'
-import { painter } from './pdfPainter.js'
-import { REPORT_TABS, profitLossGroups } from './profitLoss.js'
+import { WHITE, painter } from './pdfPainter.js'
+import { REPORT_TABS, profitLossLines, statementNumber } from './profitLoss.js'
+import { reportSubtitle } from './reportHead.js'
+import { chartMonths, chartTotals, lineChart, millions } from '../../utils/reportChart.js'
+import { monthName } from '../../utils/period.js'
 
 // PDF Laporan (A4 tegak). Isinya sama dengan tab yang dibuka di halaman Laporan, dengan semua barisnya.
 const PAGE_W = 595.28
 const PAGE_H = 841.89
+const PAGE_PX = 794
+const S = PAGE_W / PAGE_PX
 const L = 54
 const R = 740
 const W = R - L
 const BOTTOM = 1040
-const C = { ink: hex('#181D20'), soft: hex('#48545E'), muted: hex('#5D6973'), line: hex('#DDE2E6'), blue: hex('#0A6EBD'), green: hex('#1D9E6C'), red: hex('#C02A1F'), tint: hex('#EDF0F2') }
+const C = { ink: hex('#171C20'), soft: hex('#4C5862'), muted: hex('#5C6873'), line: hex('#DDE2E6'), strong: hex('#C9D1D8'), blue: hex('#0870BF'), slate: hex('#3A434B'), green: hex('#0B8562'), red: hex('#CF2A1C'), tint: hex('#EDF0F2') }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const rp = (v) => {
@@ -25,18 +30,11 @@ const day = (v) => {
 const month = (key) => `${MONTHS[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`
 const loss = (v) => (Number(v) < 0 ? C.red : C.ink)
 
-export function reportPeriodText(tab, dateFrom, dateTo) {
-  if (tab === 'grafik' || tab === 'bulanan') return '12 bulan terakhir'
-  if (dateFrom && dateTo) return dateFrom === dateTo ? day(dateFrom) : `${day(dateFrom)} sampai ${day(dateTo)}`
-  if (dateFrom) return `Sejak ${day(dateFrom)}`
-  return dateTo ? `Sampai ${day(dateTo)}` : 'Semua tanggal'
-}
-
-/** data: { tab, dateFrom, dateTo, printedAt, business, summary, products, expenses, monthly } */
+/** data: { tab, dateFrom, dateTo, printedAt, business, summary, products, expenses, monthly, balance } */
 export async function renderReportPdf(data) {
-  const label = REPORT_TABS.find((t) => t.key === data.tab)?.label || REPORT_TABS[0].label
+  const title = (REPORT_TABS.find((t) => t.key === data.tab) || REPORT_TABS[0]).title
   const pdf = await PDFDocument.create()
-  pdf.setTitle(`Laporan ${label.toLowerCase()}`)
+  pdf.setTitle(title)
   const f = { reg: await pdf.embedFont(StandardFonts.Helvetica), bold: await pdf.embedFont(StandardFonts.HelveticaBold) }
   let p
   let y
@@ -44,16 +42,15 @@ export async function renderReportPdf(data) {
     const first = !p
     p = painter(pdf.addPage([PAGE_W, PAGE_H]), f)
     if (first) {
-      p.mark(L, 50, 46, C.ink)
-      p.text(data.business || 'OCN', L + 60, 56, 15, { font: f.bold, maxW: 280, minSize: 10 })
-      p.text(`Dicetak ${day(data.printedAt)}`, L + 60, 77, 11.5, { color: C.muted })
-      p.text(`Laporan ${label.toLowerCase()}`, R, 52, 24, { font: f.bold, align: 'right', maxW: 360, minSize: 16 })
-      p.text(reportPeriodText(data.tab, data.dateFrom, data.dateTo), R, 83, 11.5, { color: C.muted, align: 'right' })
-      p.rect(L, 118, W, 3, C.blue)
-      y = 149
+      const mid = PAGE_PX / 2
+      p.mark(mid - 22, 44, 44, C.ink)
+      p.text(title, mid, 100, 20, { font: f.bold, align: 'center', maxW: W, minSize: 14 })
+      p.text(reportSubtitle(data), mid, 128, 12.5, { color: C.muted, align: 'center', maxW: W, minSize: 10 })
+      p.hline(L, 160, W, C.line)
+      y = 184
     } else {
-      p.text(`Laporan ${label.toLowerCase()}, lanjutan`, L, 40, 13, { font: f.bold })
-      p.rect(L, 64, W, 2, C.blue)
+      p.text(`${title}, lanjutan`, L, 40, 13, { font: f.bold })
+      p.hline(L, 66, W, C.line)
       y = 88
     }
   }
@@ -106,6 +103,33 @@ export async function renderReportPdf(data) {
     })
     y += 98
   }
+  /** Baris laba rugi atau neraca di kolom x sampai right; mengembalikan letak berikutnya. */
+  const statement = (lines, x, right, top, { room } = {}) => {
+    let at = top
+    lines.forEach((l, i) => {
+      if (room && room(at, l)) at = y
+      if (l.type === 'head') {
+        if (i) at += 18
+        p.text(l.label, x, at + 4, 11.5, { font: f.bold, color: C.muted })
+        at += 24
+        return
+      }
+      const main = l.type !== 'row'
+      const size = l.type === 'grand' ? 16 : 12.5
+      const h = l.type === 'grand' ? 42 : 28
+      const font = main || l.strong ? f.bold : f.reg
+      const indent = main ? 0 : l.level * 18
+      if (main) p.hline(x, at, right - x, C.strong, 1.5)
+      const number = statementNumber(l.value)
+      const mid = at + (h - size) / 2
+      p.text(number, right, mid, size, { font, align: 'right', color: l.value < 0 ? C.red : l.tone ? C.green : C.ink })
+      p.text(l.label, x + indent, mid, size, { font, maxW: right - x - indent - p.width(number, size, font) - 12, minSize: 9 })
+      at += h
+      const next = lines[i + 1]
+      if (!main && next?.type === 'row') p.hline(x, at, right - x, C.line)
+    })
+    return at
+  }
   const empty = (text) => {
     p.text(text, (L + R) / 2, y + 24, 13, { color: C.muted, align: 'center' })
     y += 60
@@ -155,12 +179,21 @@ export async function renderReportPdf(data) {
       ], rows)
     }
   } else if (data.tab === 'grafik' || data.tab === 'bulanan') {
-    const months = data.monthly || []
-    if (data.tab === 'grafik') {
-      chart(p, f, months, y)
-      y += 300
+    const months = data.tab === 'grafik' ? chartMonths(data.monthly, data.printedAt) : (data.monthly || []).slice(-12)
+    if (data.tab === 'grafik' && months.length) {
+      // Grafik mengalah supaya kartu dan tabelnya tetap di halaman yang sama.
+      const height = Math.min(262, BOTTOM - y - 98 - 98 - 22 - 36 * months.length)
+      chart(p, f, months, y, height)
+      y += height + 98
+      const t = chartTotals(months)
+      cards([
+        { label: 'Rata-rata pendapatan', value: rp(t.average), note: `per bulan, ${months.length} bulan` },
+        { label: 'Bulan terbaik', value: t.best ? monthName(t.best.month) : '-', note: t.best ? rp(t.best.netRevenue) : '' },
+        { label: 'Laba bersih', value: rp(t.profit), note: `margin ${t.margin}%`, color: loss(t.profit) }
+      ])
     }
-    table([
+    if (!months.length) empty('Grafik muncul setelah bulan pertama selesai.')
+    else table([
       { label: 'Bulan', x: L, w: 90, bold: true, value: (m) => month(m.month) },
       { label: 'Pendapatan', x: L + 218, w: 116, right: true, value: (m) => rp(m.netRevenue) },
       { label: 'Modal', x: L + 340, w: 116, right: true, value: (m) => rp(m.cogs) },
@@ -169,80 +202,82 @@ export async function renderReportPdf(data) {
       { label: 'Laba bersih', x: R, w: 130, right: true, bold: true, value: (m) => rp(m.netProfit), color: (m) => loss(m.netProfit) }
     ], [...months].reverse())
     const profit = months.reduce((a, m) => a + m.netProfit, 0)
-    total('Pendapatan 12 bulan', months.reduce((a, m) => a + m.netRevenue, 0))
-    total('Laba bersih 12 bulan', profit, loss(profit))
+    if (data.tab === 'bulanan' && months.length) {
+      total('Pendapatan 12 bulan', months.reduce((a, m) => a + m.netRevenue, 0))
+      total('Laba bersih 12 bulan', profit, loss(profit))
+    }
+  } else if (data.tab === 'neraca') {
+    const b = data.balance || { assets: [], claims: [], notes: [] }
+    const half = (W - 40) / 2
+    const ends = [statement(b.assets, L, L + half, y), statement(b.claims, R - half, R, y)]
+    y = Math.max(...ends) + 24
+    for (const note of b.notes) y += p.paragraph(note, L, y, 11, W, { color: C.muted, lh: 16 })
   } else {
-    const received = s.netRevenue ? Math.round((s.received / s.netRevenue) * 100) : 0
-    cards([
-      { label: 'Pendapatan bersih', value: rp(s.netRevenue), note: `${s.orderCount || 0} transaksi` },
-      { label: 'Sudah diterima', value: rp(s.received), note: `${received}% dari pendapatan` },
-      { label: 'Laba bersih', value: rp(s.netProfit), note: `margin ${s.netProfitPercent || 0}%`, color: loss(s.netProfit) }
-    ])
-    for (const g of profitLossGroups(s, categories)) {
-      need(g.rows.length > 6 ? 200 : g.rows.length * 23 + 60)
-      for (const r of g.rows) {
-        need(23)
-        p.text(r.label, L, y, 13, { color: C.soft, maxW: 440 })
-        p.text(r.value, R, y, 13, { align: 'right' })
-        y += 23
+    y = statement(profitLossLines(s, categories), L, R, y, {
+      room: (at, line) => {
+        y = at
+        // Judul bagian tidak ditinggal sendirian di kaki halaman.
+        return need(line.type === 'head' ? 90 : 44)
       }
-      y += 4
-      p.text(g.label, L, y + 2, 13.5, { font: f.bold })
-      if (g.note) p.text(g.note, L, y + 20, 11, { color: C.muted })
-      p.text(rp(g.total), R, y, 17, { font: f.bold, color: loss(g.total), align: 'right' })
-      y += g.note ? 44 : 30
-      p.hline(L, y, W, C.line)
-      y += 16
-    }
-    if (categories.length) {
-      y += 12
-      need(110)
-      p.text('Kas keluar', L, y, 14, { font: f.bold })
-      y += 26
-      table([
-        { label: 'Kategori', x: L, w: 330, value: (c) => c.name },
-        { label: 'Di laba rugi', x: L + 520, w: 120, right: true, value: (c) => (c.operating ? 'Ya' : 'Tidak') },
-        { label: 'Jumlah', x: R, w: 140, right: true, bold: true, value: (c) => rp(c.amount) }
-      ], categories)
-      total('Total kas keluar', data.expenses.total)
-    }
+    })
   }
 
   const pages = pdf.getPages()
   pages.forEach((page, i) => {
     const q = painter(page, f)
     q.hline(L, 1062, W, C.line)
-    q.text('Dibuat dari catatan di aplikasi OCN', L, 1072, 11, { color: C.muted })
+    q.text(`${data.business && data.business !== 'OCN' ? `${data.business}, d` : 'D'}icetak ${day(data.printedAt)} dari aplikasi OCN`, L, 1072, 11, { color: C.muted })
     q.text(`Halaman ${i + 1} dari ${pages.length}`, R, 1072, 11, { color: C.muted, align: 'right' })
   })
   return pdf.save()
 }
 
-// Batang pendapatan (biru) dan laba bersih (hijau, merah bila rugi) per bulan.
-function chart(p, f, months, top) {
-  const values = months.flatMap((m) => [m.netRevenue, m.netProfit])
-  const max = Math.max(1, ...values)
-  const min = Math.min(0, ...values)
-  const plotTop = top + 40
-  const h = 190
-  const at = (v) => plotTop + ((max - v) / (max - min)) * h
-  p.rect(L, top + 2, 10, 10, C.blue)
-  p.text('Pendapatan', L + 16, top, 11.5, { color: C.soft })
-  p.rect(L + 98, top + 2, 10, 10, C.green)
-  p.text('Laba bersih', L + 114, top, 11.5, { color: C.soft })
-  p.text(`Tertinggi ${rp(max)}`, R, top, 11.5, { color: C.muted, align: 'right' })
-  const slot = W / Math.max(months.length, 1)
-  const bar = Math.min(18, slot * 0.32)
-  const draw = (v, x, color) => {
-    if (!v) return
-    const a = at(Math.max(v, 0))
-    p.rect(x, a, bar, Math.max(1.5, at(Math.min(v, 0)) - a), color)
+// Garis pendapatan (biru) dan laba bersih (putus-putus) per bulan; lingkaran berisi panah naik atau turun.
+function chart(p, f, months, top, height) {
+  const r = 9
+  const box = { left: L + 48, right: R - 92, top: top + 44, bottom: top + 44 + height }
+  const g = lineChart(months, { box, r, labelGap: 32 })
+  const line = (x1, y1, x2, y2, color, w, o = {}) =>
+    p.page.drawLine({ start: { x: x1 * S, y: p.Y(y1) }, end: { x: x2 * S, y: p.Y(y2) }, thickness: w * S, color, ...o })
+  const point = ({ x, y, trend }, color) => {
+    p.page.drawCircle({ x: x * S, y: p.Y(y), size: r * S, color: WHITE, borderColor: color, borderWidth: 2 * S })
+    if (trend === 'same') return line(x - 3.5, y, x + 3.5, y, C.muted, 1.8)
+    if (!trend) return
+    const d = trend === 'up' ? -1 : 1
+    const c = trend === 'up' ? C.green : C.red
+    line(x, y - 4.5 * d, x, y + 4.5 * d, c, 1.8)
+    line(x - 3.4, y + 1.1 * d, x, y + 4.5 * d, c, 1.8)
+    line(x + 3.4, y + 1.1 * d, x, y + 4.5 * d, c, 1.8)
   }
-  months.forEach((m, i) => {
-    const cx = L + slot * i + slot / 2
-    draw(m.netRevenue, cx - bar - 1, C.blue)
-    draw(m.netProfit, cx + 1, m.netProfit < 0 ? C.red : C.green)
-    p.text(MONTHS[Number(m.month.slice(5, 7)) - 1], cx, plotTop + h + 12, 11, { color: C.muted, align: 'center' })
-  })
-  p.hline(L, at(0), W, C.muted)
+  const dash = { dashArray: [5 * S, 5 * S] }
+
+  let x = L
+  const legend = (text, draw, w) => {
+    draw(x)
+    p.text(text, x + w + 7, top, 11.5, { color: C.soft })
+    x += w + 7 + p.width(text, 11.5) + 20
+  }
+  legend('Pendapatan', (at) => line(at, top + 6, at + 22, top + 6, C.blue, 2.2), 22)
+  legend('Laba bersih', (at) => line(at, top + 6, at + 22, top + 6, C.slate, 2.2, dash), 22)
+  legend('Naik dari bulan sebelumnya', (at) => point({ x: at + r, y: top + 6, trend: 'up' }, C.muted), r * 2)
+  legend('Turun dari bulan sebelumnya', (at) => point({ x: at + r, y: top + 6, trend: 'down' }, C.muted), r * 2)
+  p.text('juta rupiah', R, top, 11.5, { color: C.muted, align: 'right' })
+
+  for (const t of g.ticks) {
+    line(box.left - 10, t.y, box.right + 10, t.y, t.value ? C.tint : C.strong, 1)
+    p.text(t.label, box.left - 20, t.y - 5, 11, { color: C.muted, align: 'right' })
+  }
+  const draw = (points, color, o) => points.slice(1).forEach((b, i) => line(points[i].x, points[i].y, b.x, b.y, color, 2.2, o))
+  draw(g.profit, C.slate, dash)
+  draw(g.revenue, C.blue)
+  g.profit.forEach((pt) => point(pt, C.slate))
+  g.revenue.forEach((pt) => point(pt, C.blue))
+  months.forEach((m, i) => p.text(MONTHS[Number(m.month.slice(5, 7)) - 1], g.centers[i], box.bottom + 14, 11, { color: C.muted, align: 'center' }))
+  const last = months.at(-1)
+  const end = (value, label, y) => {
+    p.text(millions(value), box.right + 24, y - 13, 12.5, { font: f.bold })
+    p.text(label, box.right + 24, y + 3, 11, { color: C.muted })
+  }
+  end(last.netRevenue, 'Pendapatan', g.ends.revenue)
+  end(last.netProfit, 'Laba bersih', g.ends.profit)
 }
