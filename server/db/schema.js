@@ -960,6 +960,8 @@ export const packagingLots = pgTable(
     purchaseLineId: integer('purchase_line_id').references(() => supplierPurchaseLines.id, { onDelete: 'cascade' }),
     source: text('source').notNull().default('purchase'),
     quantityIn: integer('quantity_in').notNull().default(0),
+    // Modal per satuan stok untuk lot tanpa pembelian. null = pakai harga barang saat ini.
+    unitCost: integer('unit_cost'),
     receivedDate: date('received_date').notNull(),
     createdAt: timestamp('created_at').notNull().defaultNow()
   },
@@ -968,6 +970,14 @@ export const packagingLots = pgTable(
     packagingIdx: pgIndex('packaging_lots_packaging_id_idx').on(t.packagingId)
   })
 )
+
+// Barang RAB/katalog yang namanya beda dengan barang stok, dicocokkan sekali lalu diingat.
+// packaging_id null = memang tidak ada yang sama, selalu dibeli baru.
+export const packagingLinks = pgTable('packaging_links', {
+  matchKey: text('match_key').primaryKey(),
+  packagingId: integer('packaging_id').references(() => packaging.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at').notNull().defaultNow()
+})
 
 export const packagingLotMoves = pgTable(
   'packaging_lot_moves',

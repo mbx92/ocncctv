@@ -4,6 +4,7 @@ import { applyRabAdjustments, loadProjectExtraLines, loadProjectRabAdjustments }
 import { loadMaterialUsagesByProduct, materialUsageTotal } from './materialUsage.js'
 import { parseConsumableLotSale } from './consumableLot.js'
 import { loadProjectExpensesByProduct, sumProjectExpenses } from './projectExpenses.js'
+import { loadProjectActualCosts } from './projectCost.js'
 import { activeReceiptsForDownPayments } from './receipts.js'
 
 function lineAmount(line) {
@@ -20,7 +21,9 @@ export function summarizeProjectRevenue(
   materialCost = 0,
   lotSale = 0,
   projectExpenses = 0,
-  discountAmount = 0
+  discountAmount = 0,
+  // Modal nyata dari nota dan stok; null = pakai modal di RAB.
+  actualCost = null
 ) {
   let goodsSale = 0
   let goodsCost = 0
@@ -37,7 +40,8 @@ export function summarizeProjectRevenue(
   const supplies = Math.max(Math.round(Number(materialCost) || 0), 0)
   const lot = Math.max(Math.round(Number(lotSale) || 0), 0)
   goodsSale += lot
-  goodsCost += supplies
+  const rabGoodsCost = goodsCost + supplies
+  goodsCost = (actualCost ? actualCost.total : goodsCost) + supplies
   const wageTotal = (wages || []).reduce((sum, row) => sum + Math.max(Math.round(Number(row.amount) || 0), 0), 0)
   const expenseTotal = Array.isArray(projectExpenses)
     ? sumProjectExpenses(projectExpenses)
@@ -48,6 +52,8 @@ export function summarizeProjectRevenue(
   return {
     goodsSale,
     goodsCost,
+    rabGoodsCost,
+    actualCost,
     serviceSale,
     materialCost: supplies,
     lotSale: lot,
@@ -172,10 +178,11 @@ export async function loadProjectFinanceMap(db, schema, productIds) {
   }
 
   const projectRows = await db
-    .select({ id: schema.products.id, consumableLotSale: schema.products.consumableLotSale })
+    .select({ id: schema.products.id, consumableLotSale: schema.products.consumableLotSale, createdAt: schema.products.createdAt })
     .from(schema.products)
     .where(inArray(schema.products.id, ids))
   const lotSaleById = new Map(projectRows.map((row) => [row.id, parseConsumableLotSale(row.consumableLotSale)]))
+  const actualCosts = await loadProjectActualCosts(db, schema, projectRows)
   for (const [productId, entry] of map) {
     const rabLines = (entry.rab?.lines || []).map((line) => ({ ...line, source: line.source || 'rab' }))
     const supplies = materialUsageTotal(entry.materialUsages)
@@ -185,7 +192,8 @@ export async function loadProjectFinanceMap(db, schema, productIds) {
       supplies,
       lotSaleById.get(productId) ?? parseConsumableLotSale(null),
       entry.projectExpenses,
-      discountById.get(productId) || 0
+      discountById.get(productId) || 0,
+      actualCosts.get(productId) || null
     )
   }
   return map

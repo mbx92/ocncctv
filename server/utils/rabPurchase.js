@@ -1,6 +1,8 @@
 import { eq, inArray } from 'drizzle-orm'
 import { getSupplierCatalogSettings } from './supplierCatalogConfig.js'
-import { loadProjectFinanceMap } from './projectRevenue.js'
+import { findPackagingForLine, loadPackagingBase, matchKeyOf, normalizeKey, savePackagingLink } from './packagingMatch.js'
+import { loadProjectScopeLines } from './projectLines.js'
+import { freeForProject, lineStockQty, loadStockReservations } from './stockReserve.js'
 import { createSupplierPurchase } from './supplierPurchase.js'
 import {
   cableRollInfo,
@@ -12,24 +14,7 @@ import {
   stockAsMeters
 } from './cableRoll.js'
 
-function catalogLines(lines) {
-  return (lines || []).filter((line) => line.lineType !== 'service')
-}
-
-function normalizeKey(value) {
-  return String(value || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-}
-
-function purchasableScopeLines(finance) {
-  const rabLines = (finance?.rab?.lines || []).map((line) => ({ ...line, source: 'rab' }))
-  const extraLines = (finance?.extraLines || []).map((line) => ({ ...line, source: 'extra' }))
-  return catalogLines([...rabLines, ...extraLines]).filter(
-    (line) => (Number(line.quantity) || 0) > 0 && !line.omitted
-  )
-}
+const purchasable = (lines) => (lines || []).filter((line) => (Number(line.quantity) || 0) > 0 && !line.omitted)
 
 async function loadProjectPurchasedQty(db, schema, productId) {
   const rows = await db
@@ -58,43 +43,56 @@ async function loadProjectPurchasedQty(db, schema, productId) {
   return map
 }
 
+/** Barang gudang yang sudah diambil proyek, dan sisa roll miliknya yang masih di gudang (satuan stok). */
+async function loadProjectLotQty(db, schema, productId) {
+  const taken = new Map()
+  const ownTaken = new Map()
+  const own = new Map()
+  const add = (map, id, qty) => map.set(id, (map.get(id) || 0) + qty)
+  const moves = await db
+    .select({ packagingId: schema.packagingLots.packagingId, quantity: schema.packagingLotMoves.quantity, affectsStock: schema.packagingLotMoves.affectsStock, origin: schema.packagingLots.originProjectId, projectId: schema.packagingLotMoves.projectId })
+    .from(schema.packagingLotMoves)
+    .innerJoin(schema.packagingLots, eq(schema.packagingLotMoves.lotId, schema.packagingLots.id))
+  const lots = await db.select().from(schema.packagingLots).where(eq(schema.packagingLots.originProjectId, productId))
+  for (const lot of lots) add(own, lot.packagingId, Number(lot.quantityIn) || 0)
+  for (const move of moves) {
+    const qty = Number(move.quantity) || 0
+    const mine = move.projectId === productId && move.affectsStock
+    if (move.origin === productId) add(own, move.packagingId, -qty)
+    if (mine) add(move.origin === productId ? ownTaken : taken, move.packagingId, qty)
+  }
+  return { taken, ownTaken, own }
+}
+
 async function loadRabPurchaseContext(db, schema, productId) {
-  const financeMap = await loadProjectFinanceMap(db, schema, [productId])
-  const finance = financeMap.get(productId)
-  const scopeLines = purchasableScopeLines(finance)
-  const packagingList = await db.select().from(schema.packaging)
+  const scope = await loadProjectScopeLines(db, schema, [productId])
+  const scopeLines = purchasable(scope.get(productId))
+  const base = await loadPackagingBase(db, schema)
+  const reservations = await loadStockReservations(db, schema, base)
   const catalogMap = await loadCatalogMap(
     db,
     schema,
     scopeLines.filter((line) => line.lineType === 'catalog').map((line) => line.catalogItemId)
   )
   const purchasedByPackaging = await loadProjectPurchasedQty(db, schema, productId)
-  const supplierName = defaultSupplierName()
-  return { scopeLines, packagingList, catalogMap, purchasedByPackaging, supplierName }
+  const { taken, ownTaken, own } = await loadProjectLotQty(db, schema, productId)
+  const stockFor = new Map(
+    base.packagingList.map((item) => {
+      const info = reservations.get(item.id)
+      return [item.id, {
+        free: freeForProject(info, productId),
+        own: Math.max(own.get(item.id) || 0, 0),
+        taken: taken.get(item.id) || 0,
+        ownTaken: ownTaken.get(item.id) || 0,
+        reservedBy: (info?.projects || []).filter((row) => row.projectId !== productId).map((row) => row.name)
+      }]
+    })
+  )
+  return { scopeLines, ...base, catalogMap, purchasedByPackaging, stockFor, supplierName: defaultSupplierName() }
 }
 
 function defaultSupplierName() {
   return getSupplierCatalogSettings(useRuntimeConfig().supplierCatalog || {}).supplierName
-}
-
-export function findPackagingForLine(packagingList, line) {
-  if (line.packagingId) {
-    return packagingList.find((row) => row.id === Number(line.packagingId)) || null
-  }
-  const name = normalizeKey(line.name)
-  const code = normalizeKey(line.code)
-  if (name) {
-    const exact = packagingList.find((row) => normalizeKey(row.name) === name)
-    if (exact) return exact
-  }
-  if (code && code.length >= 6) {
-    const byCode = packagingList.find((row) => {
-      const packagingName = normalizeKey(row.name)
-      return packagingName === code || packagingName.includes(code)
-    })
-    if (byCode) return byCode
-  }
-  return null
 }
 
 function packagingValuesFromLine(line, catalogRow, supplierName) {
@@ -154,7 +152,8 @@ function groupKeyForLine(line, packaging) {
   return `new:${normalizeKey(line.name)}:${normalizeKey(line.code)}`
 }
 
-function planRabPurchase(scopeLines, packagingList, catalogMap, supplierName, purchasedByPackaging = new Map()) {
+/** Kebutuhan proyek per barang: dipenuhi stok dulu, yang dibeli hanya kekurangannya. */
+export function planRabPurchase({ scopeLines, packagingList, links, catalogMap, supplierName, purchasedByPackaging = new Map(), stockFor = new Map() }) {
   const groups = new Map()
 
   for (const line of scopeLines) {
@@ -162,7 +161,7 @@ function planRabPurchase(scopeLines, packagingList, catalogMap, supplierName, pu
     if (requiredQty <= 0) continue
 
     const catalogRow = line.catalogItemId ? catalogMap.get(line.catalogItemId) : null
-    const packaging = findPackagingForLine(packagingList, line)
+    const packaging = findPackagingForLine(packagingList, line, links)
     const key = groupKeyForLine(line, packaging)
 
     if (!groups.has(key)) {
@@ -200,17 +199,21 @@ function planRabPurchase(scopeLines, packagingList, catalogMap, supplierName, pu
       contentQty: group.catalogRow?.contentQty || group.catalogRow?.metersPerRoll
     })
     const needMeters = roll ? requiredMeters(group.requiredQty, group.unit, roll) : group.requiredQty
-    const stockAvailable = stockAsMeters(group.packaging, roll)
+    const info = stockFor.get(group.packaging?.id)
+    const inUnits = (stockQuantity) => stockAsMeters({ ...group.packaging, stockQuantity }, roll)
+    // Roll yang dibeli untuk proyek ini sudah dihitung sebagai "sudah dibeli", jadi bukan stok lagi.
+    const stockAvailable = info ? inUnits(Math.max(info.free - (roll ? info.own : 0), 0)) : 0
     const alreadyPurchased = group.packaging?.id
-      ? alreadyPurchasedQty(purchasedByPackaging.get(Number(group.packaging.id)), roll)
+      ? alreadyPurchasedQty(purchasedByPackaging.get(Number(group.packaging.id)), roll) + (info ? inUnits(info.taken + (roll ? 0 : info.ownTaken)) : 0)
       : 0
     const remaining = Math.max(needMeters - alreadyPurchased, 0)
-    const purchaseQty = roll ? rollsForMeters(remaining, roll.metersPerRoll) : remaining
-    const unitPrice = roll ? roll.rollPrice : group.unitPrice
+    const fromStock = Math.min(remaining, stockAvailable)
+    const purchaseQty = roll ? rollsForMeters(remaining - fromStock, roll.metersPerRoll) : remaining - fromStock
+    // Harga acuan dari RAB; kabel di RAB biasanya per meter, dibelinya per roll.
+    const unitPrice = (roll && !isRollUnit(group.unit) ? group.unitPrice * roll.metersPerRoll : group.unitPrice) || roll?.rollPrice || 0
     const purchaseUnit = roll ? roll.purchaseUnit : group.unit
-    const stockCovered = remaining > 0 && stockAvailable >= remaining
 
-    if (remaining <= 0 || purchaseQty <= 0) {
+    if (remaining <= 0) {
       skippedLines.push({
         name: group.name,
         code: group.code,
@@ -239,7 +242,9 @@ function planRabPurchase(scopeLines, packagingList, catalogMap, supplierName, pu
       requiredUnit: roll ? roll.stockUnit : group.unit,
       stockAvailable,
       alreadyPurchased,
-      stockCovered,
+      remaining,
+      fromStock,
+      reservedBy: info?.reservedBy || [],
       quantity: purchaseQty,
       unitPrice,
       metersPerRoll: roll?.metersPerRoll || null,
@@ -281,17 +286,13 @@ function emptyPurchaseMessage(scopeLines, skippedLines) {
 // Baris yang dibatalkan tetap ikut sebagai kebutuhan 0, supaya produknya dikenali sebagai
 // bagian lingkup proyek; produk di luar RAB/tambahan tidak muncul di map.
 export async function loadProjectRequiredByPackaging(db, schema, productId) {
-  const financeMap = await loadProjectFinanceMap(db, schema, [productId])
-  const finance = financeMap.get(productId)
-  const lines = catalogLines([...(finance?.rab?.lines || []), ...(finance?.extraLines || [])])
-  const packagingList = await db.select().from(schema.packaging)
+  const lines = (await loadProjectScopeLines(db, schema, [productId])).get(productId) || []
+  const { packagingList, links } = await loadPackagingBase(db, schema)
   const required = new Map()
   for (const line of lines) {
-    const packaging = findPackagingForLine(packagingList, line)
+    const packaging = findPackagingForLine(packagingList, line, links)
     if (!packaging) continue
-    const count = line.omitted ? 0 : Math.max(Math.round(Number(line.quantity) || 0), 0)
-    const qty = isRollUnit(line.unit) ? requiredMeters(count, line.unit, packagingRollInfo(packaging)) : count
-    required.set(packaging.id, (required.get(packaging.id) || 0) + qty)
+    required.set(packaging.id, (required.get(packaging.id) || 0) + lineStockQty(line, packaging))
   }
   return { required, packagingList }
 }
@@ -304,16 +305,11 @@ export async function evaluateRabPurchaseNeed(db, schema, productId) {
   if (!project) return { canPurchase: false, lineCount: 0, skippedCount: 0 }
 
   const ctx = await loadRabPurchaseContext(db, schema, productId)
-  const { lines, skippedLines } = planRabPurchase(
-    ctx.scopeLines,
-    ctx.packagingList,
-    ctx.catalogMap,
-    ctx.supplierName,
-    ctx.purchasedByPackaging
-  )
+  const { lines, skippedLines } = planRabPurchase(ctx)
   return {
     canPurchase: lines.length > 0,
-    lineCount: lines.length,
+    // Barang yang masih harus dibeli; 0 berarti sisanya cukup diambil dari stok.
+    lineCount: lines.filter((line) => line.quantity > 0).length,
     skippedCount: skippedLines.length,
     scopeCount: ctx.scopeLines.length
   }
@@ -327,13 +323,7 @@ export async function buildRabPurchaseDraft(db, schema, productId) {
   if (!project) throw createError({ statusCode: 404, statusMessage: 'Proyek tidak ditemukan' })
 
   const ctx = await loadRabPurchaseContext(db, schema, productId)
-  const { lines, skippedLines } = planRabPurchase(
-    ctx.scopeLines,
-    ctx.packagingList,
-    ctx.catalogMap,
-    ctx.supplierName,
-    ctx.purchasedByPackaging
-  )
+  const { lines, skippedLines } = planRabPurchase(ctx)
 
   if (!lines.length) {
     throw createError({
@@ -351,93 +341,60 @@ export async function buildRabPurchaseDraft(db, schema, productId) {
   }
 }
 
-export async function resolveRabPurchaseLines(tx, schema, productId, { createMissing = true, selectedKeys } = {}) {
+/**
+ * Isian satu barang dari dialog beli → qty beli, qty yang masuk stok, dan harga nota.
+ * `item`: { quantity, unitPrice, fromStock }. Mengambil stok lebih sedikit berarti membeli lebih banyak.
+ */
+export function purchaseLineFromItem(line, item) {
+  const quantity = Math.max(Math.round(Number(item.quantity) || 0), 0)
+  const unitPrice = Math.round(Number(item.unitPrice) || 0)
+  if (!quantity) throw createError({ statusCode: 400, statusMessage: `Jumlah beli "${line.name}" wajib diisi` })
+  if (unitPrice <= 0) throw createError({ statusCode: 400, statusMessage: `Isi harga nota untuk "${line.name}"` })
+  if (line.metersPerRoll) return { quantity, unitPrice, stockQuantity: quantity }
+  const fromStock = Math.min(Math.max(Math.round(Number(item.fromStock ?? line.fromStock) || 0), 0), line.fromStock)
+  return { quantity, unitPrice, stockQuantity: Math.max(quantity - (line.remaining - fromStock), 0) }
+}
+
+export async function resolveRabPurchaseLines(tx, schema, productId, items) {
+  const wanted = new Map((Array.isArray(items) ? items : []).map((item) => [String(item?.key || ''), item]))
+  if (!wanted.size) {
+    throw createError({ statusCode: 400, statusMessage: 'Pilih minimal satu barang untuk dibeli. Muat ulang halaman bila daftarnya kosong.' })
+  }
   const ctx = await loadRabPurchaseContext(tx, schema, productId)
-  let { lines, skippedLines } = planRabPurchase(
-    ctx.scopeLines,
-    ctx.packagingList,
-    ctx.catalogMap,
-    ctx.supplierName,
-    ctx.purchasedByPackaging
-  )
-
-  if (Array.isArray(selectedKeys)) {
-    const wanted = new Set(selectedKeys.map(String).filter(Boolean))
-    if (!wanted.size) {
-      throw createError({ statusCode: 400, statusMessage: 'Pilih minimal satu barang untuk dibeli' })
-    }
-    lines = lines.filter((line) => wanted.has(String(line.key)))
-    if (!lines.length) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: 'Barang yang dipilih tidak lagi perlu dibeli. Muat ulang daftar kebutuhan.'
-      })
-    }
-  }
-
-  if (!lines.length) {
+  const { lines, skippedLines } = planRabPurchase(ctx)
+  const chosen = lines.filter((line) => wanted.has(String(line.key)))
+  if (chosen.length !== wanted.size) {
     throw createError({
-      statusCode: 400,
-      statusMessage: emptyPurchaseMessage(ctx.scopeLines, skippedLines)
+      statusCode: 409,
+      statusMessage: lines.length ? 'Kebutuhan proyek sudah berubah. Tutup lalu buka lagi daftarnya.' : emptyPurchaseMessage(ctx.scopeLines, skippedLines)
     })
   }
 
-  let packagingList = ctx.packagingList
   const resolved = []
-
-  for (const line of lines) {
-    if (line.packagingId) {
-      resolved.push({
-        itemType: 'packaging',
-        packagingId: line.packagingId,
-        quantity: line.quantity,
-        stockQuantity: line.metersPerRoll ? line.quantity : 0,
-        unitPrice: line.unitPrice,
-        name: line.name
-      })
-      continue
+  for (const line of chosen) {
+    const buy = purchaseLineFromItem(line, wanted.get(String(line.key)))
+    let packagingId = line.packagingId
+    if (!packagingId) {
+      const values = line.suggestedPackaging
+      const perPurchase = Math.max(Number(values.unitsPerPurchase) || 1, 1)
+      const [created] = await tx
+        .insert(schema.packaging)
+        .values({ ...values, pricePerUnit: Math.round(buy.unitPrice / perPurchase) })
+        .returning()
+      packagingId = created.id
+      // Pilihan "tidak ada yang sama" selesai begitu barangnya punya catatan stok sendiri.
+      if (ctx.links.has(matchKeyOf(line))) await savePackagingLink(tx, schema, line, created.id)
     }
-
-    if (!createMissing) {
-      throw createError({
-        statusCode: 400,
-        statusMessage: `Produk "${line.name}" belum ada di gudang. Buat produk dulu atau aktifkan pembuatan otomatis.`
-      })
-    }
-
-    const values = line.suggestedPackaging || packagingValuesFromLine(line, null, ctx.supplierName)
-    const [created] = await tx.insert(schema.packaging).values(values).returning()
-    packagingList = [...packagingList, created]
-    resolved.push({
-      itemType: 'packaging',
-      packagingId: created.id,
-      quantity: line.quantity,
-      stockQuantity: (created.unitsPerPurchase > 1 || line.metersPerRoll) ? line.quantity : 0,
-      unitPrice: line.unitPrice,
-      name: created.name
-    })
+    resolved.push({ itemType: 'packaging', packagingId, ...buy })
   }
-
   return resolved
 }
 
 export async function createPurchaseFromRab(db, schema, productId, body) {
   return db.transaction(async (tx) => {
-    const purchaseLines = await resolveRabPurchaseLines(tx, schema, productId, {
-      createMissing: body.createMissingPackaging !== false,
-      selectedKeys: Array.isArray(body.selectedKeys) ? body.selectedKeys : undefined
-    })
-    return createSupplierPurchase(tx, schema, {
-      ...body,
-      projectId: productId,
-      category: body.category || 'packaging',
-      lines: purchaseLines.map((line) => ({
-        itemType: 'packaging',
-        packagingId: line.packagingId,
-        quantity: line.quantity,
-        stockQuantity: line.stockQuantity,
-        unitPrice: line.unitPrice
-      }))
-    })
+    // Kunci proyek supaya dua klik bersamaan tidak membeli barang yang sama dua kali.
+    await tx.select({ id: schema.products.id }).from(schema.products).where(eq(schema.products.id, productId)).for('update')
+    const lines = await resolveRabPurchaseLines(tx, schema, productId, body.items)
+    return createSupplierPurchase(tx, schema, { ...body, projectId: productId, category: body.category || 'packaging', lines })
   })
 }

@@ -3,6 +3,7 @@ import { ArchiveBoxIcon, ChevronDownIcon, MagnifyingGlassIcon, MinusIcon, PlusIc
 import { lineAmount, lineCost, suggestedSalePrice } from '~/utils/rab.js'
 import { catalogDisplayName } from '~/utils/catalogName.js'
 import { cableRollInfo, formatRollHint } from '~/utils/cableRoll.js'
+import { stockLabel } from '~/utils/rabStock.js'
 
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
@@ -10,9 +11,11 @@ const props = defineProps({
   marginPercent: { type: Number, default: 40 },
   priceRounding: { type: Number, default: 500 },
   // Total di bawah baris; dimatikan bila halaman punya panel harga sendiri
-  showTotals: { type: Boolean, default: true }
+  showTotals: { type: Boolean, default: true },
+  // Hasil cek stok per baris (useRabStock); kosong = kolom stok tidak ditampilkan
+  stock: { type: Array, default: null }
 })
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'open-stock'])
 
 const lines = computed({
   get: () => props.modelValue || [],
@@ -260,12 +263,14 @@ const goodsActions = [
   { label: 'Dari stok', hint: 'Barang yang ada di gudang', icon: ArchiveBoxIcon, onClick: () => { showStock.value = true } }
 ]
 const lineActions = (index) => [{ label: 'Hapus baris', icon: TrashIcon, danger: true, onClick: () => removeLine(index) }]
+const stockOf = (index) => stockLabel(props.stock?.[index])
 const lineUnit = (line) => line.unit || (line.lineType === 'service' ? 'titik' : 'pcs')
-function lineNote(line) {
+function lineNote(line, index) {
   const parts = []
   if (line.code) parts.push(line.code)
-  if (line.lineType === 'product') parts.push(line.stockQuantity == null ? 'dari stok' : `stok ${formatNumber(line.stockQuantity)} ${lineUnit(line)}`)
-  const roll = lineRollHint(line)
+  if (line.lineType === 'product' && !props.stock) parts.push(line.stockQuantity == null ? 'dari stok' : `stok ${formatNumber(line.stockQuantity)} ${lineUnit(line)}`)
+  const perRoll = props.stock?.[index]?.perRoll
+  const roll = perRoll ? formatRollHint(perRoll) : lineRollHint(line)
   if (roll) parts.push(`${roll}, jumlah dalam meter`)
   return parts.join(', ')
 }
@@ -283,8 +288,9 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
       <thead v-if="lines.length">
         <tr>
           <th class="w-full">Nama</th>
-          <th>Jumlah</th>
-          <th class="text-right">Modal</th>
+          <th>{{ stock ? 'Butuh' : 'Jumlah' }}</th>
+          <th v-if="stock">Stok</th>
+          <th v-if="!stock" class="text-right">Modal</th>
           <th class="text-right">Harga satuan</th>
           <th class="text-right">Subtotal</th>
           <th v-if="!disabled"><span class="sr-only">Aksi</span></th>
@@ -297,22 +303,31 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
           <td v-if="!disabled" class="!py-0" />
         </tr>
         <tr v-for="{ line, index } in s.rows" :key="index">
-          <td class="min-w-[9rem]">
+          <td :class="stock ? 'min-w-[8rem]' : 'min-w-[9rem]'">
             <input v-if="!disabled && line.lineType === 'service'" :value="line.name" class="input" placeholder="Pasang kamera luar ruangan" aria-label="Nama jasa" @input="patch(index, { name: $event.target.value })" />
             <span v-else class="font-semibold break-words">{{ line.name }}</span>
-            <div v-if="lineNote(line)" class="text-xs text-ink-500">{{ lineNote(line) }}</div>
+            <div v-if="lineNote(line, index)" class="text-xs text-ink-500">{{ lineNote(line, index) }}</div>
           </td>
           <td class="whitespace-nowrap">
-            <label v-if="!disabled" class="unit-input w-24">
+            <label v-if="!disabled" :class="stock ? 'w-[5.25rem]' : 'w-24'" class="unit-input">
               <input :value="qtyInt(line.quantity)" type="number" min="1" step="1" inputmode="numeric" :aria-label="`Jumlah ${line.name}`" @change="patchQty(index, $event.target.value)" />
               <span>{{ lineUnit(line) }}</span>
             </label>
             <template v-else>{{ formatNumber(line.quantity) }} {{ lineUnit(line) }}</template>
           </td>
-          <td class="num text-ink-600">{{ line.lineType === 'service' ? '–' : formatIDR(line.costPrice) }}</td>
+          <td v-if="stock" class="min-w-[6.5rem]">
+            <button v-if="stockOf(index)" type="button" class="group block text-left" :aria-label="`Stok ${line.name}: ${stockOf(index).text}, ${stockOf(index).note}`" @click="emit('open-stock', index)">
+              <span class="badge whitespace-nowrap" :class="stockOf(index).badge">{{ stockOf(index).text }}</span>
+              <span class="mt-1 block text-xs leading-4 text-ink-500 group-hover:text-ink-900">{{ stockOf(index).note }}</span>
+            </button>
+            <span v-else class="text-ink-400">–</span>
+          </td>
+          <td v-if="!stock" class="num text-ink-600">{{ line.lineType === 'service' ? '–' : formatIDR(line.costPrice) }}</td>
           <td class="num">
-            <IdrInput v-if="!disabled" class="w-36 ml-auto" :model-value="line.salePrice" @update:model-value="patch(index, { salePrice: $event })" />
+            <IdrInput v-if="!disabled" :class="stock ? 'w-32' : 'w-36'" class="ml-auto" :model-value="line.salePrice" @update:model-value="patch(index, { salePrice: $event })" />
             <template v-else>{{ formatIDR(line.salePrice) }}</template>
+            <!-- Kolom stok memakai tempat kolom modal. -->
+            <span v-if="stock && line.lineType !== 'service'" class="mt-1 block text-xs text-ink-500">modal {{ formatIDR(line.costPrice) }}</span>
           </td>
           <td class="num font-medium">{{ formatIDR(lineAmount(line)) }}</td>
           <td v-if="!disabled" class="!pl-0 w-10 text-right"><RowMenu :items="lineActions(index)" :label="`Aksi untuk ${line.name || 'baris jasa'}`" /></td>
@@ -352,12 +367,16 @@ watch(() => lines.value.length, () => { openIndex.value = -1 })
               </span>
               <ChevronDownIcon v-if="!disabled" class="mt-0.5 w-4 h-4 shrink-0 text-ink-400 transition-transform" :class="isOpen(row) ? 'rotate-180' : ''" />
             </component>
+            <button v-if="stockOf(row.index)" type="button" class="mt-1.5 flex items-center gap-2 text-left touch-manipulation" @click="emit('open-stock', row.index)">
+              <span class="badge whitespace-nowrap" :class="stockOf(row.index).badge">{{ stockOf(row.index).text }}</span>
+              <span class="text-xs text-ink-500">{{ stockOf(row.index).note }}</span>
+            </button>
             <div v-if="isOpen(row)" class="mt-3 space-y-3 rounded-panel bg-ink-50 p-3">
               <div v-if="row.line.lineType === 'service'">
                 <label class="label">Nama jasa</label>
                 <input :value="row.line.name" class="input" placeholder="Pasang kamera luar ruangan" @focus="openIndex = row.index" @input="patch(row.index, { name: $event.target.value })" />
               </div>
-              <p v-if="lineNote(row.line)" class="text-xs text-ink-500">{{ lineNote(row.line) }}</p>
+              <p v-if="lineNote(row.line, row.index)" class="text-xs text-ink-500">{{ lineNote(row.line, row.index) }}</p>
               <div class="grid grid-cols-2 gap-3">
                 <div>
                   <span class="label">Jumlah ({{ lineUnit(row.line) }})</span>
