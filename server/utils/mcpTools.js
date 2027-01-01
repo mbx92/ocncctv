@@ -5,7 +5,8 @@ import { mapStoredCatalogItem, searchCatalogItems } from './supplierCatalog.js'
 import { normalizeProductStatus } from './projectStatus.js'
 import { loadRabLookup, presentCatalogItem, resolveRabLines } from './mcpRab.js'
 import { CONNECTION_CHECKS, checkConnections } from './mcpConnections.js'
-import { assertNotRecorded, purchaseBody, purchaseTotal, systemCostKindOf } from './mcpRecords.js'
+import { assertNewSystemProject, assertNewTermin, contractTerms, assertNotRecorded, purchaseBody, purchaseTotal, systemCostKindOf, systemProjectBody } from './mcpRecords.js'
+import { SYSTEM_PROJECT_STAGE_VALUES } from '../../utils/systemQuote.js'
 import { detailOf, matchesQuery, pageOf, pickFields } from './mcpFormat.js'
 
 // Daftar tool MCP. Tiap tool memanggil endpoint /api yang sama dengan halaman OCN
@@ -35,6 +36,25 @@ const SALE_FIELDS = ['id', 'date', 'invoiceNumber', 'customerName', 'productName
 const EXPENSE_FIELDS = ['id', 'date', 'category', 'categoryName', 'description', 'amount', 'productName', 'technicianName', 'systemProjectName', 'fromPurchase']
 const SUBSCRIPTION_FIELDS = ['id', 'name', 'customerName', 'projectName', 'cycle', 'status', 'amount', 'cost', 'nextDueDate', 'openInvoice', 'scheduledChange', 'suspendedAt']
 const SUB_INVOICE_FIELDS = ['id', 'number', 'customerName', 'status', 'total', 'issueDate', 'dueDate', 'paidAt', 'periodStart', 'periodEnd', 'overdue', 'subscriptions']
+
+const systemProjectInput = {
+  kontak: text(500).optional().describe('Telepon atau email klien'),
+  alamat: text(500).optional(),
+  pic: text(500).optional().describe('Nama penanggung jawab di pihak klien'),
+  jenis: text(500).optional().describe('Jenis sistem, misalnya "Sistem informasi BUMDes"'),
+  deskripsi: text(5000).optional(),
+  perkiraan_nilai: rupiah('Perkiraan nilai sebelum ada kontrak').optional(),
+  mulai: date('Tanggal mulai').optional(),
+  target_serah_terima: date('Target serah terima').optional(),
+  catatan: text(5000).optional()
+}
+const tahapSistem = z.enum(SYSTEM_PROJECT_STAGE_VALUES).describe('prospect, quote = penawaran, deal, development = dikerjakan, uat = uji coba klien, handover = serah terima, maintenance = pemeliharaan, lost = tidak jadi, cancelled = batal')
+const terminInput = {
+  nama: text(120).describe('Nama termin, misalnya "DP" atau "Termin 2"'),
+  nominal: rupiah('Nilai termin').min(1),
+  pemicu: text(200).optional().describe('Kapan ditagih, misalnya "Selesai UAT"'),
+  jatuh_tempo: date('Jatuh tempo').optional()
+}
 
 const rabLine = z
   .strictObject({
@@ -466,6 +486,79 @@ export const MCP_TOOLS = [
     async run(a, { api }) {
       const body = { lines: a.baris.map((l) => ({ lineId: l.baris_id, unitPrice: l.harga })), shippingFee: a.ongkir, platformFee: a.biaya_platform }
       return detailOf(await api(`/api/purchases/${a.id}/prices`, { method: 'PUT', body }))
+    }
+  },
+  {
+    name: 'ocn_buat_proyek_sistem',
+    title: 'Buat proyek sistem',
+    description: 'Tambah proyek sistem (software). Setelah itu isi nilai kontrak dan terminnya dengan ocn_buat_kontrak_sistem, atau ocn_buat_termin bila nilai kontrak belum ada. Nama dan klien yang sama dengan proyek lain ditolak. Untuk proyek CCTV/jaringan pakai ocn_buat_rab.',
+    write: true,
+    input: { nama: text(), klien: text(), tahap: tahapSistem.default('prospect'), ...systemProjectInput },
+    async run(a, { api }) {
+      assertNewSystemProject(await api('/api/system-projects'), a)
+      return detailOf(await api('/api/system-projects', { method: 'POST', body: systemProjectBody(a) }))
+    }
+  },
+  {
+    name: 'ocn_ubah_proyek_sistem',
+    title: 'Ubah proyek sistem',
+    description: 'Ubah data atau pindahkan tahap proyek sistem. Hanya yang diisi yang berubah.',
+    write: true,
+    overwrites: true,
+    input: {
+      id: id('proyek sistem dari ocn_cari_proyek_sistem'),
+      nama: text().optional(),
+      klien: text().optional(),
+      tahap: tahapSistem.optional(),
+      ...systemProjectInput,
+      tanggal_serah_terima: date('Tanggal serah terima sebenarnya').optional()
+    },
+    run: async (a, { api }) => detailOf(await api(`/api/system-projects/${a.id}`, { method: 'PUT', body: systemProjectBody(a) }))
+  },
+  {
+    name: 'ocn_buat_kontrak_sistem',
+    title: 'Buat kontrak proyek sistem',
+    description: 'Isi nilai kontrak proyek sistem yang sudah disepakati beserta semua terminnya, supaya nilai, sisa tagihan, dan persen terbayar tampil. Membuat penawaran satu baris berstatus disetujui lalu kontraknya; proyek pindah ke tahap dikerjakan bila belum. Jumlah termin harus sama dengan nilai kontrak. Hanya untuk proyek yang belum punya penawaran dan termin; selain itu buat kontrak di aplikasi.',
+    write: true,
+    input: {
+      proyek_sistem_id: id('proyek sistem'),
+      nilai_kontrak: rupiah('Nilai kontrak').min(1),
+      termin: z.array(z.strictObject(terminInput)).min(1).max(24),
+      uraian: text().optional().describe('Nama pekerjaan di penawaran; kosong = nama proyek'),
+      nomor_kontrak: text(500).optional().describe('Kosong = dibuat otomatis'),
+      mulai: date('Tanggal mulai. Kosong = tanggal mulai proyek, atau hari ini').optional(),
+      target_serah_terima: date('Target serah terima').optional()
+    },
+    async run(a, { api }) {
+      const path = `/api/system-projects/${a.proyek_sistem_id}`
+      const project = await api(path)
+      const terms = contractTerms(project, a)
+      const quote = await api(`${path}/quotes`, { method: 'POST', body: {} })
+      const quotePath = `/api/system-quotes/${quote.id}`
+      await api(quotePath, { method: 'PUT', body: { validUntil: quote.validUntil, fixedItems: [{ name: a.uraian || project.name, amount: a.nilai_kontrak }], terms } })
+      await api(`${quotePath}/status`, { method: 'POST', body: { status: 'sent' } })
+      await api(`${quotePath}/status`, { method: 'POST', body: { status: 'approved' } })
+      await api(`${path}/contract`, { method: 'POST', body: { contractNumber: a.nomor_kontrak, startedAt: a.mulai, targetHandoverAt: a.target_serah_terima } })
+      // Termin kontrak dihitung dari persen (2 desimal); samakan dengan nominal yang diminta.
+      const { execution } = await api(path)
+      for (const [i, payment] of execution.payments.entries()) {
+        const { label, trigger, amount, dueDate } = terms[i]
+        if (payment.amount !== amount || dueDate) await api(`/api/system-payments/${payment.id}`, { method: 'PUT', body: { label, trigger, amount, dueDate } })
+      }
+      const done = await api(path)
+      return detailOf({ id: done.id, name: done.name, stage: done.stage, contractNumber: done.contractNumber, startedAt: done.startedAt, summary: done.execution.summary, payments: done.execution.payments })
+    }
+  },
+  {
+    name: 'ocn_buat_termin',
+    title: 'Buat termin proyek sistem',
+    description: 'Tambah satu termin ke proyek sistem, misalnya uang yang masuk sebelum nilai kontrak dicatat atau tagihan di luar kontrak. Tidak mengubah nilai kontrak. Nama termin harus berbeda dari yang sudah ada. Setelah uangnya masuk, catat dengan ocn_catat_bayar_termin.',
+    write: true,
+    input: { proyek_sistem_id: id('proyek sistem'), ...terminInput },
+    async run(a, { api }) {
+      const path = `/api/system-projects/${a.proyek_sistem_id}`
+      assertNewTermin((await api(path)).execution.payments, a.nama)
+      return detailOf(await api(`${path}/payments`, { method: 'POST', body: { label: a.nama, amount: a.nominal, trigger: a.pemicu, dueDate: a.jatuh_tempo } }))
     }
   },
   {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assertNotRecorded, purchaseBody, purchaseTotal, systemCostKindOf } from '../../server/utils/mcpRecords.js'
+import { assertNewSystemProject, assertNewTermin, assertNotRecorded, contractTerms, purchaseBody, purchaseTotal, systemCostKindOf, systemProjectBody } from '../../server/utils/mcpRecords.js'
 import { repricePurchase } from '../../server/utils/supplierPurchase.js'
 
 const stock = {
@@ -45,4 +45,30 @@ test('koreksi harga: total, ongkir, dan harga pokok dihitung ulang', () => {
   assert.deepEqual(out.lines.map((l) => l.amount), [650000, 200000])
   assert.equal(repricePurchase(purchase, lines, { shippingFee: 0 }).totalAmount, 950000)
   assert.throws(() => repricePurchase(purchase, lines, { lines: [{ lineId: 3, unitPrice: 1 }] }), /bukan bagian/)
+})
+
+test('proyek sistem: hanya kunci yang diisi yang dikirim; nama dan klien kembar ditolak', () => {
+  assert.deepEqual(systemProjectBody({ id: 1, tahap: 'uat', catatan: undefined }), { stage: 'uat' })
+  assert.throws(() => systemProjectBody({ id: 1 }), /Tidak ada yang diubah/)
+  const ada = [{ id: 4, name: 'Sistem BUMDes', customerName: 'Pemecutan' }]
+  assert.throws(() => assertNewSystemProject(ada, { nama: 'sistem bumdes ', klien: 'PEMECUTAN' }), /#4/)
+  assertNewSystemProject(ada, { nama: 'Sistem BUMDes', klien: 'Desa lain' })
+  assert.throws(() => assertNewTermin([{ id: 9, label: 'DP', amount: 5000 }], 'dp'), /#9, Rp 5\.000/)
+})
+
+test('kontrak sistem: termin harus pas, persen selalu berjumlah 100', () => {
+  const kosong = { stage: 'prospect', quotes: [], execution: { payments: [] } }
+  const termin = (...n) => n.map((nominal, i) => ({ nama: `T${i}`, nominal }))
+  const persen = (total, list) => contractTerms(kosong, { nilai_kontrak: total, termin: list }).map((t) => t.percent)
+  assert.deepEqual(persen(3, termin(1, 1, 1)), [33.33, 33.34, 33.33])
+  const tujuh = persen(45_500_000, termin(20_000_000, 5_500_000, 19_999_999, 1))
+  assert.equal(Math.round(tujuh.reduce((s, p) => s + p, 0) * 100), 10000)
+  assert.ok(tujuh.every((p) => p >= 0))
+  assert.throws(() => persen(10, termin(4, 5)), /tidak sama/)
+  assert.throws(() => persen(10, [{ nama: 'DP', nominal: 5 }, { nama: 'dp', nominal: 5 }]), /sudah ada/)
+  const coba = (over) => () => contractTerms({ ...kosong, ...over }, { nilai_kontrak: 1, termin: termin(1) })
+  assert.throws(coba({ quotes: [{}] }), /di aplikasi/)
+  assert.throws(coba({ execution: { payments: [{}] } }), /di aplikasi/)
+  assert.throws(coba({ businessModel: 'investment' }), /investasi/)
+  assert.throws(coba({ stage: 'cancelled' }), /batal/)
 })
