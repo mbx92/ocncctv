@@ -1,7 +1,6 @@
 import { capitalPosition } from './capitalPosition.js'
 import { isOperatingExpenseCategory } from './expensePl.js'
 import { isPersonalCategory } from './personalExpense.js'
-import { machineTotalValue } from './machines.js'
 import { toDateStr } from './dates.js'
 import { longDate } from '../../utils/period.js'
 
@@ -49,7 +48,10 @@ export function balanceSheet({ date, capital, sales, downPayments, services, exp
   const ownerWage = personal - position.personalDraw
 
   const inventory = stock.goods + stock.supplies
-  const equipment = sum(owned, machineTotalValue)
+  // Alat yang dibeli diambil dari pengeluarannya, bukan daftar Peralatan: pembelian yang dicatat
+  // langsung di Pengeluaran tidak punya baris di daftar itu, padahal uangnya sudah keluar dari kas.
+  const bought = sum(spent.filter((e) => e.category === 'machine'), (e) => e.amount)
+  const equipment = position.equipmentAssets + bought
   const assets = position.estimatedCash + position.salesReceivable + inventory + equipment
   const known = position.totalDeposit + position.equipmentAssets - position.totalWithdrawal - ownerWage + pastProfit + profit
   const equity = assets - unearned
