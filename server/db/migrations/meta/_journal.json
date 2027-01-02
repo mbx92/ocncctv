@@ -715,6 +715,13 @@
       "when": 1798811777421,
       "tag": "0101_customers",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798820605376,
+      "tag": "0102_stock_values",
+      "breakpoints": true
     }
   ]
 }

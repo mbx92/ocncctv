@@ -16,7 +16,7 @@ export function useDownload() {
       setTimeout(() => URL.revokeObjectURL(href), 10000)
     } catch (e) {
       // Badan galat ikut berupa blob, jadi pesannya diambil dari teks status.
-      useToast().error(e.data?.statusMessage || e.statusMessage || 'PDF gagal diunduh. Coba lagi.')
+      useToast().error(e.data?.statusMessage || e.statusMessage || 'Berkas gagal diunduh. Coba lagi.')
     } finally {
       busy.value = false
     }
