@@ -29,6 +29,8 @@ const base = {
     // 200 jadi penarikan modal, 150 ditutup upah Pande.
     { date: '2026-12-02', category: 'pribadi', amount: 350 },
     { date: '2026-12-03', category: 'machine', amount: 400 },
+    // Dicatat langsung di Pengeluaran, tidak ada di daftar Peralatan.
+    { date: '2026-12-04', category: 'machine', amount: 250 },
     { date: '2027-01-03', category: 'operasional', amount: 9999 }
   ],
   machines: [
@@ -44,10 +46,10 @@ test('neraca: dua sisi sama, catatan setelah tanggalnya tidak ikut', () => {
   const b = balanceSheet(base)
   const a = values(b.assets)
   const c = values(b.claims)
-  // 1000 + 5000 + DP 500 + DP 300 + 700 - 5450
-  assert.equal(a['Kas dan bank'], 2050)
+  // 1000 + 5000 + DP 500 + DP 300 + 700 - 5700
+  assert.equal(a['Kas dan bank'], 1800)
   assert.equal(a['Piutang penjualan'], 1500)
-  assert.equal(a['Peralatan, harga beli'], 900)
+  assert.equal(a['Peralatan, harga beli'], 1150)
   assert.equal(a['Total aset'], 4580)
   assert.equal(c['DP proyek yang belum selesai'], 300)
   assert.equal(c['Laba tahun berjalan'], 3000 + 700 - 600)
